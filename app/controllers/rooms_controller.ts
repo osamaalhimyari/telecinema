@@ -14,6 +14,7 @@ import {
   getTorrentJob,
   removeRoomTorrent,
 } from '#services/torrent_streamer'
+import { removeHls } from '#services/hls_transcoder'
 import app from '@adonisjs/core/services/app'
 import hash from '@adonisjs/core/services/hash'
 import type { HttpContext } from '@adonisjs/core/http'
@@ -528,6 +529,9 @@ export default class RoomsController {
         /* file already gone — nothing to clean up */
       }
     }
+
+    /* Drop any cached adaptive-HLS renditions for this room. */
+    await removeHls(room.slug)
 
     dropRoom(room.slug)
     session.forget(this.unlockKey(room.id))

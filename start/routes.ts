@@ -93,6 +93,14 @@ router.get('/stream/:slug', [VideosController, 'streamTorrent']).as('videos.stre
 router.get('/youtube/:slug', [VideosController, 'streamYoutube']).as('videos.streamYoutube')
 
 /**
+ * Adaptive multi-quality HLS for on-disk file rooms (upload/download). The app
+ * opens `/hls/:slug/master.m3u8` and media_kit adapts across the bitrate
+ * ladder; segments are served from the same prefix. Additive — the progressive
+ * `/video/:filename` route above still serves older app builds unchanged.
+ */
+router.get('/hls/:slug/*', [VideosController, 'streamHls']).as('videos.hls')
+
+/**
  * Subtitle endpoints — upload an .srt/.vtt for an external room, and serve
  * stored subtitle files to the client overlay.
  */

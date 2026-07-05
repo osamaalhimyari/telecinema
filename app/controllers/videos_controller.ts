@@ -1,11 +1,12 @@
-import { createReadStream } from 'node:fs'
+import { createReadStream, existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import { basename, extname } from 'node:path'
+import { basename, extname, join, normalize, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import app from '@adonisjs/core/services/app'
 import Room from '#models/room'
 import { ensureRoomTorrent } from '#services/torrent_streamer'
 import { resolveYoutubeStream } from '#services/youtube_stream'
+import { ensureHls, hlsDir } from '#services/hls_transcoder'
 import type { HttpContext } from '@adonisjs/core/http'
 
 /**
@@ -254,5 +255,65 @@ export default class VideosController {
     if (contentRange) response.header('Content-Range', contentRange)
 
     return response.stream(Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]))
+  }
+
+  /**
+   * GET /hls/:slug/* — adaptive multi-quality HLS for on-disk file rooms
+   * (upload/download). The app opens `.../master.m3u8` and media_kit/libmpv
+   * adapts across the bitrate ladder automatically (or the app can open a
+   * single variant playlist to pin a quality). Additive: the progressive
+   * /video/:filename route is untouched, so older app builds keep working.
+   *
+   * The first request for `master.m3u8` kicks off (or reuses) the transcode;
+   * segments are served as ffmpeg writes them, and the whole set is cached on
+   * disk under storage/hls/<slug>/ for later viewers.
+   */
+  async streamHls({ params, response }: HttpContext) {
+    const slug = String(params.slug)
+    const wildcard = (params as Record<string, unknown>)['*']
+    const sub = Array.isArray(wildcard) ? wildcard.join('/') : String(wildcard ?? '')
+    const rel = sub || 'master.m3u8'
+
+    const room = await Room.findBy('slug', slug)
+    if (!room) return response.status(404).send('Room not found')
+
+    // HLS is only meaningful for rooms backed by a file on disk. torrent/
+    // youtube/external/tv carry no videoFilename, so this naturally excludes
+    // them (and they keep their own streaming routes).
+    if (!room.videoFilename) {
+      return response.status(404).send('HLS not available for this room')
+    }
+
+    const dir = hlsDir(slug)
+    // Contain the requested path within the room's HLS directory (no traversal).
+    const target = join(dir, normalize(rel))
+    if (target !== dir && !target.startsWith(dir + sep)) {
+      return response.status(403).send('Forbidden')
+    }
+
+    // The master request starts (or reuses) the transcode.
+    if (rel === 'master.m3u8') {
+      const inputPath = app.makePath('storage/videos', basename(room.videoFilename))
+      try {
+        await ensureHls(slug, inputPath)
+      } catch {
+        return response.status(500).send('HLS transcode failed')
+      }
+    }
+
+    // A just-referenced segment/playlist may be a beat from being flushed to
+    // disk — wait briefly rather than 404 a file that is about to exist.
+    for (let i = 0; i < 30 && !existsSync(target); i++) {
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    if (!existsSync(target)) return response.status(404).send('Not found')
+
+    const ext = extname(target).toLowerCase()
+    if (ext === '.m3u8') response.header('Content-Type', 'application/vnd.apple.mpegurl')
+    else if (ext === '.ts') response.header('Content-Type', 'video/mp2t')
+    // Playlists mutate while transcoding; segments are immutable once written.
+    response.header('Cache-Control', ext === '.m3u8' ? 'no-cache' : 'public, max-age=3600')
+
+    return response.stream(createReadStream(target))
   }
 }
