@@ -6,7 +6,7 @@ import app from '@adonisjs/core/services/app'
 import Room from '#models/room'
 import { ensureRoomTorrent } from '#services/torrent_streamer'
 import { resolveYoutubeStream } from '#services/youtube_stream'
-import { ensureHls, hlsDir } from '#services/hls_transcoder'
+import { ensureHls, ensureSegment, hlsDir } from '#services/hls_transcoder'
 import type { HttpContext } from '@adonisjs/core/http'
 
 /**
@@ -291,14 +291,26 @@ export default class VideosController {
       return response.status(403).send('Forbidden')
     }
 
-    // The master request starts (or reuses) the transcode.
-    if (rel === 'master.m3u8') {
-      const inputPath = app.makePath('storage/videos', basename(room.videoFilename))
-      try {
-        await ensureHls(slug, inputPath)
-      } catch {
-        return response.status(500).send('HLS transcode failed')
+    // Any request first ensures the VOD playlists exist (cheap once cached). A
+    // segment request then transcodes just that segment's time window on demand
+    // (this is what keeps seeking fast — see hls_transcoder). Playlists are
+    // static VOD with a known duration + ENDLIST, so the player gets a correct
+    // seek bar and can jump anywhere / switch quality without restarting.
+    const inputPath = app.makePath('storage/videos', basename(room.videoFilename))
+    try {
+      await ensureHls(slug, inputPath)
+      const segMatch = rel.replace(/\\/g, '/').match(/^v(\d+)\/seg_(\d+)\.ts$/)
+      if (segMatch) {
+        await ensureSegment(slug, inputPath, Number(segMatch[1]), Number(segMatch[2]))
       }
+    } catch (err) {
+      // The encode queue is full (another room/segment is encoding). Ask the
+      // client to retry shortly rather than reporting a hard failure.
+      if ((err as { code?: string })?.code === 'HLS_BUSY') {
+        response.header('Retry-After', '15')
+        return response.status(503).send('Transcoder busy, retry shortly')
+      }
+      return response.status(500).send('HLS transcode failed')
     }
 
     // A just-referenced segment/playlist may be a beat from being flushed to
