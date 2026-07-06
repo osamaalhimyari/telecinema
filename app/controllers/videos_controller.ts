@@ -269,6 +269,15 @@ export default class VideosController {
    * disk under storage/hls/<slug>/ for later viewers.
    */
   async streamHls({ params, response }: HttpContext) {
+    // HLS is disabled: the on-demand ffmpeg transcode kept getting killed by the
+    // host, so the server no longer serves adaptive HLS. Return 404 here BEFORE
+    // any transcode runs — clients play the progressive `/video/:filename` file
+    // instead. The transcoder + the rest of this method are kept intact; set
+    // HLS_ENABLED=true in the environment to bring HLS back.
+    if (process.env.HLS_ENABLED !== 'true') {
+      return response.status(404).send('HLS is disabled')
+    }
+
     const slug = String(params.slug)
     const wildcard = (params as Record<string, unknown>)['*']
     const sub = Array.isArray(wildcard) ? wildcard.join('/') : String(wildcard ?? '')
