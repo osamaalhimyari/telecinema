@@ -52,9 +52,14 @@ export default class Room extends BaseModel {
    * `external` (an iframe embed URL) is a **legacy** type: existing rows still
    * render, but it can no longer be created — the create form offers only
    * upload, download, torrent and youtube.
+   *
+   * `local` is a "play locally" room: the video is not required on the server —
+   * every viewer plays their own on-device copy and only playback controls are
+   * synced. A `local` room MAY still carry a `videoFilename` when the creator
+   * opted to also upload it, so viewers without the file can stream online.
    */
   @column()
-  declare roomType: 'upload' | 'download' | 'external' | 'torrent' | 'youtube' | 'tv'
+  declare roomType: 'upload' | 'download' | 'external' | 'torrent' | 'youtube' | 'tv' | 'local'
 
   /**
    * For legacy `external` rooms, the third-party player iframe URL; for

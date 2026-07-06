@@ -232,6 +232,49 @@ export default class RoomsApiController {
       return response.json({ success: true, data: { room: this.serialize(room) } })
     }
 
+    // ---- play locally (video stays on each viewer's device) ------------
+    // A `local` room needs no server file: every viewer supplies their own copy
+    // (any file they like — nothing is matched by name or size) and only
+    // playback controls are synced; per-viewer offset absorbs slight differences.
+    // The creator MAY still upload the file (multipart `video`) so viewers
+    // without it can stream online. Either way the row is created synchronously.
+    if (roomType === 'local') {
+      const slug = await this.uniqueSlug(name)
+      let videoFilename = ''
+      const localVideo = request.file('video', {
+        size: MAX_VIDEO_SIZE,
+        extnames: VIDEO_EXTENSIONS,
+      })
+      if (localVideo) {
+        if (!localVideo.isValid) {
+          return fail(localVideo.errors[0]?.message ?? 'The uploaded file is not a supported video.')
+        }
+        videoFilename = `${slug}.${(localVideo.extname || 'mp4').toLowerCase()}`
+        try {
+          await localVideo.move(app.makePath('storage/videos'), {
+            name: videoFilename,
+            overwrite: true,
+          })
+        } catch {
+          return fail('The video could not be saved. Please try again.', 500)
+        }
+      }
+      const room = await Room.create({
+        name,
+        slug,
+        videoFilename,
+        externalUrl: null,
+        thumbnailFilename: thumbnail ?? '',
+        roomType: 'local',
+        isUserCreated: true,
+        passwordHash: password ? await hash.make(password) : null,
+        reactions: reactions ?? null,
+        category: category ?? null,
+        imdbId: imdbId ?? null,
+      })
+      return response.json({ success: true, data: { room: this.serialize(room) } })
+    }
+
     // ---- download from a link OR a magnet ------------------------------
     // The server fetches the video to disk either way; a magnet is downloaded
     // fully (then served as a normal file room) instead of streamed on demand.
