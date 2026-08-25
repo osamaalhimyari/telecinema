@@ -7,58 +7,6 @@
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 import { DateTime } from 'luxon'
 
-export class RoomSchema extends BaseModel {
-  static $columns = ['category', 'createdAt', 'externalUrl', 'id', 'isUserCreated', 'magnet', 'name', 'passwordHash', 'reactions', 'roomType', 'slug', 'subtitleFilename', 'thumbnailFilename', 'videoFilename', 'viewCount'] as const
-  $columns = RoomSchema.$columns
-  @column()
-  declare category: string | null
-  @column.dateTime({ autoCreate: true })
-  declare createdAt: DateTime
-  @column()
-  declare externalUrl: string | null
-  @column({ isPrimary: true })
-  declare id: number
-  @column()
-  declare isUserCreated: boolean
-  @column()
-  declare magnet: string | null
-  @column()
-  declare name: string
-  @column()
-  declare passwordHash: string | null
-  @column()
-  declare reactions: string | null
-  @column()
-  declare roomType: string
-  @column()
-  declare slug: string
-  @column()
-  declare subtitleFilename: string | null
-  @column()
-  declare thumbnailFilename: string
-  @column()
-  declare videoFilename: string
-  @column()
-  declare viewCount: number
-}
-
-export class UserSchema extends BaseModel {
-  static $columns = ['createdAt', 'email', 'fullName', 'id', 'password', 'updatedAt'] as const
-  $columns = UserSchema.$columns
-  @column.dateTime({ autoCreate: true })
-  declare createdAt: DateTime
-  @column()
-  declare email: string
-  @column()
-  declare fullName: string | null
-  @column({ isPrimary: true })
-  declare id: number
-  @column({ serializeAs: null })
-  declare password: string
-  @column.dateTime({ autoCreate: true, autoUpdate: true })
-  declare updatedAt: DateTime | null
-}
-
 export class AdminSchema extends BaseModel {
   static $columns = ['createdAt', 'email', 'id', 'password', 'updatedAt'] as const
   $columns = AdminSchema.$columns
@@ -99,4 +47,154 @@ export class AppVersionSchema extends BaseModel {
   declare versionCode: number
   @column()
   declare versionName: string
+}
+
+export class EmojiGroupSchema extends BaseModel {
+  static $columns = ['createdAt', 'id', 'isActive', 'name', 'pulses', 'slug', 'sortOrder', 'updatedAt'] as const
+  $columns = EmojiGroupSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare isActive: boolean
+  @column()
+  declare name: string
+  @column()
+  declare pulses: string
+  @column()
+  declare slug: string
+  @column()
+  declare sortOrder: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+}
+
+export class EmojiSchema extends BaseModel {
+  static $columns = ['category', 'createdAt', 'emoji', 'groupId', 'id', 'isDefault', 'isEnabled', 'label', 'sortOrder', 'updatedAt'] as const
+  $columns = EmojiSchema.$columns
+  @column()
+  declare category: string | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare emoji: string
+  @column()
+  declare groupId: number | null
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare isDefault: boolean
+  @column()
+  declare isEnabled: boolean
+  @column()
+  declare label: string | null
+  @column()
+  declare sortOrder: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+}
+
+export class FavoriteSchema extends BaseModel {
+  static $columns = ['createdAt', 'id', 'mediaId', 'mediaType', 'payload'] as const
+  $columns = FavoriteSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare mediaId: string
+  @column()
+  declare mediaType: string
+  @column()
+  declare payload: string
+}
+
+export class RoomSchema extends BaseModel {
+  static $columns = ['category', 'createdAt', 'externalUrl', 'id', 'imdbId', 'isUserCreated', 'magnet', 'name', 'passwordHash', 'reactions', 'roomType', 'slug', 'subtitleFilename', 'subtitleOffset', 'subtitleSize', 'subtitleWeight', 'thumbnailFilename', 'torrentDir', 'videoFilename', 'viewCount'] as const
+  $columns = RoomSchema.$columns
+  @column()
+  declare category: string | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare externalUrl: string | null
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare imdbId: string | null
+  @column()
+  declare isUserCreated: boolean
+  @column()
+  declare magnet: string | null
+  @column()
+  declare name: string
+  @column()
+  declare passwordHash: string | null
+  @column()
+  declare reactions: string | null
+  @column()
+  declare roomType: string
+  @column()
+  declare slug: string
+  @column()
+  declare subtitleFilename: string | null
+  @column()
+  declare subtitleOffset: number
+  @column()
+  declare subtitleSize: number
+  @column()
+  declare subtitleWeight: number
+  @column()
+  declare thumbnailFilename: string
+  @column()
+  declare torrentDir: string | null
+  @column()
+  declare videoFilename: string
+  @column()
+  declare viewCount: number
+}
+
+export class SoundMemeSchema extends BaseModel {
+  static $columns = ['checksum', 'createdAt', 'createdBy', 'createdByName', 'durationMs', 'fileSize', 'filename', 'id', 'mime', 'name', 'updatedAt'] as const
+  $columns = SoundMemeSchema.$columns
+  @column()
+  declare checksum: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: string | null
+  @column()
+  declare createdByName: string | null
+  @column()
+  declare durationMs: number
+  @column()
+  declare fileSize: number
+  @column()
+  declare filename: string
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare mime: string
+  @column()
+  declare name: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+}
+
+export class UserSchema extends BaseModel {
+  static $columns = ['createdAt', 'email', 'fullName', 'id', 'password', 'updatedAt'] as const
+  $columns = UserSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare email: string
+  @column()
+  declare fullName: string | null
+  @column({ isPrimary: true })
+  declare id: number
+  @column({ serializeAs: null })
+  declare password: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
 }

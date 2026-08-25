@@ -1,0 +1,95 @@
+@admin.shell({ title: 'Memes', active: 'memes' })
+  <div class="toolbar">
+    <p class="muted">
+      The shared soundboard. Clips are uploaded from the app and play on every
+      device in a room at once. <strong>{{ memes.length }}</strong> clip{{ memes.length === 1 ? '' : 's' }} ·
+      {{ totalKb }} KB total. Uploading is done in the app; here you can rename
+      or remove.
+    </p>
+  </div>
+
+  @if(memes.length === 0)
+    <div class="empty">
+      No memes yet — record one from the soundboard in the app and it will appear here.
+    </div>
+  @else
+    <div class="admin-card">
+      <table class="table">
+        <thead>
+          <tr>
+            <th class="col-play"></th>
+            <th>Name</th>
+            <th>Length</th>
+            <th>Size</th>
+            <th>Added by</th>
+            <th>Added</th>
+            <th class="ta-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @each(m in memes)
+            <tr>
+              <td class="col-play">
+                <button type="button" class="btn btn-sm btn-play"
+                  data-src="/api/memes/{{ m.id }}/download" title="Play">▶</button>
+              </td>
+              <td>
+                <form method="POST" action="/admin/memes/{{ m.id }}" class="meme-rename">
+                  {{ csrfField() }}
+                  <input class="input input-sm" name="name" value="{{ m.name }}" maxlength="40" required />
+                  <button type="submit" class="btn btn-sm">Rename</button>
+                </form>
+              </td>
+              <td class="muted">{{ (m.durationMs / 1000).toFixed(1) }}s</td>
+              <td class="muted">{{ Math.max(1, Math.round(m.fileSize / 1024)) }} KB</td>
+              <td class="muted">{{ m.createdByName || '—' }}</td>
+              <td class="muted">{{ m.createdAt ? m.createdAt.toFormat('yyyy-LL-dd HH:mm') : '—' }}</td>
+              <td class="ta-right">
+                <div class="actions">
+                  <a class="btn btn-sm" href="/api/memes/{{ m.id }}/download" download>Download</a>
+                  <form method="POST" action="/admin/memes/{{ m.id }}/delete" class="inline"
+                    onsubmit="return confirm('Delete &quot;{{ m.name }}&quot;? It disappears from everyone\'s board. Devices that already cached it keep their copy until they clear it.')">
+                    {{ csrfField() }}
+                    <button class="btn btn-sm btn-danger">Delete</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          @end
+        </tbody>
+      </table>
+    </div>
+
+    <script>
+      // One shared <audio> so previewing a second clip stops the first.
+      (function () {
+        var audio = new Audio()
+        var current = null
+
+        document.addEventListener('click', function (e) {
+          var btn = e.target.closest('.btn-play')
+          if (!btn) return
+
+          if (current === btn && !audio.paused) {
+            audio.pause()
+            btn.textContent = '▶'
+            current = null
+            return
+          }
+          if (current) current.textContent = '▶'
+
+          audio.src = btn.dataset.src
+          audio.currentTime = 0
+          audio.play().catch(function () { btn.textContent = '▶' })
+          btn.textContent = '❚❚'
+          current = btn
+        })
+
+        audio.addEventListener('ended', function () {
+          if (current) current.textContent = '▶'
+          current = null
+        })
+      })()
+    </script>
+  @end
+@end

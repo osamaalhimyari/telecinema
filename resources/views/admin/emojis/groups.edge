@@ -1,0 +1,182 @@
+@admin.shell({ title: 'Vibrations', active: 'emojis' })
+  <div class="toolbar">
+    <p class="muted">
+      Each vibration type is a pattern of buzzes an emoji fires when it lands —
+      for the sender and everyone in the room.
+      <a href="/admin/emojis">← Back to the catalogue</a>
+    </p>
+  </div>
+
+  {{-- ---- New vibration type --------------------------------------------- --}}
+  <div class="admin-card emoji-add-card">
+    <form method="POST" action="/admin/emojis/vibrations" class="emoji-add">
+      {{ csrfField() }}
+      <div class="field">
+        <label class="field-label" for="new-name">Name</label>
+        <input class="input" id="new-name" name="name" maxlength="60" placeholder="Applause" required />
+      </div>
+      <div class="field field-grow">
+        <label class="field-label" for="new-pattern">Pattern</label>
+        <input class="input" id="new-pattern" name="pattern" placeholder="0, 110, 220" required />
+        <span class="field-hint">
+          Millisecond offsets from the start, comma separated. Add
+          <code>:light</code>, <code>:medium</code>, <code>:heavy</code> or
+          <code>:selection</code> to a pulse to change its strength.
+        </span>
+      </div>
+      <div class="field">
+        <label class="field-label" for="new-intensity">Default strength</label>
+        <select class="input" id="new-intensity" name="intensity">
+          @each(i in intensities)
+            <option value="{{ i }}" {{ i === 'vibrate' ? 'selected' : '' }}>{{ i }}</option>
+          @end
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary">Create</button>
+    </form>
+  </div>
+
+  @if(groups.length === 0)
+    <div class="empty">
+      No vibration types yet — every emoji is silent. Create one above.
+    </div>
+  @else
+    @each(g in groups)
+      <div class="admin-card vibration-card {{ g.model.isActive ? '' : 'is-muted' }}">
+        <form method="POST" action="/admin/emojis/vibrations/{{ g.model.id }}" class="vibration-form">
+          {{ csrfField() }}
+
+          <div class="vibration-head">
+            <div class="field field-name">
+              <label class="field-label" for="name-{{ g.model.id }}">Name</label>
+              <input class="input" id="name-{{ g.model.id }}" name="name"
+                value="{{ g.model.name }}" maxlength="60" required />
+            </div>
+            <div class="field field-grow">
+              <label class="field-label" for="pattern-{{ g.model.id }}">Pattern</label>
+              <input class="input pattern-input" id="pattern-{{ g.model.id }}" name="pattern"
+                value="{{ g.pattern }}" data-offsets="{{ g.offsets.join(',') }}" required />
+            </div>
+            <div class="field field-narrow">
+              <label class="field-label" for="order-{{ g.model.id }}">Order</label>
+              <input class="input" id="order-{{ g.model.id }}" type="number" min="0"
+                name="sort_order" value="{{ g.model.sortOrder }}" />
+            </div>
+            <div class="field field-narrow">
+              <label class="field-label" for="intensity-{{ g.model.id }}">Strength</label>
+              <select class="input" id="intensity-{{ g.model.id }}" name="intensity">
+                @each(i in intensities)
+                  <option value="{{ i }}" {{ i === 'vibrate' ? 'selected' : '' }}>{{ i }}</option>
+                @end
+              </select>
+            </div>
+          </div>
+
+          <div class="vibration-meta">
+            <span class="badge {{ g.model.isActive ? 'badge-ok' : 'badge-warn' }}">
+              {{ g.model.isActive ? 'Active' : 'Muted' }}
+            </span>
+            <span class="muted"><code>{{ g.model.slug }}</code></span>
+            <span class="muted">{{ g.model.pulses.length }} pulses · {{ g.model.durationMs }}ms</span>
+            @if(g.users.length)
+              <span class="vibration-users" title="{{ g.users.join(' ') }}">
+                {{ g.users.slice(0, 14).join(' ') }}@if(g.users.length > 14) <span class="muted">+{{ g.users.length - 14 }}</span>@end
+              </span>
+            @else
+              <span class="muted">No emojis assigned</span>
+            @end
+          </div>
+
+          <div class="vibration-actions">
+            <button type="button" class="btn btn-sm btn-preview"
+              data-target="pattern-{{ g.model.id }}">▶ Preview</button>
+            <span class="timeline" data-for="pattern-{{ g.model.id }}"></span>
+
+            <div class="actions">
+              <button type="submit" class="btn btn-sm btn-primary">Save</button>
+              <button type="submit" class="btn btn-sm" formnovalidate
+                formaction="/admin/emojis/vibrations/{{ g.model.id }}/toggle">
+                {{ g.model.isActive ? 'Mute' : 'Unmute' }}
+              </button>
+              <button type="submit" class="btn btn-sm btn-danger" formnovalidate
+                formaction="/admin/emojis/vibrations/{{ g.model.id }}/delete"
+                onclick="return confirm('Delete &quot;{{ g.model.name }}&quot;? Its {{ g.users.length }} emoji(s) stay in the catalogue but stop vibrating.')">
+                Delete
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    @end
+
+    <p class="muted preview-note">
+      Preview buzzes the phone on Android Chrome; elsewhere the timeline above
+      plays back so you can still feel out the rhythm visually.
+    </p>
+
+    <script>
+      (function () {
+        var BUZZ_MS = 40 // how long one pulse is felt as
+
+        /** "0, 150:heavy, 600" → [0, 150, 600] */
+        function parseOffsets(text) {
+          return String(text || '')
+            .split(/[\s,]+/)
+            .map(function (token) { return parseInt(token.split(':')[0], 10) })
+            .filter(function (n) { return isFinite(n) && n >= 0 })
+            .sort(function (a, b) { return a - b })
+        }
+
+        /** Lays dots along the bar, proportional to the pattern's own length. */
+        function drawTimeline(bar, offsets) {
+          bar.innerHTML = ''
+          if (!offsets.length) return
+          var span = Math.max(offsets[offsets.length - 1], 1)
+          offsets.forEach(function (at) {
+            var dot = document.createElement('i')
+            dot.className = 'timeline-dot'
+            dot.style.left = (at / span) * 100 + '%'
+            dot.dataset.at = at
+            bar.appendChild(dot)
+          })
+        }
+
+        function refresh(input) {
+          var bar = document.querySelector('.timeline[data-for="' + input.id + '"]')
+          if (bar) drawTimeline(bar, parseOffsets(input.value))
+        }
+
+        Array.prototype.forEach.call(document.querySelectorAll('.pattern-input'), function (input) {
+          refresh(input)
+          input.addEventListener('input', function () { refresh(input) })
+        })
+
+        Array.prototype.forEach.call(document.querySelectorAll('.btn-preview'), function (btn) {
+          btn.addEventListener('click', function () {
+            var input = document.getElementById(btn.dataset.target)
+            var offsets = parseOffsets(input.value)
+            if (!offsets.length) return
+
+            // navigator.vibrate wants alternating [pause, buzz, pause, buzz…].
+            var pattern = []
+            var cursor = 0
+            offsets.forEach(function (at) {
+              pattern.push(Math.max(at - cursor, 0), BUZZ_MS)
+              cursor = at + BUZZ_MS
+            })
+            if (navigator.vibrate) navigator.vibrate(pattern)
+
+            var bar = document.querySelector('.timeline[data-for="' + input.id + '"]')
+            if (!bar) return
+            Array.prototype.forEach.call(bar.querySelectorAll('.timeline-dot'), function (dot) {
+              setTimeout(function () {
+                dot.classList.add('is-hit')
+                setTimeout(function () { dot.classList.remove('is-hit') }, 180)
+              }, parseInt(dot.dataset.at, 10))
+            })
+          })
+        })
+      })()
+    </script>
+  @end
+@end

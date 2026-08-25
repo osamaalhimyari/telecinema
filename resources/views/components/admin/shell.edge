@@ -19,6 +19,12 @@
           <a href="/admin" class="admin-nav-link {{ activeNav === 'versions' ? 'is-active' : '' }}">
             App versions
           </a>
+          <a href="/admin/emojis" class="admin-nav-link {{ activeNav === 'emojis' ? 'is-active' : '' }}">
+            Emojis
+          </a>
+          <a href="/admin/memes" class="admin-nav-link {{ activeNav === 'memes' ? 'is-active' : '' }}">
+            Memes
+          </a>
         </nav>
         <form method="POST" action="/admin/logout" class="admin-logout">
           {{ csrfField() }}

@@ -70,6 +70,14 @@ const CHAT_RATE_WINDOW_MS = 6000
 const CHAT_RATE_MAX = 6
 
 /**
+ * Soundboard rate limit. Deliberately loose: stutter-tapping a clip is the whole
+ * point ("fh fh fh FAHHHH"), so this has to sit above what a thumb can do —
+ * ~8/second sustained — while still capping a scripted flood.
+ */
+const MEME_RATE_WINDOW_MS = 3000
+const MEME_RATE_MAX = 25
+
+/**
  * Payloads exchanged with clients.
  */
 interface JoinRoomPayload {
@@ -115,6 +123,7 @@ const roomChats = new Map<string, ChatMessage[]>()
 
 /** Per-socket sliding window for chat rate limiting (timestamps in ms). */
 const chatRateState = new Map<string, number[]>()
+const memeRateState = new Map<string, number[]>()
 
 /**
  * Per-room map of currently-buffering sockets → display name. Drives the
@@ -198,19 +207,37 @@ export function broadcastVoiceMessage(
   io?.to(slug).emit('chat', message)
 }
 
-function withinChatRate(socketId: string): boolean {
+/**
+ * Sliding-window rate limit. Records the attempt and reports whether it is
+ * allowed; shared by the chat and soundboard limiters, which differ only in how
+ * generous their window is.
+ */
+function withinRate(
+  state: Map<string, number[]>,
+  socketId: string,
+  windowMs: number,
+  max: number
+): boolean {
   const now = Date.now()
-  let stamps = chatRateState.get(socketId)
+  let stamps = state.get(socketId)
   if (!stamps) {
     stamps = []
-    chatRateState.set(socketId, stamps)
+    state.set(socketId, stamps)
   }
-  while (stamps.length > 0 && now - stamps[0] > CHAT_RATE_WINDOW_MS) {
+  while (stamps.length > 0 && now - stamps[0] > windowMs) {
     stamps.shift()
   }
-  if (stamps.length >= CHAT_RATE_MAX) return false
+  if (stamps.length >= max) return false
   stamps.push(now)
   return true
+}
+
+function withinChatRate(socketId: string): boolean {
+  return withinRate(chatRateState, socketId, CHAT_RATE_WINDOW_MS, CHAT_RATE_MAX)
+}
+
+function withinMemeRate(socketId: string): boolean {
+  return withinRate(memeRateState, socketId, MEME_RATE_WINDOW_MS, MEME_RATE_MAX)
 }
 
 function addRoomUser(slug: string, socketId: string, name: string): void {
@@ -884,6 +911,32 @@ function registerHandlers(server: Server, socket: Socket) {
   })
 
   /**
+   * Soundboard: someone pressed a meme, so it should fire on every device in the
+   * room at once. Only the clip *id* travels — the audio itself is fetched once
+   * from `/api/memes/:id/download` and cached on device, so stutter-tapping
+   * costs a few bytes per press rather than re-sending the sound.
+   *
+   * `seq` is the sender's own press counter, echoed back untouched. Receivers use
+   * it to tell a genuine re-press apart from a duplicated delivery, which is what
+   * makes the "fh fh fh" stutter reproduce faithfully on the other side.
+   *
+   * A throttled press is dropped silently: the presser already heard it locally,
+   * and telling them off mid-stutter would be worse than the missing buzz.
+   */
+  socket.on('meme_play', (payload: { memeId?: unknown; seq?: unknown }) => {
+    const slug = socket.data.roomSlug
+    if (typeof slug !== 'string' || slug.length === 0) return
+
+    const memeId = Number(payload?.memeId)
+    if (!Number.isFinite(memeId) || memeId <= 0) return
+    if (!withinMemeRate(socket.id)) return
+
+    const seq = Number.isFinite(Number(payload?.seq)) ? Number(payload?.seq) : 0
+    const name = typeof socket.data.displayName === 'string' ? socket.data.displayName : 'Anonymous'
+    socket.to(slug).emit('meme_play', { memeId, seq, id: socket.id, name })
+  })
+
+  /**
    * Ephemeral collaborative drawing over the video. The server performs no
    * persistence — it forwards each stroke segment to everyone else in the room
    * so the line appears as it's drawn and then fades on their side. Points are
@@ -1018,6 +1071,7 @@ function registerHandlers(server: Server, socket: Socket) {
 
   socket.on('disconnect', () => {
     chatRateState.delete(socket.id)
+    memeRateState.delete(socket.id)
   })
 }
 

@@ -1,0 +1,222 @@
+@admin.shell({ title: 'Emojis', active: 'emojis' })
+  <div class="toolbar">
+    <p class="muted">
+      The reaction palette the app downloads on launch and caches.
+      <strong>{{ enabledCount }}</strong> of {{ emojis.length }} shown in the picker ·
+      <strong>{{ defaultCount }}</strong> pre-selected for new rooms.
+      <a href="/admin/emojis/vibrations">Manage vibrations →</a>
+    </p>
+  </div>
+
+  {{-- ---- Add a new emoji ------------------------------------------------ --}}
+  <div class="admin-card emoji-add-card">
+    <form method="POST" action="/admin/emojis" class="emoji-add">
+      {{ csrfField() }}
+      <div class="field">
+        <label class="field-label" for="new-emoji">Emoji</label>
+        <input class="input input-emoji" id="new-emoji" name="emoji" maxlength="32"
+          placeholder="🎬" autocomplete="off" required />
+      </div>
+      <div class="field">
+        <label class="field-label" for="new-label">Name <span class="muted">(optional)</span></label>
+        <input class="input" id="new-label" name="label" maxlength="60" placeholder="Clapper" />
+      </div>
+      <div class="field">
+        <label class="field-label" for="new-category">Section</label>
+        <input class="input" id="new-category" name="category" list="emoji-categories"
+          maxlength="60" placeholder="Fun" />
+      </div>
+      <div class="field">
+        <label class="field-label" for="new-group">Vibration</label>
+        <select class="input" id="new-group" name="group_id">
+          <option value="">No vibration</option>
+          @each(g in groups)
+            <option value="{{ g.id }}">{{ g.name }}</option>
+          @end
+        </select>
+      </div>
+      <div class="emoji-add-flags">
+        <label class="checkbox">
+          <input type="hidden" name="is_enabled" value="0" />
+          <input type="checkbox" name="is_enabled" value="1" checked />
+          <span>Show in picker</span>
+        </label>
+        <label class="checkbox">
+          <input type="hidden" name="is_default" value="0" />
+          <input type="checkbox" name="is_default" value="1" />
+          <span>Default</span>
+        </label>
+      </div>
+      <button type="submit" class="btn btn-primary">Add emoji</button>
+    </form>
+  </div>
+
+  <datalist id="emoji-categories">
+    @each(c in categories)
+      <option value="{{ c }}"></option>
+    @end
+  </datalist>
+
+  @if(emojis.length === 0)
+    <div class="empty">
+      The catalogue is empty — the app will fall back to its built-in list.
+      Add an emoji above to take over.
+    </div>
+  @else
+    {{-- ---- The catalogue ------------------------------------------------ --}}
+    <form method="POST" action="/admin/emojis/save" id="catalogue-form">
+      {{ csrfField() }}
+
+      <div class="filter-bar">
+        <input class="input" id="emoji-filter" type="search" autocomplete="off"
+          placeholder="Filter by emoji, name or section…" />
+        <span class="muted" id="filter-count"></span>
+        <span class="filter-hint muted">Drag a row by ⠿ to reorder the palette.</span>
+      </div>
+
+      <div class="admin-card">
+        <table class="table emoji-table">
+          <thead>
+            <tr>
+              <th class="col-drag"></th>
+              <th class="col-emoji">Emoji</th>
+              <th>Section</th>
+              <th>Vibration</th>
+              <th class="ta-center">In picker</th>
+              <th class="ta-center">Default</th>
+              <th class="col-order">Order</th>
+              <th class="ta-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="emoji-rows">
+            @each(e in emojis)
+              <tr class="emoji-row" draggable="false"
+                data-search="{{ e.emoji }} {{ e.label || '' }} {{ e.category || '' }}">
+                <td class="col-drag"><span class="drag-handle" title="Drag to reorder">⠿</span></td>
+                <td class="col-emoji">
+                  <span class="emoji-glyph">{{ e.emoji }}</span>
+                  @if(e.label)
+                    <span class="muted emoji-label">{{ e.label }}</span>
+                  @end
+                </td>
+                <td>
+                  <input class="input input-sm" name="rows[{{ e.id }}][category]"
+                    value="{{ e.category || '' }}" list="emoji-categories" maxlength="60" />
+                </td>
+                <td>
+                  <select class="input input-sm" name="rows[{{ e.id }}][group_id]">
+                    <option value="">— none —</option>
+                    @each(g in groups)
+                      <option value="{{ g.id }}" {{ e.groupId === g.id ? 'selected' : '' }}>
+                        {{ g.name }}{{ g.isActive ? '' : ' (muted)' }}
+                      </option>
+                    @end
+                  </select>
+                </td>
+                <td class="ta-center">
+                  <input type="hidden" name="rows[{{ e.id }}][is_enabled]" value="0" />
+                  <input type="checkbox" name="rows[{{ e.id }}][is_enabled]" value="1"
+                    {{ e.isEnabled ? 'checked' : '' }} />
+                </td>
+                <td class="ta-center">
+                  <input type="hidden" name="rows[{{ e.id }}][is_default]" value="0" />
+                  <input type="checkbox" name="rows[{{ e.id }}][is_default]" value="1"
+                    {{ e.isDefault ? 'checked' : '' }} />
+                </td>
+                <td class="col-order">
+                  <input class="input input-sm input-order" type="number" min="0" step="10"
+                    name="rows[{{ e.id }}][sort_order]" value="{{ e.sortOrder }}" />
+                </td>
+                <td class="ta-right">
+                  <button type="submit" class="btn btn-sm btn-danger"
+                    formaction="/admin/emojis/{{ e.id }}/delete" formnovalidate
+                    onclick="return confirm('Remove {{ e.emoji }} from the catalogue? Unsaved edits on this page are lost.')">
+                    Delete
+                  </button>
+                </td>
+              </tr>
+            @end
+          </tbody>
+        </table>
+      </div>
+
+      <div class="sticky-save">
+        <span class="muted" id="dirty-note">All changes saved.</span>
+        <button type="submit" class="btn btn-primary">Save changes</button>
+      </div>
+    </form>
+
+    <script>
+      (function () {
+        var tbody = document.getElementById('emoji-rows')
+        var form = document.getElementById('catalogue-form')
+        var note = document.getElementById('dirty-note')
+        var filter = document.getElementById('emoji-filter')
+        var count = document.getElementById('filter-count')
+
+        function markDirty() {
+          note.textContent = 'Unsaved changes.'
+          note.classList.add('is-dirty')
+        }
+        form.addEventListener('input', markDirty)
+        form.addEventListener('change', markDirty)
+
+        // ---- Filter ------------------------------------------------------
+        function applyFilter() {
+          var q = filter.value.trim().toLowerCase()
+          var shown = 0
+          Array.prototype.forEach.call(tbody.rows, function (row) {
+            var hit = !q || (row.dataset.search || '').toLowerCase().indexOf(q) !== -1
+            row.hidden = !hit
+            if (hit) shown++
+          })
+          count.textContent = q ? shown + ' of ' + tbody.rows.length + ' shown' : ''
+        }
+        filter.addEventListener('input', applyFilter)
+
+        // ---- Drag to reorder ---------------------------------------------
+        // The handle arms dragging so text selection inside the row's inputs
+        // keeps working; the order inputs are renumbered after every drop, and
+        // those numbers — not the DOM order — are what the server saves.
+        var dragged = null
+
+        Array.prototype.forEach.call(tbody.querySelectorAll('.drag-handle'), function (handle) {
+          var row = handle.closest('tr')
+          handle.addEventListener('mousedown', function () { row.draggable = true })
+          handle.addEventListener('mouseup', function () { row.draggable = false })
+        })
+
+        tbody.addEventListener('dragstart', function (e) {
+          dragged = e.target.closest('tr')
+          if (dragged) dragged.classList.add('is-dragging')
+        })
+
+        tbody.addEventListener('dragover', function (e) {
+          if (!dragged) return
+          e.preventDefault()
+          var over = e.target.closest('tr')
+          if (!over || over === dragged) return
+          var box = over.getBoundingClientRect()
+          var after = e.clientY > box.top + box.height / 2
+          tbody.insertBefore(dragged, after ? over.nextSibling : over)
+        })
+
+        tbody.addEventListener('dragend', function () {
+          if (!dragged) return
+          dragged.classList.remove('is-dragging')
+          dragged.draggable = false
+          dragged = null
+          renumber()
+          markDirty()
+        })
+
+        function renumber() {
+          Array.prototype.forEach.call(tbody.rows, function (row, i) {
+            var input = row.querySelector('.input-order')
+            if (input) input.value = (i + 1) * 10
+          })
+        }
+      })()
+    </script>
+  @end
+@end

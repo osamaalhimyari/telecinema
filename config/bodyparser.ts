@@ -32,6 +32,19 @@ const bodyParserConfig = defineConfig({
      * Content types that should be parsed as form data.
      */
     types: ['application/x-www-form-urlencoded'],
+
+    /**
+     * Options handed to `qs`.
+     *
+     * The emoji-catalogue grid (`/admin/emojis`) saves every row in one submit,
+     * posting ~7 fields per emoji. `qs` defaults to a 1000-parameter cap and
+     * *silently truncates* past it — which would drop the tail of the grid
+     * without any error. Raised so the catalogue can grow well beyond the ~90
+     * emojis it ships with.
+     */
+    queryString: {
+      parameterLimit: 20_000,
+    },
   },
 
   /**

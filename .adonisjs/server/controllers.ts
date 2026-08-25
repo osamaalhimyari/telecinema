@@ -7,11 +7,15 @@ export const controllers = {
   admin: {
     AdminSession: () => import('#controllers/admin/admin_session_controller'),
     AppVersions: () => import('#controllers/admin/app_versions_controller'),
+    Emojis: () => import('#controllers/admin/emojis_controller'),
+    Memes: () => import('#controllers/admin/memes_controller'),
   },
   api: {
     AppVersionsApi: () => import('#controllers/api/app_versions_api_controller'),
+    EmojisApi: () => import('#controllers/api/emojis_api_controller'),
     FavoritesApi: () => import('#controllers/api/favorites_api_controller'),
     IwaatchApi: () => import('#controllers/api/iwaatch_api_controller'),
+    MemesApi: () => import('#controllers/api/memes_api_controller'),
     RoomsApi: () => import('#controllers/api/rooms_api_controller'),
     TopcinemaApi: () => import('#controllers/api/topcinema_api_controller'),
   },

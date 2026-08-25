@@ -487,3 +487,250 @@ textarea.input {
     margin: 0;
   }
 }
+
+/* ---- Emoji catalogue ---------------------------------------------------- */
+.emoji-add-card {
+  padding: 18px;
+  margin-bottom: 18px;
+}
+
+.emoji-add {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.emoji-add .field {
+  margin: 0;
+}
+
+.field-grow {
+  flex: 1 1 240px;
+}
+
+.field-narrow {
+  flex: 0 0 110px;
+}
+
+.field-name {
+  flex: 0 0 180px;
+}
+
+.emoji-add-flags {
+  display: flex;
+  gap: 16px;
+  padding-bottom: 10px;
+}
+
+.input-emoji {
+  width: 90px;
+  font-size: 20px;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.input-sm {
+  padding: 6px 8px;
+  font-size: 13px;
+}
+
+.input-order {
+  width: 78px;
+}
+
+.filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.filter-bar .input {
+  max-width: 320px;
+}
+
+.filter-hint {
+  margin-left: auto;
+}
+
+.ta-center {
+  text-align: center;
+}
+
+/* The grid itself. Rows are dense on purpose — ~90 of them is a long scroll. */
+.emoji-table td {
+  padding: 6px 12px;
+  vertical-align: middle;
+}
+
+.emoji-table .col-drag {
+  width: 28px;
+  padding-right: 0;
+}
+
+.emoji-table .col-emoji {
+  width: 150px;
+}
+
+.emoji-table .col-order {
+  width: 96px;
+}
+
+.emoji-glyph {
+  font-size: 22px;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.emoji-label {
+  margin-left: 8px;
+  font-size: 12px;
+}
+
+.drag-handle {
+  cursor: grab;
+  color: var(--muted);
+  user-select: none;
+  font-size: 15px;
+}
+
+.drag-handle:active {
+  cursor: grabbing;
+}
+
+.emoji-row.is-dragging {
+  opacity: 0.45;
+  background: rgba(79, 70, 229, 0.06);
+}
+
+/* Save bar stays reachable without scrolling back up a 90-row table. */
+.sticky-save {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  margin-top: 14px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.06);
+}
+
+#dirty-note.is-dirty {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+/* ---- Vibration types ---------------------------------------------------- */
+.vibration-card {
+  padding: 18px;
+  margin-bottom: 14px;
+}
+
+.vibration-card.is-muted {
+  opacity: 0.72;
+}
+
+.vibration-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.vibration-head .field {
+  margin: 0;
+}
+
+.vibration-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 14px 0 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.vibration-users {
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.vibration-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.vibration-actions .actions {
+  margin-left: auto;
+}
+
+/* The pattern laid out in time — dots flash in sequence on Preview. */
+.timeline {
+  position: relative;
+  flex: 1 1 200px;
+  min-width: 140px;
+  height: 22px;
+  border-radius: 999px;
+  background: linear-gradient(var(--border), var(--border)) center / 100% 2px no-repeat;
+}
+
+.timeline-dot {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: var(--primary);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.timeline-dot.is-hit {
+  transform: scale(1.9);
+  box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.22);
+}
+
+.preview-note {
+  margin-top: 4px;
+}
+
+.vibration-card code,
+.field-hint code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg);
+  font-size: 12px;
+}
+
+/* ---- Soundboard --------------------------------------------------------- */
+.col-play {
+  width: 44px;
+}
+
+.btn-play {
+  width: 34px;
+  padding: 6px 0;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1;
+}
+
+/* Rename is an inline form so the name stays editable in place. */
+.meme-rename {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.meme-rename .input {
+  max-width: 260px;
+}

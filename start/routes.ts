@@ -20,8 +20,12 @@ const FavoritesApiController = () => import('#controllers/api/favorites_api_cont
 const TopcinemaApiController = () => import('#controllers/api/topcinema_api_controller')
 const IwaatchApiController = () => import('#controllers/api/iwaatch_api_controller')
 const AppVersionsApiController = () => import('#controllers/api/app_versions_api_controller')
+const EmojisApiController = () => import('#controllers/api/emojis_api_controller')
+const MemesApiController = () => import('#controllers/api/memes_api_controller')
 const AdminSessionController = () => import('#controllers/admin/admin_session_controller')
 const AdminVersionsController = () => import('#controllers/admin/app_versions_controller')
+const AdminEmojisController = () => import('#controllers/admin/emojis_controller')
+const AdminMemesController = () => import('#controllers/admin/memes_controller')
 
 /*
 |--------------------------------------------------------------------------
@@ -165,6 +169,17 @@ router
     // the APK (range-supported) from these two routes.
     router.get('/app/version', [AppVersionsApiController, 'check']).as('api.app.version')
     router.get('/app/download/:id', [AppVersionsApiController, 'download']).as('api.app.download')
+
+    // Reaction catalogue — the emoji palette + vibration patterns, fetched on
+    // launch and cached on device. Pass `?revision=` to skip an unchanged body.
+    router.get('/emojis', [EmojisApiController, 'index']).as('api.emojis.index')
+
+    // Shared soundboard — the meme library, its uploads, and the clip audio.
+    // Global, not room-scoped: a clip outlives the room it was added in.
+    // There is no client delete route on purpose; removal is admin-only.
+    router.get('/memes', [MemesApiController, 'index']).as('api.memes.index')
+    router.post('/memes', [MemesApiController, 'store']).as('api.memes.store')
+    router.get('/memes/:id/download', [MemesApiController, 'download']).as('api.memes.download')
   })
   .prefix('/api')
 
@@ -213,5 +228,48 @@ router
     router.post('/admin/versions/:id/block', [AdminVersionsController, 'block']).as('admin.versions.block')
     router.post('/admin/versions/:id/unblock', [AdminVersionsController, 'unblock']).as('admin.versions.unblock')
     router.post('/admin/versions/:id/delete', [AdminVersionsController, 'destroy']).as('admin.versions.destroy')
+
+    /*
+     * Emoji catalogue. Literal segments are registered before the `:id` routes
+     * so `/admin/emojis/save` and `/admin/emojis/vibrations` are never swallowed
+     * by the per-emoji delete route below.
+     */
+    router.get('/admin/emojis', [AdminEmojisController, 'index']).as('admin.emojis.index')
+    router.post('/admin/emojis', [AdminEmojisController, 'store']).as('admin.emojis.store')
+    router.post('/admin/emojis/save', [AdminEmojisController, 'update']).as('admin.emojis.update')
+
+    router.get('/admin/emojis/vibrations', [AdminEmojisController, 'groups']).as('admin.emojis.groups')
+    router.post('/admin/emojis/vibrations', [AdminEmojisController, 'storeGroup']).as('admin.emojis.groups.store')
+    router
+      .post('/admin/emojis/vibrations/:id', [AdminEmojisController, 'updateGroup'])
+      .as('admin.emojis.groups.update')
+      .where('id', router.matchers.number())
+    router
+      .post('/admin/emojis/vibrations/:id/toggle', [AdminEmojisController, 'toggleGroup'])
+      .as('admin.emojis.groups.toggle')
+      .where('id', router.matchers.number())
+    router
+      .post('/admin/emojis/vibrations/:id/delete', [AdminEmojisController, 'destroyGroup'])
+      .as('admin.emojis.groups.destroy')
+      .where('id', router.matchers.number())
+
+    router
+      .post('/admin/emojis/:id/delete', [AdminEmojisController, 'destroy'])
+      .as('admin.emojis.destroy')
+      .where('id', router.matchers.number())
+
+    /*
+     * Shared soundboard moderation. Read + rename + delete only — clips are
+     * uploaded from the app, and the audio is immutable once stored.
+     */
+    router.get('/admin/memes', [AdminMemesController, 'index']).as('admin.memes.index')
+    router
+      .post('/admin/memes/:id', [AdminMemesController, 'update'])
+      .as('admin.memes.update')
+      .where('id', router.matchers.number())
+    router
+      .post('/admin/memes/:id/delete', [AdminMemesController, 'destroy'])
+      .as('admin.memes.destroy')
+      .where('id', router.matchers.number())
   })
   .use(middleware.adminAuth())
