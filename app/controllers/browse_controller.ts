@@ -20,6 +20,37 @@ const HOME_URL = 'https://html.duckduckgo.com/html/'
 /** Request headers passed through to the site. */
 const FORWARD_REQ = ['user-agent', 'accept', 'accept-language', 'range', 'content-type', 'if-none-match', 'if-modified-since', 'cache-control']
 
+/** File extensions treated as a video when the server type is generic. */
+const VIDEO_EXT = /\.(mp4|m4v|mkv|webm|mov|avi|wmv|flv|ts|m3u8|3gp)$/i
+
+/** File name from a Content-Disposition header, if any. */
+function dispositionName(header: string | null): string | null {
+  if (!header) return null
+  const star = header.match(/filename\*\s*=\s*[^']*''([^;]+)/i)
+  if (star) {
+    try {
+      return decodeURIComponent(star[1].trim().replace(/^"|"$/g, ''))
+    } catch {}
+  }
+  const plain = header.match(/filename\s*=\s*"?([^";]+)"?/i)
+  return plain ? plain[1].trim() : null
+}
+
+/**
+ * The file name when this response is a video download, else null: a video/*
+ * or HLS type, or a generic binary / attachment whose name looks like a video.
+ */
+function videoDownloadName(type: string, disposition: string | null, target: URL): string | null {
+  const fromHeader = dispositionName(disposition)
+  const fromPath = decodeURIComponent(target.pathname.split('/').pop() || '')
+  const name = fromHeader || fromPath || 'video'
+  if (type.startsWith('video/') || type.includes('mpegurl')) return name
+  const generic = !type || type.includes('octet-stream') || type.includes('binary') || type.includes('force-download')
+  const attachment = (disposition ?? '').toLowerCase().startsWith('attachment')
+  if ((generic || attachment) && (VIDEO_EXT.test(fromHeader ?? '') || VIDEO_EXT.test(fromPath))) return name
+  return null
+}
+
 /** Response headers passed back to the app. */
 const FORWARD_RES = ['content-type', 'content-range', 'accept-ranges', 'cache-control', 'expires', 'last-modified', 'etag', 'content-disposition', 'content-language']
 
@@ -72,6 +103,25 @@ export default class BrowseController {
     } catch {
       return response.badRequest('That address is not valid.')
     }
+  }
+
+  /**
+   * GET /browse/video?url=…&name=… — where a video download lands. The app
+   * intercepts this address before it loads (copies the link, opens Create
+   * Room); a plain browser just sees the link to copy.
+   */
+  async video({ request, response }: HttpContext) {
+    if (!this.key()) return response.notFound('Not found')
+    if (!this.authorized(request)) return response.forbidden('Browser access denied.')
+    const url = String(request.input('url') ?? '')
+    const name = String(request.input('name') ?? 'video')
+    const esc = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+    response.header('content-type', 'text/html; charset=utf-8')
+    return response.send(
+      `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
+        `<body style="font-family:sans-serif;padding:20px;word-break:break-all">` +
+        `<h3>${esc(name)}</h3><p>Video link:</p><p><a href="${esc(url)}">${esc(url)}</a></p></body>`
+    )
   }
 
   /** ANY /browse/p/* — fetch the real url and relay it. */
@@ -131,6 +181,24 @@ export default class BrowseController {
       return response.status(502).send('The site could not be reached from the server.')
     } finally {
       clearTimeout(timer)
+    }
+
+    // Opening a video file as a page (a "Download" button, a direct link):
+    // don't stream it into the WebView — hand the real link to the app, which
+    // copies it and offers to create a room from it (/browse/video).
+    const navigating =
+      request.header('sec-fetch-dest') === 'document' || request.header('sec-fetch-mode') === 'navigate'
+    if (navigating && upstream.ok) {
+      const name = videoDownloadName(
+        (upstream.headers.get('content-type') ?? '').toLowerCase(),
+        upstream.headers.get('content-disposition'),
+        target
+      )
+      if (name) {
+        await upstream.body?.cancel().catch(() => {})
+        const qs = new URLSearchParams({ url: target.href, name })
+        return response.status(302).header('location', `/browse/video?${qs}`).send('')
+      }
     }
 
     response.status(upstream.status)
