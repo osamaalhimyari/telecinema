@@ -3195,8 +3195,8 @@ a {
 
 .sync-offset-panel {
   position: absolute;
-  top: 56px;
-  right: 12px;
+  bottom: 96px;
+  left: 12px;
   z-index: 7;
   width: min(340px, calc(100% - 24px));
   padding: 14px;
@@ -3251,4 +3251,44 @@ a {
 .sync-offset-steps button:hover,
 .sync-offset-reset:hover {
   border-color: var(--accent);
+}
+
+/* ---- Room action buttons — bottom-left, under the seek bar --------------- */
+
+.controls-row--buttons {
+  flex-wrap: wrap;
+}
+
+.controls-side--left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.player.is-drawing #drawToggle {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #06201d;
+}
+
+@media (max-width: 700px) {
+  /* Narrow screens: play controls on the first line, actions on their own
+     line underneath, still starting from the left. */
+  .controls-side--left {
+    order: 2;
+    flex-basis: 100%;
+  }
+
+  .controls-side--right {
+    display: none;
+  }
+
+  .controls-center {
+    flex: 1;
+  }
+
+  .sync-offset-panel {
+    bottom: 140px;
+  }
 }

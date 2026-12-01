@@ -3368,6 +3368,11 @@
     micBtn.addEventListener('lostpointercapture', stopTalking)
     // Safety net: release the mic if the window loses focus while held.
     window.addEventListener('blur', stopTalking)
+    // Keyboard (Shift+1): toggle talking on / off instead of holding.
+    micBtn.addEventListener('wp-mic-toggle', function () {
+      if (isTalking) stopTalking()
+      else startTalking()
+    })
 
     /* ---- Receiving: play remote speakers through MediaSource ------------ */
 
@@ -3877,6 +3882,47 @@
       else openChat()
     })
   }
+
+  /* ------------------------------------------------------------------------
+     Shift+1..9 — room actions, in the order of the bottom-left buttons.
+     Only while the chat panel is closed and nobody is typing.
+     ------------------------------------------------------------------------ */
+
+  var SHIFT_ACTIONS = {
+    Digit1: function () {
+      var mic = document.getElementById('micBtn')
+      if (mic) mic.dispatchEvent(new Event('wp-mic-toggle'))
+    },
+    Digit2: 'subtitleBtn',
+    Digit3: 'subtitleSettingsBtn',
+    Digit4: ['speedBtn', 'sourceBtn'],
+    Digit5: 'drawToggle',
+    Digit6: ['pipBtn', 'resyncBtn'],
+    Digit7: 'syncOffsetBtn',
+    Digit8: 'fullscreen',
+    Digit9: 'shareBtn',
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (!e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return
+    var action = SHIFT_ACTIONS[e.code]
+    if (!action) return
+    var t = e.target
+    if (t && t.matches && t.matches('input, textarea, select, [contenteditable="true"]')) return
+    var chat = document.getElementById('chatPanel')
+    if (chat && chat.classList.contains('is-open')) return
+    if (document.querySelector('.modal[aria-hidden="false"], .modal.is-open')) return
+    e.preventDefault()
+    if (typeof action === 'function') return action()
+    var ids = Array.isArray(action) ? action : [action]
+    for (var i = 0; i < ids.length; i++) {
+      var btn = document.getElementById(ids[i])
+      if (btn) {
+        btn.click()
+        return
+      }
+    }
+  })
 
   /* ------------------------------------------------------------------------
      Keyboard shortcut: C toggles chat. Wired here so it sees the freshly

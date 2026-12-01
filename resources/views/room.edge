@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{{ room.name }} — Watch Party</title>
-    <link rel="stylesheet" href="/css/app.css?v=25" />
+    <link rel="stylesheet" href="/css/app.css?v=26" />
     <script src="/js/guard.js?v=21"></script>
   </head>
   <body class="page-room">
@@ -156,7 +156,8 @@
                (room.js toggles `.is-drawing` on the player to capture touches). --}}
           <canvas class="draw-canvas" id="drawCanvas"></canvas>
 
-          {{-- Top controls: speaking indicator + viewer count + fullscreen --}}
+          {{-- Top controls: speaking indicator + viewer count (the action
+               buttons live bottom-left, under the seek bar) --}}
           <div class="top-controls" id="topControls">
             <span class="voice-indicator" id="voiceIndicator" aria-live="polite">
               <span class="voice-wave"></span>
@@ -170,63 +171,6 @@
               <span class="viewer-label">watching</span>
             </span>
 
-            @if(room.roomType === 'external')
-              <button
-                class="ctrl-btn"
-                id="sourceBtn"
-                type="button"
-                aria-label="Change the embed source URL"
-                title="Change source (next episode, different server, …)"
-              >🎞</button>
-              <button
-                class="ctrl-btn"
-                id="resyncBtn"
-                type="button"
-                aria-label="Resync everyone to the room time"
-                title="Resync everyone — reloads each iframe at the room time"
-              >↻</button>
-            @else
-              <button
-                class="ctrl-btn"
-                id="speedBtn"
-                type="button"
-                aria-label="Playback speed (synced)"
-                title="Playback speed — synced across the room"
-              >1×</button>
-              <button
-                class="ctrl-btn"
-                id="pipBtn"
-                type="button"
-                aria-label="Picture in Picture"
-                title="Picture-in-Picture"
-              >⧉</button>
-            @end
-            {{-- Subtitles work on every room type now: file/torrent rooms get a
-                 JS overlay over the <video>, external rooms over the iframe. --}}
-            <button
-              class="ctrl-btn"
-              id="subtitleBtn"
-              type="button"
-              aria-label="Subtitles"
-              title="Subtitles — search online or upload (.srt or .vtt)"
-            >CC</button>
-            <button
-              class="ctrl-btn"
-              id="subtitleSettingsBtn"
-              type="button"
-              aria-label="Subtitle settings"
-              title="Subtitle settings — timing, thickness, size"
-            >⚙</button>
-            @if(room.roomType === 'local')
-              <button
-                class="ctrl-btn"
-                id="syncOffsetBtn"
-                type="button"
-                aria-label="Sync offset"
-                title="Sync offset — shift only your own timeline to line up your file"
-              >⇆</button>
-            @end
-            <button class="ctrl-btn" id="fullscreen" type="button" aria-label="Toggle fullscreen" title="Fullscreen">⛶</button>
           </div>
 
           @if(room.roomType === 'local')
@@ -276,7 +220,75 @@
             </div>
 
             <div class="controls-row controls-row--buttons">
-              <div class="controls-side controls-side--left"></div>
+              <div class="controls-side controls-side--left" id="actionButtons">
+                {{-- Room actions, in Shift+number order (Shift+1 = mic,
+                     Shift+9 = share). Emojis stay on their own toggle. --}}
+                <button
+                  class="ctrl-btn"
+                  id="subtitleBtn"
+                  type="button"
+                  aria-label="Subtitles"
+                  title="Subtitles — search online or upload (.srt or .vtt) (Shift+2)"
+                >CC</button>
+                <button
+                  class="ctrl-btn"
+                  id="subtitleSettingsBtn"
+                  type="button"
+                  aria-label="Subtitle settings"
+                  title="Subtitle settings — timing, thickness, size (Shift+3)"
+                >⚙</button>
+                @if(room.roomType === 'external')
+                  <button
+                    class="ctrl-btn"
+                    id="sourceBtn"
+                    type="button"
+                    aria-label="Change the embed source URL"
+                    title="Change source — next episode, different server (Shift+4)"
+                  >🎞</button>
+                @else
+                  <button
+                    class="ctrl-btn"
+                    id="speedBtn"
+                    type="button"
+                    aria-label="Playback speed (synced)"
+                    title="Playback speed — synced across the room (Shift+4)"
+                  >1×</button>
+                @end
+                <button
+                  class="ctrl-btn"
+                  id="drawToggle"
+                  type="button"
+                  aria-label="Toggle drawing"
+                  title="Draw on the video (D or Shift+5)"
+                >✏️</button>
+                @if(room.roomType === 'external')
+                  <button
+                    class="ctrl-btn"
+                    id="resyncBtn"
+                    type="button"
+                    aria-label="Resync everyone to the room time"
+                    title="Resync everyone — reloads each iframe at the room time (Shift+6)"
+                  >↻</button>
+                @else
+                  <button
+                    class="ctrl-btn"
+                    id="pipBtn"
+                    type="button"
+                    aria-label="Picture in Picture"
+                    title="Picture-in-Picture (Shift+6)"
+                  >⧉</button>
+                @end
+                @if(room.roomType === 'local')
+                  <button
+                    class="ctrl-btn"
+                    id="syncOffsetBtn"
+                    type="button"
+                    aria-label="Sync offset"
+                    title="Sync offset — shift only your own timeline (Shift+7)"
+                  >⇆</button>
+                @end
+                <button class="ctrl-btn" id="fullscreen" type="button" aria-label="Toggle fullscreen" title="Fullscreen (F or Shift+8)">⛶</button>
+              </div>
               <div class="controls-center">
                 <button class="ctrl-btn" id="back10" type="button" aria-label="Back 10 seconds">« 10s</button>
                 <button class="ctrl-btn" id="playPause" type="button" aria-label="Play or pause">▶</button>
@@ -285,7 +297,7 @@
                   id="micBtn"
                   type="button"
                   aria-label="Hold to talk"
-                  title="Hold to talk"
+                  title="Hold to talk (Shift+1 to start / stop)"
                 >🎙</button>
                 <button class="ctrl-btn" id="fwd10" type="button" aria-label="Forward 10 seconds">10s »</button>
               </div>
@@ -318,9 +330,6 @@
           @end
         </div>
 
-        {{-- Draw toggle (top-right corner) — engages drawing mode; the pen
-             palette appears while it's on. Mirrors the mobile app's pen tool. --}}
-        <button class="draw-toggle" id="drawToggle" type="button" title="Draw on the video (D)" aria-label="Toggle drawing">✏️</button>
 
         {{-- Pen palette — pick a color, or close. Shown only while drawing. The
              swatch colors match the mobile app's palette exactly. --}}
@@ -560,6 +569,15 @@
           <span class="shortcut-key">C</span><span class="shortcut-desc">Toggle chat</span>
           <span class="shortcut-key">Enter</span><span class="shortcut-desc">Open chat &amp; type (Enter again sends)</span>
           <span class="shortcut-key">1 – 9</span><span class="shortcut-desc">Send reaction emoji 1 to 9</span>
+          <span class="shortcut-key">Shift+1</span><span class="shortcut-desc">Mic on / off</span>
+          <span class="shortcut-key">Shift+2</span><span class="shortcut-desc">Subtitles (CC)</span>
+          <span class="shortcut-key">Shift+3</span><span class="shortcut-desc">Subtitle settings</span>
+          <span class="shortcut-key">Shift+4</span><span class="shortcut-desc">Speed / change source</span>
+          <span class="shortcut-key">Shift+5</span><span class="shortcut-desc">Draw on video</span>
+          <span class="shortcut-key">Shift+6</span><span class="shortcut-desc">Picture-in-picture / resync</span>
+          <span class="shortcut-key">Shift+7</span><span class="shortcut-desc">Sync offset (local rooms)</span>
+          <span class="shortcut-key">Shift+8</span><span class="shortcut-desc">Fullscreen</span>
+          <span class="shortcut-key">Shift+9</span><span class="shortcut-desc">Copy room link</span>
           <span class="shortcut-key">?</span><span class="shortcut-desc">Show shortcuts</span>
         </div>
         <div class="modal-actions">
@@ -805,6 +823,6 @@
       }
     </script>
     <script src="/js/local_media.js?v=1"></script>
-    <script src="/js/room.js?v=29"></script>
+    <script src="/js/room.js?v=30"></script>
   </body>
 </html>
