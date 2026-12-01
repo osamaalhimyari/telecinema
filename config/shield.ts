@@ -55,7 +55,10 @@ const shieldConfig = defineConfig({
         pattern === '/room/:slug/subtitle' ||
         pattern === '/room/:slug/subtitle/opensubtitles' ||
         pattern === '/room/:slug/unlock' ||
-        pattern.startsWith('/api/')
+        pattern.startsWith('/api/') ||
+        // In-app browser proxy: forms on proxied sites post to their own
+        // servers (through us); access is gated by the key cookie instead.
+        pattern.startsWith('/browse/')
       )
     },
 

@@ -26,6 +26,7 @@ const AdminSessionController = () => import('#controllers/admin/admin_session_co
 const AdminVersionsController = () => import('#controllers/admin/app_versions_controller')
 const AdminEmojisController = () => import('#controllers/admin/emojis_controller')
 const AdminMemesController = () => import('#controllers/admin/memes_controller')
+const BrowseController = () => import('#controllers/browse_controller')
 
 /*
 |--------------------------------------------------------------------------
@@ -273,3 +274,12 @@ router
       .where('id', router.matchers.number())
   })
   .use(middleware.adminAuth())
+
+/*
+|--------------------------------------------------------------------------
+| In-app browser proxy — the app's Browser screen loads sites through the
+| server (sites see the server's IP). Off unless BROWSE_PROXY_KEY is set.
+|--------------------------------------------------------------------------
+*/
+router.get('/browse/start', [BrowseController, 'start']).as('browse.start')
+router.any('/browse/p/*', [BrowseController, 'proxy']).as('browse.proxy')

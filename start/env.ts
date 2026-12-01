@@ -40,4 +40,8 @@ export default await Env.create(new URL('../', import.meta.url), {
   // In-app updates — expected Android applicationId; uploaded APKs must match it
   // so a wrong-app build can't be published. Optional: skips the check if unset.
   APP_ANDROID_PACKAGE: Env.schema.string.optional(),
+
+  // In-app browser proxy (/browse) — the access key the app sends once. The
+  // feature is off (404) while this is unset.
+  BROWSE_PROXY_KEY: Env.schema.string.optional(),
 })
