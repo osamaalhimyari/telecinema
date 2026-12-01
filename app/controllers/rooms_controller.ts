@@ -256,6 +256,46 @@ export default class RoomsController {
     }
 
     /**
+     * Play-locally flow — same as the app's: no server file is needed, every
+     * viewer supplies their own copy and only playback is synced. The creator
+     * MAY also upload the file (`video`) so viewers without it can stream it.
+     */
+    if (roomType === 'local') {
+      const localBase = slugify(name) || 'room'
+      let localSlug = localBase
+      while (await Room.findBy('slug', localSlug)) {
+        localSlug = `${localBase}-${Math.random().toString(36).slice(2, 6)}`
+      }
+      let localFilename = ''
+      const localVideo = request.file('video', { size: MAX_VIDEO_SIZE, extnames: VIDEO_EXTENSIONS })
+      if (localVideo) {
+        if (!localVideo.isValid) {
+          return fail(localVideo.errors[0]?.message ?? 'The uploaded file is not a supported video.')
+        }
+        localFilename = `${localSlug}.${(localVideo.extname || 'mp4').toLowerCase()}`
+        try {
+          await localVideo.move(app.makePath('storage/videos'), { name: localFilename, overwrite: true })
+        } catch {
+          return fail('The video could not be saved. Please try again.')
+        }
+      }
+      const localRoom = await Room.create({
+        name,
+        slug: localSlug,
+        videoFilename: localFilename,
+        thumbnailFilename: '',
+        roomType: 'local',
+        isUserCreated: true,
+        passwordHash: password ? await hash.make(password) : null,
+        reactions: reactions ?? null,
+        category: category ?? null,
+      })
+      if (localRoom.hasPassword) session.put(this.unlockKey(localRoom.id), true)
+      if (wantsJson) return response.json({ redirectTo: `/room/${localRoom.slug}` })
+      return response.redirect(`/room/${localRoom.slug}`)
+    }
+
+    /**
      * Upload flow — the visitor supplied a file directly.
      */
     const video = request.file('video', { size: MAX_VIDEO_SIZE, extnames: VIDEO_EXTENSIONS })

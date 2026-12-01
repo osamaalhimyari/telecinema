@@ -74,6 +74,30 @@
   applyType()
 
   /* ------------------------------------------------------------------------
+     Play locally — pick a file on this device (not uploaded unless the
+     "Also upload" box is ticked). Remembered for the room after creation so
+     the creator's own copy plays right away (window.LocalMedia).
+     ------------------------------------------------------------------------ */
+
+  var localPick = document.getElementById('localPick')
+  var localPickText = document.getElementById('localPickText')
+  var localUpload = document.getElementById('localUpload')
+  /** { file, handle } from LocalMedia.pick(), or null. */
+  var localPicked = null
+
+  if (localPick) {
+    localPick.addEventListener('click', function () {
+      if (!window.LocalMedia) return
+      window.LocalMedia.pick().then(function (picked) {
+        if (!picked) return
+        localPicked = picked
+        localPick.classList.add('has-file')
+        localPickText.textContent = picked.file.name + ' — ' + formatSize(picked.file.size)
+      })
+    })
+  }
+
+  /* ------------------------------------------------------------------------
      Password show / hide
      ------------------------------------------------------------------------ */
 
@@ -366,7 +390,14 @@
         showError('Please choose a video file to upload.')
         return
       }
+    } else if (type === 'local') {
+      if (!localPicked) {
+        showError('Please choose a video from this device.')
+        return
+      }
     }
+    var localSendsFile = type === 'local' && localUpload && localUpload.checked
+    var sendsFile = type === 'upload' || localSendsFile
 
     var xhr = new XMLHttpRequest()
     xhr.open('POST', form.action)
@@ -374,7 +405,7 @@
     xhr.setRequestHeader('Accept', 'application/json')
 
     submitBtn.disabled = true
-    if (type === 'upload') {
+    if (sendsFile) {
       submitBtn.textContent = 'Uploading…'
       progress.hidden = false
       renderProgress(0)
@@ -395,7 +426,7 @@
     var uploadSamples = []
     var UPLOAD_SAMPLE_WINDOW_MS = 8000
     xhr.upload.addEventListener('progress', function (evt) {
-      if (!evt.lengthComputable || type !== 'upload') return
+      if (!evt.lengthComputable || !sendsFile) return
       var pct = Math.round((evt.loaded / evt.total) * 100)
 
       var now = Date.now()
@@ -428,6 +459,16 @@
       }
 
       if (xhr.status >= 200 && xhr.status < 300) {
+        // Play locally — keep the creator's copy for the room before entering
+        // it, like the app's "Preparing local copy…", so it plays right away.
+        if (body.redirectTo && type === 'local') {
+          var roomSlug = decodeURIComponent(body.redirectTo.split('/').pop() || '')
+          submitBtn.textContent = 'Preparing local copy…'
+          window.LocalMedia.save(roomSlug, localPicked).then(function () {
+            window.location.href = body.redirectTo
+          })
+          return
+        }
         // Upload — the room already exists, go straight to it.
         if (body.redirectTo) {
           window.location.href = body.redirectTo
@@ -454,6 +495,13 @@
       reset('The request failed — the file may be too large, or check your connection.')
     })
 
-    xhr.send(new FormData(form))
+    var data = new FormData(form)
+    // The upload panel's file input only belongs to `upload` rooms; a local
+    // room sends its picked file only when "Also upload" is ticked.
+    if (type === 'local') {
+      data.delete('video')
+      if (localSendsFile) data.append('video', localPicked.file, localPicked.file.name)
+    }
+    xhr.send(data)
   })
 })()

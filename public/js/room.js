@@ -52,6 +52,14 @@
   /** The most recent sync payload — replayed when the autoplay gate clears. */
   var lastSync = null
 
+  /**
+   * "Play locally" rooms: this viewer's own timing offset in seconds (their
+   * file may run slightly ahead/behind). The room timeline stays canonical —
+   * incoming syncs add it, outgoing controls subtract it — so it never shifts
+   * anyone else. Always 0 for every other room type.
+   */
+  var syncOffset = 0
+
   /* ------------------------------------------------------------------------
      Hard-disable native controls and lock the volume to 1.0
      ------------------------------------------------------------------------ */
@@ -140,7 +148,7 @@
 
     if (state.playbackRate) applyRate(state.playbackRate)
 
-    var target = Number(state.currentTime) || 0
+    var target = (Number(state.currentTime) || 0) + syncOffset
 
     /**
      * When the room is playing, compensate for the network latency between
@@ -201,7 +209,7 @@
       isSyncing = true
       try {
         if (typeof state.currentTime === 'number') {
-          var t = state.currentTime
+          var t = state.currentTime + syncOffset
           if (state.isPlaying && state.serverTime) {
             t += ((Date.now() - state.serverTime) / 1000) * Number(state.playbackRate || 1)
           }
@@ -288,7 +296,8 @@
      ------------------------------------------------------------------------ */
 
   function emitControl(action, time) {
-    socket.emit('control', { action: action, currentTime: time })
+    // Broadcast in room time — undo this viewer's local offset.
+    socket.emit('control', { action: action, currentTime: time - syncOffset })
   }
 
   if (video) {
@@ -660,6 +669,157 @@
     // Kick off hybrid streaming for torrent rooms (no `src` was set in the
     // template — we choose the source here).
     if (isTorrentRoom) startWebTorrent()
+
+    /* ----------------------------------------------------------------------
+       Play locally — the web twin of the app's local rooms. Each viewer
+       supplies their own copy (never uploaded; remembered per room by
+       window.LocalMedia), or streams the creator's optional online upload.
+       Sync, chat and reactions flow over the socket exactly as for any room.
+       ---------------------------------------------------------------------- */
+
+    if (window.ROOM_TYPE === 'local') {
+      ;(function () {
+        var gate = document.getElementById('localGate')
+        var gateBody = document.getElementById('localGateBody')
+        var gateBusy = document.getElementById('localGateBusy')
+        var gateError = document.getElementById('localGateError')
+        var chooseBtn = document.getElementById('localChooseBtn')
+        var onlineBtn = document.getElementById('localOnlineBtn')
+        var replaceBtn = document.getElementById('replaceLocalBtn')
+        var LM = window.LocalMedia
+        var objectUrl = null
+        if (!gate || !LM) return
+
+        function setBusy(busy) {
+          gate.classList.add('is-visible')
+          gateBody.hidden = busy
+          gateBusy.hidden = !busy
+        }
+        function showLocalGate(withError) {
+          setBusy(false)
+          gateError.hidden = !withError
+        }
+        function hideLocalGate() {
+          gate.classList.remove('is-visible')
+        }
+
+        /** Plays a source, then pulls the room's state so we land in step. */
+        function playSource(src) {
+          hideLocalGate()
+          video.addEventListener('loadedmetadata', function onMeta() {
+            video.removeEventListener('loadedmetadata', onMeta)
+            if (lastSync) socket.emit('join_room', { roomSlug: slug })
+          })
+          video.src = src
+          video.load()
+        }
+        function playFile(file) {
+          if (objectUrl) URL.revokeObjectURL(objectUrl)
+          objectUrl = URL.createObjectURL(file)
+          playSource(objectUrl)
+        }
+        function remembered(interactive) {
+          return LM.load(slug).then(function (entry) {
+            return entry ? LM.fileFrom(entry, interactive) : null
+          })
+        }
+
+        // Choose file: reuse the remembered copy (may ask the browser to
+        // re-allow it), otherwise open the picker and remember the choice.
+        chooseBtn.addEventListener('click', function () {
+          gateError.hidden = true
+          remembered(true).then(function (file) {
+            if (file) return playFile(file)
+            return LM.pick().then(function (picked) {
+              if (!picked) return
+              setBusy(true)
+              return LM.save(slug, picked).then(function () {
+                playFile(picked.file)
+              })
+            })
+          })
+        })
+
+        if (onlineBtn) {
+          onlineBtn.addEventListener('click', function () {
+            var online = video.getAttribute('data-online')
+            if (online) playSource(online)
+          })
+        }
+
+        // Replace local file: forget this device's copy and pick again.
+        if (replaceBtn) {
+          replaceBtn.addEventListener('click', function () {
+            video.pause()
+            LM.remove(slug).then(function () {
+              video.removeAttribute('src')
+              video.load()
+              if (objectUrl) {
+                URL.revokeObjectURL(objectUrl)
+                objectUrl = null
+              }
+              showLocalGate(false)
+            })
+          })
+        }
+
+        // A local file the browser can't play: forget it and ask for another.
+        video.addEventListener('error', function () {
+          if (!objectUrl || (video.getAttribute('src') || '') !== objectUrl) return
+          videoError.classList.remove('is-visible')
+          LM.remove(slug)
+          showLocalGate(true)
+        })
+
+        // On entry: play the remembered copy straight away when readable,
+        // otherwise raise the gate.
+        setBusy(true)
+        remembered(false).then(function (file) {
+          if (file) playFile(file)
+          else showLocalGate(false)
+        })
+
+        /* ---- Sync offset (per viewer, never sent to the room) ---------- */
+
+        var offsetBtn = document.getElementById('syncOffsetBtn')
+        var offsetPanel = document.getElementById('syncOffsetPanel')
+        var offsetValue = document.getElementById('syncOffsetValue')
+        var offsetReset = document.getElementById('syncOffsetReset')
+        if (!offsetBtn || !offsetPanel) return
+
+        function fmtOffset(o) {
+          var str = o.toFixed(1).replace(/\.0$/, '')
+          return (o > 0 ? '+' : '') + str + 's'
+        }
+        function nudge(delta) {
+          syncOffset = Math.round((syncOffset + delta) * 10) / 10
+          offsetValue.textContent = fmtOffset(syncOffset)
+          withSyncGuard(function () {
+            var dur = video.duration || 0
+            var t = (video.currentTime || 0) + delta
+            if (t < 0) t = 0
+            if (dur && t > dur) t = dur
+            video.currentTime = t
+          })
+        }
+
+        offsetBtn.addEventListener('click', function (e) {
+          e.stopPropagation()
+          offsetPanel.hidden = !offsetPanel.hidden
+        })
+        offsetPanel.addEventListener('click', function (e) {
+          e.stopPropagation()
+          var step = e.target.closest('[data-step]')
+          if (step) nudge(Number(step.getAttribute('data-step')))
+        })
+        offsetReset.addEventListener('click', function () {
+          if (syncOffset !== 0) nudge(-syncOffset)
+        })
+        document.addEventListener('click', function () {
+          offsetPanel.hidden = true
+        })
+      })()
+    }
 
     /* ----------------------------------------------------------------------
        Autoplay gate — clicking it counts as a user gesture, after which we
@@ -3362,7 +3522,7 @@
       var idx = RATES.indexOf(currentRate)
       var next = RATES[(idx + 1) % RATES.length] || 1
       applyRate(next)
-      socket.emit('control', { action: 'rate', rate: next, currentTime: video.currentTime })
+      socket.emit('control', { action: 'rate', rate: next, currentTime: video.currentTime - syncOffset })
     })
   }
 

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{{ room.name }} — Watch Party</title>
-    <link rel="stylesheet" href="/css/app.css?v=24" />
+    <link rel="stylesheet" href="/css/app.css?v=25" />
     <script src="/js/guard.js?v=21"></script>
   </head>
   <body class="page-room">
@@ -49,6 +49,9 @@
           <span class="topbar-action-icon">⤴</span>
           <span class="topbar-action-label">Share</span>
         </button>
+        @if(room.roomType === 'local')
+          <button class="room-delete-btn" id="replaceLocalBtn" type="button" title="Pick a different file on this device">Replace local file</button>
+        @end
         <button class="room-delete-btn" id="editBtn" type="button">Edit</button>
         <button class="room-delete-btn" id="deleteBtn" type="button">Delete</button>
       </div>
@@ -112,6 +115,18 @@
               id="video"
               class="player-video"
               src="/youtube/{{ room.slug }}"
+              preload="auto"
+              playsinline
+            ></video>
+          @elseif(room.roomType === 'local')
+            {{-- "Play locally" rooms: each viewer plays their own copy of the
+                 file (picked on this device, never uploaded). room.js sets the
+                 `src` from that file, or from the creator's optional online
+                 upload (`data-online`) when the viewer chooses to stream it. --}}
+            <video
+              id="video"
+              class="player-video"
+              data-online="{{ room.videoFilename ? '/video/' + room.videoFilename : '' }}"
               preload="auto"
               playsinline
             ></video>
@@ -202,8 +217,43 @@
               aria-label="Subtitle settings"
               title="Subtitle settings — timing, thickness, size"
             >⚙</button>
+            @if(room.roomType === 'local')
+              <button
+                class="ctrl-btn"
+                id="syncOffsetBtn"
+                type="button"
+                aria-label="Sync offset"
+                title="Sync offset — shift only your own timeline to line up your file"
+              >⇆</button>
+            @end
             <button class="ctrl-btn" id="fullscreen" type="button" aria-label="Toggle fullscreen" title="Fullscreen">⛶</button>
           </div>
+
+          @if(room.roomType === 'local')
+            {{-- Per-viewer sync nudge: shifts THIS viewer's timeline only, never
+                 sent to the room (same steps as the app). --}}
+            <div class="sync-offset-panel" id="syncOffsetPanel" hidden>
+              <div class="sync-offset-head">
+                <span class="sync-offset-title">Sync offset</span>
+                <span class="sync-offset-value" id="syncOffsetValue">0s</span>
+                <button class="sync-offset-reset" id="syncOffsetReset" type="button">Reset</button>
+              </div>
+              <div class="sync-offset-steps">
+                <button type="button" data-step="-60">-60s</button>
+                <button type="button" data-step="-30">-30s</button>
+                <button type="button" data-step="-10">-10s</button>
+                <button type="button" data-step="-5">-5s</button>
+                <button type="button" data-step="-1">-1s</button>
+                <button type="button" data-step="-0.5">-0.5s</button>
+                <button type="button" data-step="0.5">+0.5s</button>
+                <button type="button" data-step="1">+1s</button>
+                <button type="button" data-step="5">+5s</button>
+                <button type="button" data-step="10">+10s</button>
+                <button type="button" data-step="30">+30s</button>
+                <button type="button" data-step="60">+60s</button>
+              </div>
+            </div>
+          @end
 
           <div class="controls" id="controls">
             {{-- Seek row sits above the buttons — same shape YouTube uses.
@@ -351,6 +401,34 @@
                 <div class="overlay-title">Preparing stream…</div>
                 <div class="overlay-sub">
                   Finding sources in the swarm — this can take a moment.
+                </div>
+              </div>
+            </div>
+          @end
+
+          @if(room.roomType === 'local')
+            {{-- "This room plays a local file" — shown until this viewer
+                 supplies their copy (or picks the online upload). --}}
+            <div class="player-overlay local-gate" id="localGate">
+              <div class="overlay-card">
+                <div id="localGateBody">
+                  <div class="overlay-icon">💻</div>
+                  <div class="overlay-title">This room plays a local file</div>
+                  <div class="overlay-sub">
+                    Pick a video from this device to watch in sync. Only playback controls are
+                    shared — your file is never uploaded, and you can nudge the timing to line up.
+                  </div>
+                  <p class="form-error" id="localGateError" hidden>Couldn't load that file. Try another.</p>
+                  <div class="local-gate-actions">
+                    <button class="btn-primary" id="localChooseBtn" type="button">Choose file</button>
+                    @if(room.videoFilename)
+                      <button class="btn-ghost" id="localOnlineBtn" type="button">Watch online instead</button>
+                    @end
+                  </div>
+                </div>
+                <div id="localGateBusy" hidden>
+                  <div class="local-gate-spinner"></div>
+                  <div class="overlay-sub">Preparing your file…</div>
                 </div>
               </div>
             </div>
@@ -726,6 +804,7 @@
         }, 4000)
       }
     </script>
-    <script src="/js/room.js?v=28"></script>
+    <script src="/js/local_media.js?v=1"></script>
+    <script src="/js/room.js?v=29"></script>
   </body>
 </html>

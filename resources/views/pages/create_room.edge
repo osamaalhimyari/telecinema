@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Create a room — Watch Party</title>
-    <link rel="stylesheet" href="/css/app.css?v=21" />
+    <link rel="stylesheet" href="/css/app.css?v=25" />
     <script src="/js/guard.js?v=21"></script>
   </head>
   <body class="page-create">
@@ -68,6 +68,14 @@
                   <span class="type-option-sub">Pick a video from your device</span>
                 </span>
               </label>
+              <label class="type-option">
+                <input type="radio" name="roomType" value="local" />
+                <span class="type-option-card">
+                  <span class="type-option-icon" aria-hidden="true">💻</span>
+                  <span class="type-option-title">Play locally</span>
+                  <span class="type-option-sub">No upload — each viewer plays their own copy</span>
+                </span>
+              </label>
             </div>
           </div>
 
@@ -123,6 +131,23 @@
                 Click to choose a video, or drop it here
               </span>
               <span class="dropzone-hint">MP4, WebM, OGG or MOV — up to 15&nbsp;GB</span>
+            </label>
+          </div>
+
+          <div class="field type-panel" data-type-panel="local" hidden>
+            <span class="field-hint">
+              No upload. Each viewer picks this same file on their own device — only playback is synced.
+            </span>
+            <button class="dropzone" id="localPick" type="button">
+              <span class="dropzone-icon" aria-hidden="true">💻</span>
+              <span class="dropzone-text" id="localPickText">Choose a video from this device</span>
+            </button>
+            <label class="local-upload-toggle">
+              <input type="checkbox" id="localUpload" />
+              <span>
+                <strong>Also upload to the server</strong>
+                <span class="field-hint">Let viewers who don't have the file stream it online.</span>
+              </span>
             </label>
           </div>
 
@@ -191,6 +216,7 @@
         input.value = JSON.stringify(selected.length ? selected : ['👍','❤️','😂','😮','🎉','🔥','👏','💯'])
       })()
     </script>
-    <script src="/js/create_room.js?v=20"></script>
+    <script src="/js/local_media.js?v=1"></script>
+    <script src="/js/create_room.js?v=21"></script>
   </body>
 </html>
