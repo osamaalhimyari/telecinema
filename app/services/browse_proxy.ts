@@ -69,27 +69,40 @@ function decodeEntities(s: string): string {
 /* SSRF guard — never let the proxy reach the server's own network.          */
 /* ------------------------------------------------------------------------ */
 
+/**
+ * Addresses the proxy must never reach. A BlockList also matches IPv4-mapped
+ * IPv6 in any spelling (`::ffff:127.0.0.1` and `::ffff:7f00:1`).
+ */
+const PRIVATE = new net.BlockList()
+for (const [addr, bits] of [
+  ['0.0.0.0', 8],
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10],
+  ['127.0.0.0', 8],
+  ['169.254.0.0', 16],
+  ['172.16.0.0', 12],
+  ['192.0.0.0', 24],
+  ['192.168.0.0', 16],
+  ['198.18.0.0', 15],
+  ['224.0.0.0', 3],
+] as const) {
+  PRIVATE.addSubnet(addr, bits, 'ipv4')
+}
+for (const [addr, bits] of [
+  ['::', 127], // :: and ::1
+  ['64:ff9b::', 96], // NAT64
+  ['2002::', 16], // 6to4
+  ['fc00::', 7], // unique local
+  ['fe80::', 10], // link local
+  ['ff00::', 8], // multicast
+] as const) {
+  PRIVATE.addSubnet(addr, bits, 'ipv6')
+}
+
 function isPrivateIp(ip: string): boolean {
-  if (net.isIPv4(ip)) {
-    const [a, b] = ip.split('.').map(Number)
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 198 && (b === 18 || b === 19)) ||
-      a >= 224
-    )
-  }
-  const v6 = ip.toLowerCase()
-  if (v6 === '::' || v6 === '::1') return true
-  if (v6.startsWith('fc') || v6.startsWith('fd') || v6.startsWith('fe80')) return true
-  const mapped = v6.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/)
-  if (mapped) return isPrivateIp(mapped[1])
-  return false
+  const family = net.isIP(ip)
+  if (family === 0) return true
+  return PRIVATE.check(ip, family === 6 ? 'ipv6' : 'ipv4')
 }
 
 /** True when the host resolves only to public addresses. */
@@ -110,6 +123,25 @@ export async function isPublicHost(hostname: string): Promise<boolean> {
 /* ------------------------------------------------------------------------ */
 
 const URL_ATTRS = 'href|src|action|poster|formaction|background|data-src|data-href|data-url|data-original|data-lazy-src'
+
+/**
+ * Decodes a text body with the charset the site declared (the header, else a
+ * `<meta charset>` / `@charset` near the top), so pages that are not UTF-8
+ * (windows-1256 Arabic sites) are not garbled. The result is sent as UTF-8.
+ */
+export function decodeText(bytes: Uint8Array, contentType: string): string {
+  let charset = contentType.match(/charset\s*=\s*["']?([\w-]+)/i)?.[1]
+  if (!charset) {
+    const head = Buffer.from(bytes.subarray(0, 2048)).toString('latin1')
+    charset =
+      head.match(/<meta[^>]+charset\s*=\s*["']?([\w-]+)/i)?.[1] ?? head.match(/@charset\s+["']([\w-]+)/i)?.[1]
+  }
+  try {
+    return new TextDecoder(charset || 'utf-8').decode(bytes)
+  } catch {
+    return new TextDecoder('utf-8').decode(bytes)
+  }
+}
 
 /** Rewrites `url(...)` and `@import "..."` in CSS. */
 export function rewriteCss(css: string, base: URL): string {

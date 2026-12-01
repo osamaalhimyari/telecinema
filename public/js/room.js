@@ -3876,6 +3876,8 @@
       if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
       var t = e.target
       if (t && t.matches && t.matches('input, textarea, select, [contenteditable="true"]')) return
+      // A focused button or link owns Enter (it activates that control).
+      if (t && t.closest && t.closest('button, a[href], summary, [role="button"]')) return
       if (t && t.closest && t.closest('.modal, .join-overlay, #joinOverlay')) return
       e.preventDefault()
       if (isOpen) chatInput.focus()
@@ -3905,6 +3907,9 @@
 
   document.addEventListener('keydown', function (e) {
     if (!e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return
+    // Layouts that type digits WITH Shift (AZERTY): that key is a reaction
+    // number, not a Shift action.
+    if (/^[0-9]$/.test(e.key)) return
     var action = SHIFT_ACTIONS[e.code]
     if (!action) return
     var t = e.target

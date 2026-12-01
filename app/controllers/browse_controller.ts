@@ -4,6 +4,7 @@ import env from '#start/env'
 import {
   KEY_COOKIE,
   PROXY_PREFIX,
+  decodeText,
   fromProxyPath,
   isPublicHost,
   rewriteCss,
@@ -120,7 +121,10 @@ export default class BrowseController {
     return response.send(
       `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
         `<body style="font-family:sans-serif;padding:20px;word-break:break-all">` +
-        `<h3>${esc(name)}</h3><p>Video link:</p><p><a href="${esc(url)}">${esc(url)}</a></p></body>`
+        `<h3>${esc(name)}</h3><p>Video link:</p><p>` +
+        // Only a web address becomes a link (never javascript: and the like).
+        (/^https?:\/\//i.test(url) ? `<a href="${esc(url)}">${esc(url)}</a>` : esc(url)) +
+        `</p></body>`
     )
   }
 
@@ -165,9 +169,14 @@ export default class BrowseController {
       } catch {}
     }
 
-    let body: string | undefined
+    // The body parser keeps json / form / text bodies as raw text. Anything
+    // else (multipart uploads, binary) was left unread: pipe it through.
+    let body: string | ReadableStream | undefined
     if (method !== 'GET' && method !== 'HEAD') {
-      body = request.raw() ?? undefined
+      const raw = request.raw()
+      const hasBody = Number(request.header('content-length') ?? 0) > 0 || !!request.header('transfer-encoding')
+      if (raw !== null && raw !== undefined) body = raw
+      else if (hasBody && !request.request.readableEnded) body = Readable.toWeb(request.request) as ReadableStream
     }
 
     // Timeout only until the headers arrive — a long video keeps streaming.
@@ -175,7 +184,14 @@ export default class BrowseController {
     const timer = setTimeout(() => abort.abort(), 30_000)
     let upstream: Response
     try {
-      upstream = await fetch(target, { method, headers, body, redirect: 'manual', signal: abort.signal })
+      upstream = await fetch(target, {
+        method,
+        headers,
+        body,
+        redirect: 'manual',
+        signal: abort.signal,
+        ...(typeof body === 'object' ? { duplex: 'half' } : {}),
+      } as RequestInit)
     } catch {
       clearTimeout(timer)
       return response.status(502).send('The site could not be reached from the server.')
@@ -229,11 +245,13 @@ export default class BrowseController {
       return response.send('')
     }
     if (type.includes('text/html') || type.includes('application/xhtml')) {
-      const html = await upstream.text()
+      const html = decodeText(new Uint8Array(await upstream.arrayBuffer()), type)
+      response.header('content-type', 'text/html; charset=utf-8')
       return response.send(rewriteHtml(html, target))
     }
     if (type.includes('text/css')) {
-      const css = await upstream.text()
+      const css = decodeText(new Uint8Array(await upstream.arrayBuffer()), type)
+      response.header('content-type', 'text/css; charset=utf-8')
       return response.send(rewriteCss(css, target))
     }
 
