@@ -1,0 +1,139 @@
+@admin.shell({ title: 'Sources', active: 'scrapers' })
+  <div class="toolbar">
+    <p class="muted">
+      The site urls each scraper walks. These domains rotate their subdomain
+      (<code>web4.</code> → <code>web5.</code> → …) every few weeks — paste the
+      new one here and every device picks it up on its next request, with no app
+      update. Sites are tried top to bottom; <strong>Disable</strong> retires a
+      dead mirror without losing the url.
+    </p>
+  </div>
+
+  @each(g in groups)
+    <div class="admin-card scraper-group">
+      <div class="scraper-head">
+        <h2>{{ g.label }}</h2>
+        <span class="muted">{{ g.hint }}</span>
+      </div>
+
+      {{-- ---- Add a site --------------------------------------------------- --}}
+      <form method="POST" action="/admin/scrapers" class="emoji-add scraper-add">
+        {{ csrfField() }}
+        <input type="hidden" name="provider" value="{{ g.key }}" />
+        <div class="field field-grow">
+          <label class="field-label" for="url-{{ g.key }}">Site url</label>
+          <input class="input" id="url-{{ g.key }}" name="url"
+            placeholder="https://web5.topcinema.fan" required />
+          <span class="field-hint">Domain only — the scraper appends its own paths.</span>
+        </div>
+        <div class="field">
+          <label class="field-label" for="label-{{ g.key }}">Label <span class="muted">(optional)</span></label>
+          <input class="input" id="label-{{ g.key }}" name="label" maxlength="60"
+            placeholder="Direct link 3" />
+        </div>
+        <button type="submit" class="btn btn-primary">Add</button>
+      </form>
+
+      @if(g.sites.length === 0)
+        <div class="empty">
+          No sites for {{ g.label }} yet — this provider returns nothing until one is added.
+        </div>
+      @else
+        {{--
+          One form per row, declared outside the table and wired to its inputs
+          with `form="site-N"`. A <form> nested in a <tr> is invalid HTML and
+          browsers hoist it out of the table, taking the row's fields with it.
+        --}}
+        @each(s in g.sites)
+          <form method="POST" action="/admin/scrapers/{{ s.id }}" id="site-{{ s.id }}">
+            {{ csrfField() }}
+          </form>
+        @end
+
+        <table class="table">
+          <thead>
+            <tr>
+              <th class="col-order">Order</th>
+              <th>Site url</th>
+              <th>Label</th>
+              <th>Status</th>
+              <th class="ta-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @each(s in g.sites)
+              <tr class="{{ s.isActive ? '' : 'is-muted' }}">
+                <td class="col-order">
+                  <input class="input input-sm input-order" form="site-{{ s.id }}"
+                    type="number" min="0" name="sort_order" value="{{ s.sortOrder }}" />
+                </td>
+                <td>
+                  <input class="input input-sm" form="site-{{ s.id }}" name="url"
+                    value="{{ s.url }}" required />
+                </td>
+                <td>
+                  <input class="input input-sm" form="site-{{ s.id }}" name="label"
+                    maxlength="60" value="{{ s.label || '' }}" placeholder="—" />
+                </td>
+                <td>
+                  <span class="badge {{ s.isActive ? 'badge-ok' : 'badge-warn' }}">
+                    {{ s.isActive ? 'Active' : 'Disabled' }}
+                  </span>
+                </td>
+                <td class="ta-right">
+                  <div class="actions">
+                    <button type="submit" form="site-{{ s.id }}" class="btn btn-sm btn-primary">Save</button>
+                    <button type="submit" form="site-{{ s.id }}" class="btn btn-sm" formnovalidate
+                      formaction="/admin/scrapers/{{ s.id }}/toggle">
+                      {{ s.isActive ? 'Disable' : 'Enable' }}
+                    </button>
+                    <button type="submit" form="site-{{ s.id }}" class="btn btn-sm btn-danger" formnovalidate
+                      formaction="/admin/scrapers/{{ s.id }}/delete"
+                      onclick="return confirm('Remove {{ s.url }}? Disable keeps the url for when the mirror comes back.')">
+                      Delete
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            @end
+          </tbody>
+        </table>
+      @end
+    </div>
+  @end
+
+  @if(orphans.length)
+    <div class="admin-card scraper-group">
+      <div class="scraper-head">
+        <h2>Unrecognised</h2>
+        <span class="muted">
+          Rows whose provider no longer has a scraper registered. Nothing reads
+          them — delete them, or re-register the provider in code.
+        </span>
+      </div>
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Provider</th>
+            <th>Site url</th>
+            <th class="ta-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @each(s in orphans)
+            <tr>
+              <td><code>{{ s.provider }}</code></td>
+              <td class="muted">{{ s.url }}</td>
+              <td class="ta-right">
+                <form method="POST" action="/admin/scrapers/{{ s.id }}/delete" class="inline">
+                  {{ csrfField() }}
+                  <button class="btn btn-sm btn-danger">Delete</button>
+                </form>
+              </td>
+            </tr>
+          @end
+        </tbody>
+      </table>
+    </div>
+  @end
+@end

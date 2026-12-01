@@ -1,0 +1,14 @@
+{{--
+  Site icons, shared by every page's <head>.
+
+  `/favicon.ico` carries 16/32/48/64 so the browser picks the size it needs
+  instead of downscaling one bitmap; it sits at the root, where browsers ask
+  for it even without this markup, but declaring it keeps the choice explicit.
+  The apple-touch-icon is what iOS uses when a shared room link is added to the
+  home screen.
+
+  Indented to sit inside <head> — Edge includes the lines verbatim.
+--}}
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" href="/icon.png" sizes="512x512" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

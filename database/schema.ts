@@ -7,6 +7,25 @@
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 import { DateTime } from 'luxon'
 
+export class AdminUserSchema extends BaseModel {
+  static $columns = ['createdAt', 'email', 'id', 'name', 'password', 'role', 'updatedAt'] as const
+  $columns = AdminUserSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare email: string
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare name: string | null
+  @column({ serializeAs: null })
+  declare password: string
+  @column()
+  declare role: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+}
+
 export class AdminSchema extends BaseModel {
   static $columns = ['createdAt', 'email', 'id', 'password', 'updatedAt'] as const
   $columns = AdminSchema.$columns
@@ -18,6 +37,21 @@ export class AdminSchema extends BaseModel {
   declare id: number
   @column({ serializeAs: null })
   declare password: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+}
+
+export class AppUserSchema extends BaseModel {
+  static $columns = ['createdAt', 'id', 'restoreCode', 'restoreCodeHash', 'updatedAt'] as const
+  $columns = AppUserSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare restoreCode: string
+  @column()
+  declare restoreCodeHash: string
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime | null
 }
@@ -47,6 +81,59 @@ export class AppVersionSchema extends BaseModel {
   declare versionCode: number
   @column()
   declare versionName: string
+}
+
+export class DeviceSchema extends BaseModel {
+  static $columns = ['appUserId', 'brand', 'buildFingerprint', 'cpuId', 'createdAt', 'deviceModel', 'deviceName', 'diskVolumeSerial', 'fingerprint', 'hardware', 'id', 'isPhysicalDevice', 'lastSeenAt', 'manufacturer', 'motherboardSerial', 'osVersion', 'platform', 'product', 'sdkVersion', 'systemName', 'token', 'updatedAt', 'utsnameRelease', 'utsnameVersion'] as const
+  $columns = DeviceSchema.$columns
+  @column()
+  declare appUserId: number
+  @column()
+  declare brand: string | null
+  @column()
+  declare buildFingerprint: string | null
+  @column()
+  declare cpuId: string | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare deviceModel: string | null
+  @column()
+  declare deviceName: string | null
+  @column()
+  declare diskVolumeSerial: string | null
+  @column()
+  declare fingerprint: string | null
+  @column()
+  declare hardware: string | null
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare isPhysicalDevice: boolean | null
+  @column.dateTime()
+  declare lastSeenAt: DateTime | null
+  @column()
+  declare manufacturer: string | null
+  @column()
+  declare motherboardSerial: string | null
+  @column()
+  declare osVersion: string | null
+  @column()
+  declare platform: string | null
+  @column()
+  declare product: string | null
+  @column()
+  declare sdkVersion: string | null
+  @column()
+  declare systemName: string | null
+  @column()
+  declare token: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+  @column()
+  declare utsnameRelease: string | null
+  @column()
+  declare utsnameVersion: string | null
 }
 
 export class EmojiGroupSchema extends BaseModel {
@@ -96,8 +183,10 @@ export class EmojiSchema extends BaseModel {
 }
 
 export class FavoriteSchema extends BaseModel {
-  static $columns = ['createdAt', 'id', 'mediaId', 'mediaType', 'payload'] as const
+  static $columns = ['appUserId', 'createdAt', 'id', 'mediaId', 'mediaType', 'payload'] as const
   $columns = FavoriteSchema.$columns
+  @column()
+  declare appUserId: number | null
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
   @column({ isPrimary: true })
@@ -111,8 +200,10 @@ export class FavoriteSchema extends BaseModel {
 }
 
 export class RoomSchema extends BaseModel {
-  static $columns = ['category', 'createdAt', 'externalUrl', 'id', 'imdbId', 'isUserCreated', 'magnet', 'name', 'passwordHash', 'reactions', 'roomType', 'slug', 'subtitleFilename', 'subtitleOffset', 'subtitleSize', 'subtitleWeight', 'thumbnailFilename', 'torrentDir', 'videoFilename', 'viewCount'] as const
+  static $columns = ['appUserId', 'category', 'createdAt', 'externalUrl', 'id', 'imdbId', 'isUserCreated', 'magnet', 'name', 'passwordHash', 'reactions', 'roomType', 'slug', 'subtitleFilename', 'subtitleOffset', 'subtitleSize', 'subtitleWeight', 'thumbnailFilename', 'torrentDir', 'videoFilename', 'viewCount'] as const
   $columns = RoomSchema.$columns
+  @column()
+  declare appUserId: number | null
   @column()
   declare category: string | null
   @column.dateTime({ autoCreate: true })
@@ -153,6 +244,27 @@ export class RoomSchema extends BaseModel {
   declare videoFilename: string
   @column()
   declare viewCount: number
+}
+
+export class ScraperSiteSchema extends BaseModel {
+  static $columns = ['createdAt', 'id', 'isActive', 'label', 'provider', 'sortOrder', 'updatedAt', 'url'] as const
+  $columns = ScraperSiteSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare isActive: boolean
+  @column()
+  declare label: string | null
+  @column()
+  declare provider: string
+  @column()
+  declare sortOrder: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+  @column()
+  declare url: string
 }
 
 export class SoundMemeSchema extends BaseModel {
@@ -197,4 +309,19 @@ export class UserSchema extends BaseModel {
   declare password: string
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime | null
+}
+
+export class WatchHistorySchema extends BaseModel {
+  static $columns = ['appUserId', 'id', 'roomName', 'roomSlug', 'watchedAt'] as const
+  $columns = WatchHistorySchema.$columns
+  @column()
+  declare appUserId: number
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare roomName: string | null
+  @column()
+  declare roomSlug: string
+  @column.dateTime()
+  declare watchedAt: DateTime
 }

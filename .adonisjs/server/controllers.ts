@@ -9,6 +9,7 @@ export const controllers = {
     AppVersions: () => import('#controllers/admin/app_versions_controller'),
     Emojis: () => import('#controllers/admin/emojis_controller'),
     Memes: () => import('#controllers/admin/memes_controller'),
+    ScraperSites: () => import('#controllers/admin/scraper_sites_controller'),
   },
   api: {
     AppVersionsApi: () => import('#controllers/api/app_versions_api_controller'),
@@ -19,6 +20,7 @@ export const controllers = {
     RoomsApi: () => import('#controllers/api/rooms_api_controller'),
     TopcinemaApi: () => import('#controllers/api/topcinema_api_controller'),
   },
+  Browse: () => import('#controllers/browse_controller'),
   NewAccount: () => import('#controllers/new_account_controller'),
   Rooms: () => import('#controllers/rooms_controller'),
   Session: () => import('#controllers/session_controller'),

@@ -5,6 +5,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    @include('partials/head_icons')
     <title>{{ pageTitle }} · TeleCinema Admin</title>
     @vite(['resources/css/admin.css'])
   </head>
@@ -24,6 +25,9 @@
           </a>
           <a href="/admin/memes" class="admin-nav-link {{ activeNav === 'memes' ? 'is-active' : '' }}">
             Memes
+          </a>
+          <a href="/admin/scrapers" class="admin-nav-link {{ activeNav === 'scrapers' ? 'is-active' : '' }}">
+            Sources
           </a>
         </nav>
         <form method="POST" action="/admin/logout" class="admin-logout">

@@ -1,67 +1,62 @@
 /*
 |------------------------------------------------------------------------------
-| TopCinema scraper — ISOLATED, self-contained module
+| TopCinema resolver — ISOLATED, self-contained module
 |------------------------------------------------------------------------------
 |
-| A completely separate "second way" of sourcing a title, independent of the
-| torrent/Cinemeta path. It walks topcinema.fan exactly as a browser would and
-| returns direct, downloadable MP4 links resolved from the site's "vidtube.one"
-| file host.
+| The server half of the "second way" of sourcing a title, independent of the
+| torrent/Cinemeta path. It takes an episode/movie page url the APP found and
+| walks it to direct, downloadable MP4 links on the site's "vidtube.one" file
+| host:
 |
-| Series are driven by the SITE'S OWN html (not Cinemeta), because episode urls
-| are irregular (e.g. the finale is `…الحلقة-10-والاخيرة-مترجمة`) and can't be
-| safely constructed:
+|   <page>/download/            → the "vidtube.one/d/<id>.html" host link
+|   vidtube /d/<id>.html        → quality variants (_x _h _n _l)
+|   vidtube /d/<id>_<q>         → the final tokenized CDN .mp4 url
 |
-|   /series/مسلسل-<slug>-الموسم-الاول-مترجم/   → seasons list + that season's episodes
-|   <episode page>/download/                   → the "vidtube.one/d/<id>.html" host link
-|   vidtube /d/<id>.html                       → quality variants (_x _h _n _l)
-|   vidtube /d/<id>_<q>                        → the final tokenized CDN .mp4 url
+| ── why the split ────────────────────────────────────────────────────────────
+| Discovery (seasons, episodes, movie pages) happens ON THE PHONE — this
+| server's datacenter IP is blocked by topcinema, while the phone's own network
+| reaches it fine. Resolution has to happen HERE, because the file host binds
+| each CDN link to the IP that asked for it: a link resolved on the phone only
+| ever downloads on that phone, and it is this server that fetches the file for
+| a `download` room. So the phone finds the page and hands it over; we turn it
+| into a link we can actually use.
 |
-| The CDN links are open (HTTP 206 range, no auth/referer) and valid ~24h, so
-| they drop straight into the existing `download` room flow. Nothing here
-| imports or mutates any existing service — it is intentionally standalone.
+| The CDN links are open (HTTP 206 range, no auth/referer) from the IP they were
+| issued to and valid ~24h, so they drop straight into the existing `download`
+| room flow. Nothing here imports or mutates any existing service — it is
+| intentionally standalone.
+|
+| ── url safety ───────────────────────────────────────────────────────────────
+| The page url arrives from the client, so it is an instruction to make a
+| request from inside our network. `assertAllowed` confines it to the
+| admin-configured topcinema mirrors before anything is fetched, and the file
+| host is pinned by `VIDTUBE_LINK` / `VIDTUBE_HOST`.
 */
+
+import { activeSites, hostAllowerFor } from '#services/scrapers/site_registry'
 
 /** A browser User-Agent — the site 403s the default Node/bot agent. */
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'
 
-/**
- * Interchangeable mirror domains, tried in order. Entry points (series/movie
- * lookup, search) walk each host until one answers, so a domain that is
- * down/blocked/rate-limited falls through to the next. Add more here if the
- * site rotates to another domain.
- */
-const HOSTS = ['https://web4.topcinema.fan', 'https://topcinemaa.com']
+const TIMEOUT_MS = 25_000
 
-/** `https://host/...` → `https://host/` (used as the vidtube referer). */
-function originOf(url: string): string {
-  try {
-    const u = new URL(url)
-    return `${u.protocol}//${u.host}/`
-  } catch {
-    return `${HOSTS[0]}/`
-  }
-}
-
-/** Arabic season ordinals as they appear in the url (الموسم الاول … العاشر). */
-const ORDINALS = [
-  '',
-  'الاول',
-  'الثاني',
-  'الثالث',
-  'الرابع',
-  'الخامس',
-  'السادس',
-  'السابع',
-  'الثامن',
-  'التاسع',
-  'العاشر',
-]
+/** Stable keys the client translates. */
+const NOT_FOUND = 'topcinema_not_found'
+const UNAVAILABLE = 'topcinema_unavailable'
 
 /** Vidtube quality suffix → human label, best first. */
 const QUALITY_ORDER = ['x', 'h', 'n', 'l'] as const
 type QualityKey = (typeof QUALITY_ORDER)[number]
+
+/**
+ * The file host rotates its subdomain (`vidtube.one` → `down.vidtube.one` → …)
+ * just like the catalogue's own mirror, so both patterns match any subdomain.
+ */
+const VIDTUBE_LINK = /href="(https:\/\/(?:[\w-]+\.)?vidtube\.one\/d\/[^"]+\.html)"/i
+const VIDTUBE_PRO_LINK =
+  /href="(https:\/\/(?:[\w-]+\.)?vidtube\.one\/d\/[^"]+\.html)"[^>]*class="[^"]*proServer/i
+const VIDTUBE_HOST = /^(?:[\w-]+\.)?vidtube\.one$/i
 
 export interface TopCinemaSource {
   /** Vidtube quality key: x=1080p, h=720p, n=480p, l=240p. */
@@ -70,31 +65,8 @@ export interface TopCinemaSource {
   label: string
   resolution: string | null
   sizeMb: number | null
-  /** The direct, tokenized CDN .mp4 url (valid ~24h). */
+  /** The direct, tokenized CDN .mp4 url (valid ~24h, bound to our IP). */
   url: string
-}
-
-export interface TopCinemaSeason {
-  /** Season number (0 when its ordinal isn't in the table). */
-  number: number
-  /** Display label, e.g. `الموسم الثاني`. */
-  title: string
-  /** Season page url (parse it for that season's episodes). */
-  url: string
-}
-
-export interface TopCinemaEpisode {
-  number: number
-  title: string
-  /** Episode page url — feed to {@link resolveEpisode}. */
-  url: string
-}
-
-export interface TopCinemaSeries {
-  /** The season page these lists were parsed from. */
-  page: string
-  seasons: TopCinemaSeason[]
-  episodes: TopCinemaEpisode[]
 }
 
 export interface TopCinemaResult {
@@ -102,199 +74,106 @@ export interface TopCinemaResult {
   sources: TopCinemaSource[]
 }
 
-/** A site-shaped error so the controller can map it to a stable message key. */
+/** A site-shaped error carrying the message key the client translates. */
 export class TopCinemaError extends Error {}
 
-async function fetchText(url: string, referer?: string): Promise<{ status: number; body: string }> {
+/** Throws unless [url] belongs to a configured topcinema mirror. */
+async function assertAllowed(url: string): Promise<void> {
+  const sites = await activeSites('topcinema')
+  if (sites.length === 0) throw new TopCinemaError(NOT_FOUND)
+
+  let hostname: string
+  try {
+    hostname = new URL(url).hostname
+  } catch {
+    throw new TopCinemaError(NOT_FOUND)
+  }
+  if (!hostAllowerFor('topcinema', sites)(hostname)) throw new TopCinemaError(NOT_FOUND)
+}
+
+/** `https://host/...` → `https://host/` (used as the vidtube referer). */
+function originOf(url: string): string {
+  return `${new URL(url).origin}/`
+}
+
+/**
+ * Fetches a url with a browser UA. Returns null on a non-200 (callers treat
+ * that as "no page here"); a network-level failure is a different thing
+ * entirely — the site is unreachable rather than empty — so it throws.
+ */
+async function fetchText(url: string, referer?: string): Promise<string | null> {
   try {
     const res = await fetch(url, {
       headers: { 'User-Agent': UA, ...(referer ? { Referer: referer } : {}) },
       redirect: 'follow',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     })
-    return { status: res.status, body: await res.text() }
+    return res.status === 200 ? await res.text() : null
   } catch {
-    // Network-level failure (DNS / TLS / refused) — report as "no page here" so
-    // the caller can fall through to the next mirror instead of throwing.
-    return { status: 0, body: '' }
+    throw new TopCinemaError(UNAVAILABLE)
   }
 }
 
-/** Every topcinema link on a page (any mirror), as {raw, dec} pairs. */
-function links(html: string): { raw: string; dec: string }[] {
-  const out: { raw: string; dec: string }[] = []
-  for (const m of html.matchAll(
-    /href="(https?:\/\/(?:[\w-]+\.)*(?:topcinema\.fan|topcinemaa\.com)\/[^"]+)"/g
-  )) {
-    let dec = m[1]
-    try {
-      dec = decodeURIComponent(m[1])
-    } catch {
-      /* keep raw */
-    }
-    out.push({ raw: m[1], dec })
-  }
-  return out
+function clean(s: string): string {
+  return s
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
-function ordinalToNumber(ord: string): number {
-  const i = ORDINALS.indexOf(ord.trim())
-  return i > 0 ? i : 0
-}
-
-/** The slug of a series url, e.g. `silo` from `…/مسلسل-silo-الموسم-الاول-مترجم/`. */
-function slugOf(decodedUrl: string): string | null {
-  return decodedUrl.match(/مسلسل-(.+?)-(?:الموسم|مترجم)/)?.[1] ?? null
-}
-
-function parseSeasons(html: string, slug: string): TopCinemaSeason[] {
-  // Dedupe by the season's ordinal — the page links the same season several
-  // times (breadcrumb, active marker, list) with slightly different encodings.
-  const seen = new Set<string>()
-  const out: TopCinemaSeason[] = []
-  for (const { raw, dec } of links(html)) {
-    if (!dec.includes('/series/') || !dec.includes('الموسم') || dec.includes('الحلقة')) continue
-    if (slugOf(dec) !== slug) continue
-    const ord = dec.match(/الموسم-(.+?)-مترجم/)?.[1] ?? ''
-    if (!ord || seen.has(ord)) continue
-    seen.add(ord)
-    out.push({ number: ordinalToNumber(ord), title: `الموسم ${ord}`.trim(), url: raw })
-  }
-  out.sort((a, b) => a.number - b.number)
-  return out
-}
-
-function parseEpisodes(html: string, slug: string): TopCinemaEpisode[] {
-  const seen = new Set<string>()
-  const out: TopCinemaEpisode[] = []
-  for (const { raw, dec } of links(html)) {
-    if (!dec.includes('الحلقة') || !dec.includes('مترجمة')) continue
-    if (slugOf(dec) !== slug) continue
-    if (seen.has(raw)) continue
-    seen.add(raw)
-    const n = Number(dec.match(/الحلقة-(\d+)/)?.[1] ?? '0')
-    out.push({ number: n, title: `الحلقة ${n}`, url: raw })
-  }
-  out.sort((a, b) => a.number - b.number)
-  return out
-}
-
-/** Parses a season page into its seasons list + that season's episodes. */
-async function parseSeriesPage(url: string): Promise<TopCinemaSeries> {
-  const { status, body } = await fetchText(url)
-  if (status !== 200) throw new TopCinemaError('topcinema_not_found')
-  let dec = url
-  try {
-    dec = decodeURIComponent(url)
-  } catch {
-    /* keep */
-  }
-  const slug = slugOf(dec)
-  if (!slug) throw new TopCinemaError('topcinema_not_found')
-
-  const seasons = parseSeasons(body, slug)
-  const episodes = parseEpisodes(body, slug)
-  if (episodes.length === 0 && seasons.length === 0) {
-    throw new TopCinemaError('topcinema_not_found')
-  }
-  return { page: url, seasons, episodes }
-}
-
-/** Parses a season page, swallowing a site-shaped miss so callers can fall on. */
-async function tryParseSeriesPage(url: string): Promise<TopCinemaSeries | null> {
-  try {
-    return await parseSeriesPage(url)
-  } catch (e) {
-    if (e instanceof TopCinemaError) return null
-    throw e
-  }
+/** Parses `799.0 MB` / `1.4 GB` out of a vidtube label. */
+function sizeMbOf(label: string): number | null {
+  const gb = label.match(/([\d.]+)\s*GB/i)
+  if (gb) return Number(gb[1]) * 1024
+  const mb = label.match(/([\d.]+)\s*MB/i)
+  return mb ? Number(mb[1]) : null
 }
 
 /**
- * Opens a series by name. The name is the url slug the user can edit
- * (e.g. `silo`, `widows-bay`). For each mirror the canonical season-one page is
- * tried first, then a search fallback. Returns seasons + first season's episodes.
- */
-export async function seriesByName(name: string): Promise<TopCinemaSeries> {
-  const slug = name.trim().toLowerCase().replace(/\s+/g, '-')
-  for (const base of HOSTS) {
-    const entry = `${base}/series/${encodeURIComponent(`مسلسل-${slug}-الموسم-الاول-مترجم`)}/`
-    const direct = await tryParseSeriesPage(entry)
-    if (direct) return direct
-
-    // Fallback: search (spaces, not hyphens) for any season page of this title.
-    const { body } = await fetchText(`${base}/?s=${encodeURIComponent(slug.replace(/-/g, ' '))}`)
-    const series = links(body).find(
-      (l) => l.dec.includes('/series/') && l.dec.includes('مسلسل-') && l.dec.includes('الموسم')
-    )
-    if (series) {
-      const parsed = await tryParseSeriesPage(series.raw)
-      if (parsed) return parsed
-    }
-
-    // Last resort: an episode result → its slug → reconstruct the season page.
-    const ep = links(body).find((l) => l.dec.includes('الحلقة') && l.dec.includes('مسلسل-'))
-    const epSlug = ep ? slugOf(ep.dec) : null
-    if (epSlug) {
-      const url = `${base}/series/${encodeURIComponent(`مسلسل-${epSlug}-الموسم-الاول-مترجم`)}/`
-      const parsed = await tryParseSeriesPage(url)
-      if (parsed) return parsed
-    }
-  }
-  throw new TopCinemaError('topcinema_not_found')
-}
-
-/** Parses a season page url (used when the user switches seasons). */
-export async function seasonEpisodes(url: string): Promise<TopCinemaSeries> {
-  return parseSeriesPage(url)
-}
-
-/**
- * Finds the `vidtube.one/d/<id>.html` link on an episode/movie download page,
+ * Finds the vidtube `/d/<id>.html` link on an episode/movie download page,
  * preferring the site's recommended "proServer".
  */
 async function vidtubeLinkFor(pageUrl: string): Promise<string | null> {
   const dlUrl = pageUrl.endsWith('/') ? `${pageUrl}download/` : `${pageUrl}/download/`
-  const { status, body } = await fetchText(dlUrl)
-  if (status !== 200) return null
-  const pro = body.match(
-    /href="(https:\/\/vidtube\.one\/d\/[^"]+\.html)"[^>]*class="[^"]*proServer/i
-  )
-  if (pro) return pro[1]
-  const any = body.match(/href="(https:\/\/vidtube\.one\/d\/[^"]+\.html)"/i)
-  return any ? any[1] : null
+  const body = await fetchText(dlUrl)
+  if (!body) return null
+  return body.match(VIDTUBE_PRO_LINK)?.[1] ?? body.match(VIDTUBE_LINK)?.[1] ?? null
 }
 
 /** Resolves every quality variant of a vidtube `/d/<id>.html` page in parallel. */
 async function resolveVidtube(vidtubeHtmlUrl: string, referer: string): Promise<TopCinemaSource[]> {
-  const id = vidtubeHtmlUrl.match(/\/d\/([^.]+)\.html/)?.[1]
+  const parsed = new URL(vidtubeHtmlUrl)
+  if (!VIDTUBE_HOST.test(parsed.hostname)) return []
+  const id = vidtubeHtmlUrl.match(/\/d\/([^./]+)\.html/)?.[1]
   if (!id) return []
-  const { body } = await fetchText(vidtubeHtmlUrl, referer)
+
+  const body = await fetchText(vidtubeHtmlUrl, referer)
+  if (!body) return []
 
   const variants = new Map<QualityKey, string>()
-  for (const m of body.matchAll(
-    new RegExp(`href="/d/(${id}_([xhnl]))"[^>]*>(.*?)</a>`, 'gs')
-  )) {
-    const q = m[2] as QualityKey
-    const label = m[3].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
-    variants.set(q, label)
+  for (const m of body.matchAll(new RegExp(`href="/d/(${id}_([xhnl]))"[^>]*>(.*?)</a>`, 'gs'))) {
+    variants.set(m[2] as QualityKey, clean(m[3]))
   }
   if (variants.size === 0) return []
 
+  // Resolve variants against whatever subdomain actually served this page.
+  const origin = parsed.origin
   const resolved = await Promise.all(
     QUALITY_ORDER.filter((q) => variants.has(q)).map(async (q) => {
       const label = variants.get(q)!
       try {
-        const { body: vb } = await fetchText(`https://vidtube.one/d/${id}_${q}`, vidtubeHtmlUrl)
-        const url = vb.match(/https?:\/\/[^"'\s]+\.mp4[^"'\s]*/)?.[0]
+        const vb = await fetchText(`${origin}/d/${id}_${q}`, vidtubeHtmlUrl)
+        const url = vb?.match(/https?:\/\/[^"'\s]+\.mp4[^"'\s]*/)?.[0]
         if (!url) return null
         return {
           quality: q,
           label,
           resolution: label.match(/(\d{3,4}x\d{3,4})/)?.[1] ?? null,
-          sizeMb: label.match(/([\d.]+)\s*MB/) ? Number(label.match(/([\d.]+)\s*MB/)![1]) : null,
+          sizeMb: sizeMbOf(label),
           url,
         } satisfies TopCinemaSource
       } catch {
+        // One dead variant shouldn't cost the viewer the other qualities.
         return null
       }
     })
@@ -302,32 +181,17 @@ async function resolveVidtube(vidtubeHtmlUrl: string, referer: string): Promise<
   return resolved.filter((s): s is TopCinemaSource => s !== null)
 }
 
-/** Resolves a single (already-parsed) episode page url to its sources. */
-export async function resolveEpisode(episodeUrl: string): Promise<TopCinemaResult> {
-  const vt = await vidtubeLinkFor(episodeUrl)
-  if (!vt) throw new TopCinemaError('topcinema_not_found')
-  const sources = await resolveVidtube(vt, originOf(episodeUrl))
-  if (sources.length === 0) throw new TopCinemaError('topcinema_not_found')
-  return { page: episodeUrl, sources }
-}
+/**
+ * Resolves an episode or movie page url (found by the app) to its downloadable
+ * sources, highest quality first.
+ */
+export async function resolvePage(pageUrl: string): Promise<TopCinemaResult> {
+  await assertAllowed(pageUrl)
 
-/** Resolves a movie (by editable name slug) to its sources, trying each mirror. */
-export async function resolveMovie(name: string): Promise<TopCinemaResult> {
-  const slug = name.trim().toLowerCase().replace(/\s+/g, '-')
-  for (const base of HOSTS) {
-    const candidates = [`${base}/${encodeURIComponent(`فيلم-${slug}-مترجم`)}/`]
+  const vt = await vidtubeLinkFor(pageUrl)
+  if (!vt) throw new TopCinemaError(NOT_FOUND)
 
-    // Search fallback for the movie page on this mirror.
-    const { body } = await fetchText(`${base}/?s=${encodeURIComponent(slug.replace(/-/g, ' '))}`)
-    const film = links(body).find((l) => l.dec.includes('فيلم-') && !l.dec.includes('الحلقة'))
-    if (film && !candidates.includes(film.raw)) candidates.push(film.raw)
-
-    for (const page of candidates) {
-      const vt = await vidtubeLinkFor(page)
-      if (!vt) continue
-      const sources = await resolveVidtube(vt, originOf(page))
-      if (sources.length > 0) return { page, sources }
-    }
-  }
-  throw new TopCinemaError('topcinema_not_found')
+  const sources = await resolveVidtube(vt, originOf(pageUrl))
+  if (sources.length === 0) throw new TopCinemaError(NOT_FOUND)
+  return { page: pageUrl, sources }
 }

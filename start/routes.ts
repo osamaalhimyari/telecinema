@@ -26,6 +26,7 @@ const AdminSessionController = () => import('#controllers/admin/admin_session_co
 const AdminVersionsController = () => import('#controllers/admin/app_versions_controller')
 const AdminEmojisController = () => import('#controllers/admin/emojis_controller')
 const AdminMemesController = () => import('#controllers/admin/memes_controller')
+const AdminScraperSitesController = () => import('#controllers/admin/scraper_sites_controller')
 const BrowseController = () => import('#controllers/browse_controller')
 
 /*
@@ -159,7 +160,12 @@ router
       .as('api.favorites.destroy')
 
     // Isolated "second way" — topcinema direct-download source resolution.
-    router.get('/topcinema/series', [TopcinemaApiController, 'series']).as('api.topcinema.series')
+    // `hosts` is the admin-managed mirror list the picker offers, so a rotated
+    // domain reaches the client without an app update. There is no discovery
+    // route: the app walks the site itself (our IP is blocked there) and only
+    // hands back the page url for us to resolve, because the file host binds
+    // each link to the IP that asked for it.
+    router.get('/topcinema/hosts', [TopcinemaApiController, 'hosts']).as('api.topcinema.hosts')
     router.get('/topcinema/resolve', [TopcinemaApiController, 'resolve']).as('api.topcinema.resolve')
 
     // Isolated "third way" — iwaatch direct-link source resolution (server-side,
@@ -271,6 +277,26 @@ router
     router
       .post('/admin/memes/:id/delete', [AdminMemesController, 'destroy'])
       .as('admin.memes.destroy')
+      .where('id', router.matchers.number())
+
+    /*
+     * Scraper source urls — the mirrors each scraped provider walks. One screen
+     * for every provider; these domains rotate, so they are edited here rather
+     * than hardcoded in the app.
+     */
+    router.get('/admin/scrapers', [AdminScraperSitesController, 'index']).as('admin.scrapers.index')
+    router.post('/admin/scrapers', [AdminScraperSitesController, 'store']).as('admin.scrapers.store')
+    router
+      .post('/admin/scrapers/:id', [AdminScraperSitesController, 'update'])
+      .as('admin.scrapers.update')
+      .where('id', router.matchers.number())
+    router
+      .post('/admin/scrapers/:id/toggle', [AdminScraperSitesController, 'toggle'])
+      .as('admin.scrapers.toggle')
+      .where('id', router.matchers.number())
+    router
+      .post('/admin/scrapers/:id/delete', [AdminScraperSitesController, 'destroy'])
+      .as('admin.scrapers.destroy')
       .where('id', router.matchers.number())
   })
   .use(middleware.adminAuth())

@@ -33,7 +33,7 @@ export type ScannedRoutes = {
     'api.favorites.index': { paramsTuple?: []; params?: {} }
     'api.favorites.store': { paramsTuple?: []; params?: {} }
     'api.favorites.destroy': { paramsTuple: [ParamValue]; params: {'mediaId': ParamValue} }
-    'api.topcinema.series': { paramsTuple?: []; params?: {} }
+    'api.topcinema.hosts': { paramsTuple?: []; params?: {} }
     'api.topcinema.resolve': { paramsTuple?: []; params?: {} }
     'api.iwaatch.resolve': { paramsTuple?: []; params?: {} }
     'api.app.version': { paramsTuple?: []; params?: {} }
@@ -70,6 +70,11 @@ export type ScannedRoutes = {
     'admin.memes.index': { paramsTuple?: []; params?: {} }
     'admin.memes.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.memes.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.scrapers.index': { paramsTuple?: []; params?: {} }
+    'admin.scrapers.store': { paramsTuple?: []; params?: {} }
+    'admin.scrapers.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.scrapers.toggle': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.scrapers.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
   }
   GET: {
     'home': { paramsTuple?: []; params?: {} }
@@ -87,7 +92,7 @@ export type ScannedRoutes = {
     'api.operations.index': { paramsTuple?: []; params?: {} }
     'api.rooms.show': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.favorites.index': { paramsTuple?: []; params?: {} }
-    'api.topcinema.series': { paramsTuple?: []; params?: {} }
+    'api.topcinema.hosts': { paramsTuple?: []; params?: {} }
     'api.topcinema.resolve': { paramsTuple?: []; params?: {} }
     'api.iwaatch.resolve': { paramsTuple?: []; params?: {} }
     'api.app.version': { paramsTuple?: []; params?: {} }
@@ -104,6 +109,7 @@ export type ScannedRoutes = {
     'admin.emojis.index': { paramsTuple?: []; params?: {} }
     'admin.emojis.groups': { paramsTuple?: []; params?: {} }
     'admin.memes.index': { paramsTuple?: []; params?: {} }
+    'admin.scrapers.index': { paramsTuple?: []; params?: {} }
   }
   HEAD: {
     'home': { paramsTuple?: []; params?: {} }
@@ -121,7 +127,7 @@ export type ScannedRoutes = {
     'api.operations.index': { paramsTuple?: []; params?: {} }
     'api.rooms.show': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.favorites.index': { paramsTuple?: []; params?: {} }
-    'api.topcinema.series': { paramsTuple?: []; params?: {} }
+    'api.topcinema.hosts': { paramsTuple?: []; params?: {} }
     'api.topcinema.resolve': { paramsTuple?: []; params?: {} }
     'api.iwaatch.resolve': { paramsTuple?: []; params?: {} }
     'api.app.version': { paramsTuple?: []; params?: {} }
@@ -138,6 +144,7 @@ export type ScannedRoutes = {
     'admin.emojis.index': { paramsTuple?: []; params?: {} }
     'admin.emojis.groups': { paramsTuple?: []; params?: {} }
     'admin.memes.index': { paramsTuple?: []; params?: {} }
+    'admin.scrapers.index': { paramsTuple?: []; params?: {} }
   }
   POST: {
     'rooms.store': { paramsTuple?: []; params?: {} }
@@ -171,6 +178,10 @@ export type ScannedRoutes = {
     'admin.emojis.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.memes.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.memes.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.scrapers.store': { paramsTuple?: []; params?: {} }
+    'admin.scrapers.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.scrapers.toggle': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.scrapers.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
   }
   PUT: {
     'rooms.update': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }

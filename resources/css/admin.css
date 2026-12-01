@@ -734,3 +734,42 @@ textarea.input {
 .meme-rename .input {
   max-width: 260px;
 }
+
+/* ---- Scraper sources ---------------------------------------------------- */
+.scraper-group {
+  padding: 18px;
+  margin-bottom: 18px;
+}
+
+.scraper-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+
+.scraper-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.scraper-head .muted {
+  margin: 0;
+  max-width: 720px;
+}
+
+/* Separates the "add a site" row from the table of existing ones. */
+.scraper-add {
+  padding-bottom: 16px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.scraper-group .col-order {
+  width: 88px;
+}
+
+/* A disabled mirror stays legible but reads as out of rotation. */
+.scraper-group tbody tr.is-muted {
+  opacity: 0.62;
+}

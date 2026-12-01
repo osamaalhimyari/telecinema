@@ -268,6 +268,25 @@ async function assertPublicHost(url: URL): Promise<void> {
 const MAX_REDIRECTS = 5
 
 /**
+ * File hosts that refuse a request carrying no `Referer`, and the value they
+ * expect.
+ *
+ * The direct links the topcinema resolver returns sit on a CDN that answers 403
+ * to both a missing Referer *and* one naming the catalogue site — it wants the
+ * file host's own page, the way a browser arriving from the player sends it.
+ * Such a link is unusable for a `download` room without the header, and the
+ * requirement belongs to the host rather than to any one caller, so it is
+ * applied here instead of being threaded through the room API and the app.
+ */
+const REFERER_BY_HOST: { pattern: RegExp; referer: string }[] = [
+  { pattern: /(?:^|\.)(?:cdn-video\.xyz|vidtube\.one)$/i, referer: 'https://vidtube.one/' },
+]
+
+function refererFor(url: URL): string | undefined {
+  return REFERER_BY_HOST.find((entry) => entry.pattern.test(url.hostname))?.referer
+}
+
+/**
  * Opens a download stream, following redirects **ourselves** and re-running the
  * private-host check on every hop. This is the crux of the SSRF defense: the
  * global `fetch`'s `redirect: 'follow'` would chase a 3xx to an internal address
@@ -294,11 +313,18 @@ async function openVideoStream(
     // Re-validate the host on every hop — never connect anywhere private.
     await assertPublicHost(url)
 
+    const referer = refererFor(url)
     const res = await new Promise<IncomingMessage>((resolve, reject) => {
       const lib = url.protocol === 'https:' ? https : http
       const req = lib.get(
         url,
-        { headers: { 'user-agent': 'WatchParty/1.0 (+room video downloader)' }, signal },
+        {
+          headers: {
+            'user-agent': 'WatchParty/1.0 (+room video downloader)',
+            ...(referer ? { referer } : {}),
+          },
+          signal,
+        },
         resolve
       )
       req.on('error', reject)
