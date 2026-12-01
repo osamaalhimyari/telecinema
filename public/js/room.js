@@ -2706,6 +2706,16 @@
       case '?':
         openShortcuts()
         break
+      default:
+        // 1..9 send the Nth emoji of the reaction tray (1 = first).
+        if (/^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && reactionTray) {
+          var reactionBtns = reactionTray.querySelectorAll('.reaction-btn')
+          var reactionBtn = reactionBtns[parseInt(e.key, 10) - 1]
+          if (reactionBtn) {
+            e.preventDefault()
+            reactionBtn.click()
+          }
+        }
     }
   })
 
@@ -3694,6 +3704,18 @@
     }
     chatInput.addEventListener('input', refreshSendState)
     refreshSendState()
+
+    // Enter (outside any input/modal) opens the chat box and focuses it;
+    // typing then Enter sends through the form submit above.
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
+      var t = e.target
+      if (t && t.matches && t.matches('input, textarea, select, [contenteditable="true"]')) return
+      if (t && t.closest && t.closest('.modal, .join-overlay, #joinOverlay')) return
+      e.preventDefault()
+      if (isOpen) chatInput.focus()
+      else openChat()
+    })
   }
 
   /* ------------------------------------------------------------------------
