@@ -1,236 +1,222 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ lang }}" dir="{{ dir }}" data-theme="{{ theme }}">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    @include('partials/head_icons')
-    <title>Create a room — Watch Party</title>
-    <link rel="stylesheet" href="/css/app.css?v=25" />
-    <script src="/js/guard.js?v=21"></script>
+    @include('partials/page_head')
+    <title>Watch Party — {{ t('app.createRoomTitle') }}</title>
+    <link rel="stylesheet" href="/css/pages.css?v=1" />
   </head>
-  <body class="page-create">
+  <body class="page-create-room">
     @include('partials/flash')
+    @let(active = 'groups')
+    @include('partials/topnav')
 
-    <main class="create-stage">
-      <div class="create-card">
-        <a class="room-back" href="/">‹ Rooms</a>
-        <h1 class="create-title">Create a room</h1>
-        <p class="create-sub">
-          Give the room a name, choose where its video comes from, and optionally lock it with a
-          password.
-        </p>
+    <main class="page page--narrow">
+      <div class="page-head">
+        <a class="btn btn--small" href="/" id="backLink">{{ dir === 'rtl' ? '›' : '‹' }} {{ t('app.groupsTab') }}</a>
+        <h1>{{ t('app.createRoomTitle') }}</h1>
+      </div>
 
+      <div class="card create-room-card">
         <form
           id="createForm"
           class="create-form"
           method="POST"
           action="/rooms"
           enctype="multipart/form-data"
+          novalidate
         >
           {{ csrfField() }}
 
           <div class="field">
-            <label class="field-label" for="groupId">Group</label>
-            <select class="field-input" id="groupId" name="groupId" required>
-              @if(groups.length !== 1)
-                <option value="">Choose a group…</option>
-              @end
+            <label class="field-label" for="groupId">{{ t('app.group') }}</label>
+            <select class="field-input" id="groupId" name="groupId">
+              <option value="">{{ t('app.chooseGroup') }}</option>
               @each(group in groups)
                 <option value="{{ group.id }}">{{ group.name }}</option>
               @end
             </select>
+            @if(!groups.length)
+              <span class="field-hint">{{ t('app.createGroupFirst') }}</span>
+            @end
           </div>
 
           <div class="field">
-            <label class="field-label" for="name">Room name</label>
+            <label class="field-label" for="name">{{ t('app.roomName') }}</label>
             <input
               class="field-input"
               id="name"
               name="name"
               type="text"
               maxlength="80"
-              placeholder="Friday Movie Night"
-              required
+              placeholder="{{ t('app.roomNameHint') }}"
             />
           </div>
 
           <div class="field">
-            <label class="field-label">Video source</label>
-            <div class="type-picker" id="typePicker" role="radiogroup" aria-label="Video source">
+            <span class="field-label">{{ t('app.sourceType') }}</span>
+            <div class="type-picker" id="typePicker" role="radiogroup" aria-label="{{ t('app.sourceType') }}">
               <label class="type-option">
                 <input type="radio" name="roomType" value="torrent" checked />
                 <span class="type-option-card">
                   <span class="type-option-icon" aria-hidden="true">🧲</span>
-                  <span class="type-option-title">Magnet / Torrent</span>
-                  <span class="type-option-sub">Stream from a magnet link — no full download</span>
+                  <span class="type-option-title">{{ t('app.typeTorrent') }}</span>
                 </span>
               </label>
               <label class="type-option">
                 <input type="radio" name="roomType" value="download" />
                 <span class="type-option-card">
-                  <span class="type-option-icon" aria-hidden="true">⇣</span>
-                  <span class="type-option-title">Download from link</span>
-                  <span class="type-option-sub">We fetch the file to our storage</span>
+                  <span class="type-option-icon" aria-hidden="true">🔗</span>
+                  <span class="type-option-title">{{ t('app.typeDownload') }}</span>
+                </span>
+              </label>
+              <label class="type-option">
+                <input type="radio" name="roomType" value="youtube" />
+                <span class="type-option-card">
+                  <span class="type-option-icon" aria-hidden="true">▶</span>
+                  <span class="type-option-title">{{ t('app.typeYoutube') }}</span>
+                </span>
+              </label>
+              <label class="type-option">
+                <input type="radio" name="roomType" value="telegram" />
+                <span class="type-option-card">
+                  <span class="type-option-icon" aria-hidden="true">✈</span>
+                  <span class="type-option-title">{{ t('app.typeTelegram') }}</span>
                 </span>
               </label>
               <label class="type-option">
                 <input type="radio" name="roomType" value="upload" />
                 <span class="type-option-card">
                   <span class="type-option-icon" aria-hidden="true">⬆</span>
-                  <span class="type-option-title">Upload a file</span>
-                  <span class="type-option-sub">Pick a video from your device</span>
+                  <span class="type-option-title">{{ t('app.typeUpload') }}</span>
                 </span>
               </label>
               <label class="type-option">
                 <input type="radio" name="roomType" value="local" />
                 <span class="type-option-card">
                   <span class="type-option-icon" aria-hidden="true">💻</span>
-                  <span class="type-option-title">Play locally</span>
-                  <span class="type-option-sub">No upload — each viewer plays their own copy</span>
+                  <span class="type-option-title">{{ t('app.typeLocal') }}</span>
                 </span>
               </label>
             </div>
           </div>
 
-          {{-- Each panel below is revealed by create_room.js based on the
-               selected room type. Only one is visible at a time. --}}
+          {{-- One panel per source; create_room.js shows the selected one. --}}
 
           <div class="field type-panel" data-type-panel="torrent">
-            <label class="field-label" for="magnet">Magnet link</label>
-            <textarea
-              class="field-input"
-              id="magnet"
-              name="magnet"
-              rows="2"
-              placeholder="magnet:?xt=urn:btih:..."
-            ></textarea>
-            <span class="field-hint">
-              Paste a magnet link. We stream the video straight from the swarm — playback starts
-              before it finishes downloading, and nothing is re-hosted.
-            </span>
+            <span class="field-hint">{{ t('app.typeTorrentDesc') }}</span>
+            <label class="field-label" for="magnetInput">{{ t('app.magnetUrl') }}</label>
+            <div class="input-row">
+              <textarea class="field-input" id="magnetInput" rows="2" maxlength="8192" placeholder="{{ t('app.magnetUrlHint') }}" dir="ltr"></textarea>
+              <button class="btn btn--small" type="button" data-copy-for="magnetInput" title="{{ t('app.copy') }}">⧉</button>
+            </div>
           </div>
 
           <div class="field type-panel" data-type-panel="download" hidden>
-            <label class="field-label" for="videoUrl">Video link</label>
-            <input
-              class="field-input"
-              id="videoUrl"
-              name="videoUrl"
-              type="url"
-              maxlength="2048"
-              placeholder="https://example.com/movie.mp4 — or a YouTube link"
-            />
-            <span class="field-hint">
-              A direct link to an MP4, WebM, OGG or MOV file — the server downloads it before the
-              room opens. Paste a <strong>YouTube</strong> link and it is streamed instead (parsed
-              on the server, never downloaded).
-            </span>
+            <span class="field-hint">{{ t('app.typeDownloadDesc') }}</span>
+            <label class="field-label" for="downloadInput">{{ t('app.videoUrl') }}</label>
+            <div class="input-row">
+              <input class="field-input" id="downloadInput" type="text" maxlength="8192" placeholder="{{ t('app.videoUrlHint') }}" dir="ltr" autocomplete="off" />
+              <button class="btn btn--small" type="button" data-copy-for="downloadInput" title="{{ t('app.copy') }}">⧉</button>
+            </div>
+          </div>
+
+          <div class="field type-panel" data-type-panel="youtube" hidden>
+            <span class="field-hint">{{ t('web.typeYoutubeDesc') }}</span>
+            <label class="field-label" for="youtubeInput">{{ t('app.youtubeLink') }}</label>
+            <div class="input-row">
+              <input class="field-input" id="youtubeInput" type="text" maxlength="2048" placeholder="{{ t('app.youtubeLinkHint') }}" dir="ltr" autocomplete="off" />
+              <button class="btn btn--small" type="button" data-copy-for="youtubeInput" title="{{ t('app.copy') }}">⧉</button>
+            </div>
+          </div>
+
+          <div class="field type-panel" data-type-panel="telegram" hidden>
+            <span class="field-hint">{{ t('app.typeTelegramDesc') }}</span>
+            <label class="field-label" for="telegramInput">{{ t('app.telegramLink') }}</label>
+            <div class="input-row">
+              <input class="field-input" id="telegramInput" type="text" maxlength="2048" placeholder="{{ t('app.telegramLinkHint') }}" dir="ltr" autocomplete="off" />
+              <button class="btn btn--small" type="button" data-copy-for="telegramInput" title="{{ t('app.copy') }}">⧉</button>
+            </div>
           </div>
 
           <div class="field type-panel" data-type-panel="upload" hidden>
+            <span class="field-hint">{{ t('app.typeUploadDesc') }}</span>
             <label class="dropzone" id="dropzone" for="video">
-              {{-- `required` is intentionally omitted: a hidden file input
-                   cannot host the browser's validation bubble. The presence
-                   of a video is enforced in create_room.js. --}}
               <input
                 id="video"
                 name="video"
                 type="file"
-                accept="video/mp4,video/webm,video/ogg,video/quicktime,.mp4,.m4v,.webm,.ogv,.ogg,.mov"
+                accept="video/*,{{ videoExts.map((e) => '.' + e).join(',') }}"
                 hidden
               />
               <span class="dropzone-icon" aria-hidden="true">⬆</span>
-              <span class="dropzone-text" id="dropzoneText">
-                Click to choose a video, or drop it here
-              </span>
-              <span class="dropzone-hint">MP4, WebM, OGG or MOV — up to 15&nbsp;GB</span>
+              <span class="dropzone-text" id="dropzoneText">{{ t('web.dropVideo') }}</span>
+              <span class="dropzone-hint">{{ t('web.uploadHint', { types: videoExts.join(', ').toUpperCase(), size: maxVideoSize }) }}</span>
             </label>
           </div>
 
           <div class="field type-panel" data-type-panel="local" hidden>
-            <span class="field-hint">
-              No upload. Each viewer picks this same file on their own device — only playback is synced.
-            </span>
+            <span class="field-hint">{{ t('app.typeLocalDesc') }}</span>
             <button class="dropzone" id="localPick" type="button">
               <span class="dropzone-icon" aria-hidden="true">💻</span>
-              <span class="dropzone-text" id="localPickText">Choose a video from this device</span>
+              <span class="dropzone-text" id="localPickText">{{ t('app.pickVideo') }}</span>
             </button>
             <label class="local-upload-toggle">
               <input type="checkbox" id="localUpload" />
               <span>
-                <strong>Also upload to the server</strong>
-                <span class="field-hint">Let viewers who don't have the file stream it online.</span>
+                <strong>{{ t('app.localAlsoUpload') }}</strong>
+                <span class="field-hint">{{ t('app.localAlsoUploadDesc') }}</span>
               </span>
             </label>
           </div>
 
           <div class="field">
-            <label class="field-label" for="password">
-              Password <span class="field-hint">— optional, 4+ characters</span>
-            </label>
+            <label class="field-label" for="password">{{ t('app.password') }}</label>
             <div class="password-row">
               <input
                 class="field-input"
                 id="password"
                 name="password"
                 type="password"
-                minlength="4"
                 maxlength="64"
-                placeholder="Leave empty for an open room"
+                placeholder="{{ t('app.passwordOptionalHint') }}"
                 autocomplete="new-password"
               />
-              <button class="password-toggle" id="passwordToggle" type="button" tabindex="-1">
-                Show
-              </button>
+              <button class="password-toggle" id="passwordToggle" type="button" tabindex="-1">{{ t('web.show') }}</button>
             </div>
           </div>
 
           <div class="field">
-            <label class="field-label">Room reactions <span class="field-hint">— pick up to 8 emojis</span></label>
-            <div class="emoji-picker" id="emojiPicker">
-              <input type="hidden" name="reactions" id="reactionsInput" value='["👍","❤️","😂","😮","🎉","🔥","👏","💯"]' />
-              <div class="emoji-selected" id="emojiSelected"></div>
-              <div class="emoji-grid" id="emojiGrid"></div>
-              <button class="emoji-toggle" id="emojiToggle" type="button">Show all emojis</button>
+            <span class="field-label">{{ t('app.category') }}</span>
+            <div class="chips" id="categoryChips">
+              @each(c in ['movies', 'series', 'anime', 'sports', 'music', 'gaming', 'news', 'other'])
+                <button class="chip" type="button" data-category="{{ c }}">{{ t('app.category' + c.charAt(0).toUpperCase() + c.slice(1)) }}</button>
+              @end
             </div>
           </div>
 
+          <div class="field">
+            <button class="reactions-head" type="button" id="emojiToggle" aria-expanded="false">
+              <span>{{ t('app.chooseReactions') }} (<span id="reactionCount">0</span>/8)</span>
+              <span class="reactions-chevron" aria-hidden="true">▾</span>
+            </button>
+            <div class="emoji-selected" id="emojiSelected"></div>
+            <div class="emoji-sections" id="emojiGrid" hidden><div class="spinner"></div></div>
+          </div>
+
           <div class="upload-progress" id="uploadProgress" hidden>
+            <span class="upload-progress-title" id="uploadProgressTitle"></span>
             <div class="upload-progress-bar"><span id="uploadProgressFill"></span></div>
             <span class="upload-progress-label" id="uploadProgressLabel">0%</span>
           </div>
 
           <p class="form-error" id="formError" hidden></p>
 
-          <button class="btn-primary btn-block" id="submitBtn" type="submit">Create room</button>
+          <button class="btn btn--primary btn-block" id="submitBtn" type="submit">{{ t('app.create') }}</button>
         </form>
       </div>
     </main>
 
-    <script>
-      window.ROOM_EMOJI_OPTIONS = [
-        '👍','❤️','😂','🤣','😊','😍','😎','🥰','🥳','🤩','👏','🙌','🙏','✨','🔥','🎉','💯','🤯','😮','😱','😭','😢','😅','😌','😴','😈','🤔','🤫','🙈','👀','💀','🥶','🍿','🎬','🎊','🎵','💥','🤝','🤘','🎧','🫶','💙','💛','🧡','💜'
-      ]
-      ;(function () {
-        var picker = document.getElementById('emojiPicker')
-        var input = document.getElementById('reactionsInput')
-        var grid = document.getElementById('emojiGrid')
-        if (!picker || !input || !grid) return
-        var selected = []
-        try { selected = JSON.parse(input.value || '[]') } catch (e) {}
-        window.ROOM_EMOJI_OPTIONS.forEach(function (emoji) {
-          var btn = document.createElement('button')
-          btn.className = 'emoji-opt'
-          btn.type = 'button'
-          btn.setAttribute('data-emoji', emoji)
-          btn.textContent = emoji
-          grid.appendChild(btn)
-        })
-        input.value = JSON.stringify(selected.length ? selected : ['👍','❤️','😂','😮','🎉','🔥','👏','💯'])
-      })()
-    </script>
     <script src="/js/local_media.js?v=1"></script>
-
-    <script src="/js/create_room.js?v=21"></script>
+    <script src="/js/create_room.js?v=22"></script>
   </body>
 </html>

@@ -6,6 +6,8 @@ import { verifyGoogleIdToken, GoogleAuthError } from '#services/google_auth'
 import { upsertGoogleUser } from '#controllers/api/auth_api_controller'
 import { forgetUser } from '#services/access'
 import { getSetting } from '#services/app_settings'
+import { normalizeLang, translator } from '#services/i18n'
+import AppVersion from '#models/app_version'
 
 /**
  * Website sign-in with Google (Google Identity Services button). Same token
@@ -50,7 +52,7 @@ export default class WebAuthController {
    * away; everyone else sees a page to open the app or sign in. The app opens
    * this same URL as an app link when installed.
    */
-  async join({ params, view, auth, session, response }: HttpContext) {
+  async join({ params, view, auth, session, request, response }: HttpContext) {
     const code = String(params.code ?? '')
     const group = await Group.query().where('invite_code', code).first()
     const user = (auth.use('web').user as User | undefined) ?? null
@@ -61,7 +63,8 @@ export default class WebAuthController {
         await GroupMember.create({ groupId: group.id, userId: user.id, role: 'member' })
         forgetUser(user.id)
       }
-      session.flash('success', `You joined "${group.name}".`)
+      const t = translator(normalizeLang(request.plainCookie('wp_lang', { encoded: false })))
+      session.flash('success', t('web.joinedGroup', { name: group.name }))
       return response.redirect('/')
     }
 
@@ -70,6 +73,8 @@ export default class WebAuthController {
       groupName: group?.name ?? null,
       code,
       googleClientId: await getSetting<string>('google', 'web_client_id'),
+      user,
+      latestApp: await AppVersion.latestPublished(),
     })
   }
 }

@@ -23,10 +23,35 @@
     })
   }
 
+  /**
+   * Stable id of this browser, sent as `x-device-id` (like the app's install
+   * id) so server transfers started here can be listed and cancelled later.
+   */
+  var cachedDeviceId = null
+  window.deviceId = function () {
+    if (cachedDeviceId) return cachedDeviceId
+    var id = null
+    try {
+      id = localStorage.getItem('wp_device_id_' + (window.USER_ID || 'anon'))
+    } catch (e) {}
+    if (!id) {
+      id =
+        'web-' +
+        (window.crypto && crypto.randomUUID
+          ? crypto.randomUUID()
+          : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2))
+      try {
+        localStorage.setItem('wp_device_id_' + (window.USER_ID || 'anon'), id)
+      } catch (e) {}
+    }
+    cachedDeviceId = id
+    return id
+  }
+
   /** Calls an /api route. Resolves with `data` of the `{success, data}` envelope. */
   window.api = function (method, url, body, opts) {
     opts = opts || {}
-    var headers = { Accept: 'application/json', 'X-WP-Web': '1' }
+    var headers = { Accept: 'application/json', 'X-WP-Web': '1', 'x-device-id': window.deviceId() }
     var init = { method: method, credentials: 'same-origin', headers: headers, signal: opts.signal }
     if (body instanceof FormData) init.body = body
     else if (body !== undefined) {

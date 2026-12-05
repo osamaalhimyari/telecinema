@@ -1,67 +1,111 @@
 /* ==========================================================================
-   Watch Party — create-room client
-   --------------------------------------------------------------------------
-   Drives the "Create room" form. A room's video can be supplied three ways:
+   Create room — the app's CreateRoomPage on the website.
 
-     • Magnet / Torrent    — streamed from a BitTorrent swarm. The form POST
-                              returns a job id, polled until swarm metadata is
-                              in and the room exists.
-     • Download from link  — the server fetches the file itself; the form POST
-                              returns a job id, which is then polled so the
-                              progress bar tracks the server-side download.
-     • Upload a file       — sent over XHR so the progress bar tracks bytes
-                              sent.
+   Sources (like the app): Magnet / Torrent (streamed), Download from link
+   (a direct link or a magnet — the server downloads it), YouTube (streamed),
+   Telegram post (sent as a download), Upload a file, Play locally.
 
-   The visitor picks one with the type selector at the top of the form, and
-   only the field that matches their choice is visible. On submit we route to
-   the right server response handler (redirect for upload, polling for
-   download/torrent).
+   Pre-fill from the query string (shared with the Browse pages):
+     groupId, name, type (torrent|download|upload|local|youtube), magnet,
+     videoUrl, youtubeUrl, category, imdbId, thumbnail, maxHeight
+
+   Link downloads and torrents return a job id that is polled for progress;
+   they also show in the operations panel (operations.js), as do uploads.
    ========================================================================== */
 
 ;(function () {
   'use strict'
 
   var form = document.getElementById('createForm')
-  var fileInput = document.getElementById('video')
-  var videoUrlInput = document.getElementById('videoUrl')
-  var magnetInput = document.getElementById('magnet')
-  var dropzone = document.getElementById('dropzone')
-  var dropzoneText = document.getElementById('dropzoneText')
-  var submitBtn = document.getElementById('submitBtn')
-  var progress = document.getElementById('uploadProgress')
-  var progressBar = progress.querySelector('.upload-progress-bar')
-  var progressFill = document.getElementById('uploadProgressFill')
-  var progressLabel = document.getElementById('uploadProgressLabel')
-  var formError = document.getElementById('formError')
-  var passwordInput = document.getElementById('password')
-  var passwordToggle = document.getElementById('passwordToggle')
-  var typePicker = document.getElementById('typePicker')
-  var typePanels = document.querySelectorAll('[data-type-panel]')
-  var typeRadios = typePicker.querySelectorAll('input[name="roomType"]')
+  if (!form) return
 
-  /** How often the link-download job is polled for progress, in ms. */
+  var CATEGORIES = ['movies', 'series', 'anime', 'sports', 'music', 'gaming', 'news', 'other']
+  var MAX_REACTIONS = 8
+  /** The app's fallback when the catalogue marks no defaults. */
+  var FALLBACK_REACTIONS = ['👍', '👎', '😂', '❤️', '🔥', '😮', '😢', '😑']
+  var LAST_GROUP_KEY = 'wp_last_group_id'
   var POLL_INTERVAL = 800
-  /** Consecutive failed polls tolerated before the download is given up. */
   var MAX_POLL_ERRORS = 6
 
-  /* ------------------------------------------------------------------------
-     Type picker — reveal the field that matches the chosen source
-     ------------------------------------------------------------------------ */
+  var $ = function (id) {
+    return document.getElementById(id)
+  }
+  var groupSelect = $('groupId')
+  var nameInput = $('name')
+  var magnetInput = $('magnetInput')
+  var downloadInput = $('downloadInput')
+  var youtubeInput = $('youtubeInput')
+  var telegramInput = $('telegramInput')
+  var fileInput = $('video')
+  var dropzone = $('dropzone')
+  var dropzoneText = $('dropzoneText')
+  var passwordInput = $('password')
+  var passwordToggle = $('passwordToggle')
+  var typePicker = $('typePicker')
+  var typeRadios = typePicker.querySelectorAll('input[name="roomType"]')
+  var typePanels = document.querySelectorAll('[data-type-panel]')
+  var submitBtn = $('submitBtn')
+  var progress = $('uploadProgress')
+  var progressBar = progress.querySelector('.upload-progress-bar')
+  var progressFill = $('uploadProgressFill')
+  var progressTitle = $('uploadProgressTitle')
+  var progressLabel = $('uploadProgressLabel')
+  var formError = $('formError')
+
+  var params = new URLSearchParams(location.search)
+  var extra = {
+    imdbId: (params.get('imdbId') || '').trim(),
+    thumbnail: (params.get('thumbnail') || '').trim(),
+    maxHeight: (params.get('maxHeight') || '').trim(),
+  }
+  // The server only accepts a real http(s) poster URL.
+  if (!/^https?:\/\//i.test(extra.thumbnail)) extra.thumbnail = ''
+  if (!/^\d+$/.test(extra.maxHeight)) extra.maxHeight = ''
+
+  /* ---- Group: query → last used → the only group --------------------------- */
+
+  function hasGroup(id) {
+    return !!id && !!groupSelect.querySelector('option[value="' + String(id).replace(/"/g, '') + '"]')
+  }
+  ;(function pickGroup() {
+    var last = null
+    try {
+      last = localStorage.getItem(LAST_GROUP_KEY)
+    } catch (e) {}
+    var candidates = [params.get('groupId'), last]
+    for (var i = 0; i < candidates.length; i++) {
+      if (hasGroup(candidates[i])) {
+        groupSelect.value = candidates[i]
+        break
+      }
+    }
+    var real = groupSelect.querySelectorAll('option[value]:not([value=""])')
+    if (!groupSelect.value && real.length === 1) groupSelect.value = real[0].value
+    // Back goes to the chosen group's page (like the app's back arrow).
+    var back = $('backLink')
+    var from = params.get('groupId')
+    if (back && hasGroup(from)) back.href = '/group/' + encodeURIComponent(from)
+  })()
+
+  /* ---- Source type ---------------------------------------------------------- */
 
   function currentType() {
     var checked = typePicker.querySelector('input[name="roomType"]:checked')
     return checked ? checked.value : 'torrent'
   }
 
+  function setType(type) {
+    typeRadios.forEach(function (r) {
+      r.checked = r.value === type
+    })
+    applyType()
+  }
+
   function applyType() {
     var type = currentType()
-
-    // Toggle the visible panel.
     typePanels.forEach(function (panel) {
       panel.hidden = panel.getAttribute('data-type-panel') !== type
     })
-
-    // Highlight the active card.
     typeRadios.forEach(function (radio) {
       radio.parentElement.classList.toggle('is-active', radio.checked)
     })
@@ -71,47 +115,81 @@
     radio.addEventListener('change', applyType)
   })
 
-  applyType()
+  /* ---- Pre-fill (app order: magnet → torrent, videoUrl → download,
+          youtubeUrl → youtube; an explicit `type` wins) ----------------------- */
 
-  /* ------------------------------------------------------------------------
-     Play locally — pick a file on this device (not uploaded unless the
-     "Also upload" box is ticked). Remembered for the room after creation so
-     the creator's own copy plays right away (window.LocalMedia).
-     ------------------------------------------------------------------------ */
-
-  var localPick = document.getElementById('localPick')
-  var localPickText = document.getElementById('localPickText')
-  var localUpload = document.getElementById('localUpload')
-  /** { file, handle } from LocalMedia.pick(), or null. */
-  var localPicked = null
-
-  if (localPick) {
-    localPick.addEventListener('click', function () {
-      if (!window.LocalMedia) return
-      window.LocalMedia.pick().then(function (picked) {
-        if (!picked) return
-        localPicked = picked
-        localPick.classList.add('has-file')
-        localPickText.textContent = picked.file.name + ' — ' + formatSize(picked.file.size)
-      })
-    })
+  function prefill() {
+    var name = params.get('name')
+    if (name) nameInput.value = name.slice(0, 80)
+    var magnet = (params.get('magnet') || '').trim()
+    var videoUrl = (params.get('videoUrl') || '').trim()
+    var youtubeUrl = (params.get('youtubeUrl') || '').trim()
+    var type = null
+    if (magnet) {
+      magnetInput.value = magnet
+      type = 'torrent'
+    }
+    if (videoUrl) {
+      downloadInput.value = videoUrl
+      type = 'download'
+    }
+    if (youtubeUrl) {
+      youtubeInput.value = youtubeUrl
+      type = 'youtube'
+    }
+    var wanted = params.get('type')
+    if (['torrent', 'download', 'upload', 'local', 'youtube'].indexOf(wanted) >= 0) {
+      type = wanted
+      // A magnet for a full server download goes in the download field.
+      if (wanted === 'download' && magnet && !videoUrl) downloadInput.value = magnet
+      if (wanted === 'youtube' && !youtubeUrl && videoUrl) youtubeInput.value = videoUrl
+    }
+    setType(type || 'torrent')
+    var category = params.get('category')
+    if (CATEGORIES.indexOf(category) >= 0) setCategory(category)
   }
 
-  /* ------------------------------------------------------------------------
-     Password show / hide
-     ------------------------------------------------------------------------ */
+  /* ---- Category chips (single select, tap again to clear) ------------------- */
+
+  var category = null
+  var chips = document.querySelectorAll('#categoryChips [data-category]')
+  function setCategory(value) {
+    category = category === value ? null : value
+    chips.forEach(function (c) {
+      c.classList.toggle('is-active', c.getAttribute('data-category') === category)
+      c.setAttribute('aria-pressed', c.getAttribute('data-category') === category ? 'true' : 'false')
+    })
+  }
+  chips.forEach(function (c) {
+    c.addEventListener('click', function () {
+      setCategory(c.getAttribute('data-category'))
+    })
+  })
+
+  /* ---- Copy buttons ---------------------------------------------------------- */
+
+  document.querySelectorAll('[data-copy-for]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var text = ($(btn.getAttribute('data-copy-for')).value || '').trim()
+      if (!text || !navigator.clipboard) return
+      navigator.clipboard.writeText(text).then(function () {
+        toast(T('app.copied'))
+      })
+    })
+  })
+
+  prefill()
+
+  /* ---- Password show / hide --------------------------------------------------- */
 
   passwordToggle.addEventListener('click', function () {
     var hidden = passwordInput.type === 'password'
     passwordInput.type = hidden ? 'text' : 'password'
-    passwordToggle.textContent = hidden ? 'Hide' : 'Show'
+    passwordToggle.textContent = hidden ? T('web.hide') : T('web.show')
   })
 
-  /* ------------------------------------------------------------------------
-     File picker — show the chosen file and accept drag-and-drop
-     ------------------------------------------------------------------------ */
+  /* ---- Files ------------------------------------------------------------------ */
 
-  /** Formats a byte count as a short, human-readable string. */
   function formatSize(bytes) {
     if (bytes < 1024) return bytes + ' B'
     var units = ['KB', 'MB', 'GB']
@@ -123,13 +201,7 @@
     return bytes.toFixed(1) + ' ' + units[i]
   }
 
-  /**
-   * Formats a duration in seconds into the biggest meaningful unit:
-   *   42         → "42s"
-   *   95         → "1m 35s"
-   *   3725       → "1h 2m"
-   * Anything under a second or non-finite collapses to "…".
-   */
+  /** 42 → "42s", 95 → "1m 35s", 3725 → "1h 2m". */
   function formatDuration(seconds) {
     if (!isFinite(seconds) || seconds < 0) return '…'
     seconds = Math.round(seconds)
@@ -145,19 +217,12 @@
   }
 
   function showFile(file) {
-    if (!file) {
-      dropzone.classList.remove('has-file')
-      dropzoneText.textContent = 'Click to choose a video, or drop it here'
-      return
-    }
-    dropzone.classList.add('has-file')
-    dropzoneText.textContent = file.name + ' — ' + formatSize(file.size)
+    dropzone.classList.toggle('has-file', !!file)
+    dropzoneText.textContent = file ? file.name + ' — ' + formatSize(file.size) : T('web.dropVideo')
   }
-
   fileInput.addEventListener('change', function () {
     showFile(fileInput.files[0])
   })
-
   ;['dragenter', 'dragover'].forEach(function (evt) {
     dropzone.addEventListener(evt, function (e) {
       e.preventDefault()
@@ -178,23 +243,139 @@
     }
   })
 
-  /* ------------------------------------------------------------------------
-     Progress bar — shared by the upload and the link-download flows
-     ------------------------------------------------------------------------ */
+  // Play locally: pick a file on this device (uploaded only when "Also upload"
+  // is ticked). Remembered for the room so the creator's copy plays right away.
+  var localPick = $('localPick')
+  var localPickText = $('localPickText')
+  var localUpload = $('localUpload')
+  var localPicked = null
+  localPick.addEventListener('click', function () {
+    if (!window.LocalMedia) return
+    window.LocalMedia.pick().then(function (picked) {
+      if (!picked) return
+      localPicked = picked
+      localPick.classList.add('has-file')
+      localPickText.textContent = picked.file.name + ' — ' + formatSize(picked.file.size)
+    })
+  })
+
+  /* ---- Reactions: the admin's emoji catalogue (GET /api/emojis) -------------- */
+
+  var emojiGrid = $('emojiGrid')
+  var emojiSelected = $('emojiSelected')
+  var emojiToggle = $('emojiToggle')
+  var reactionCount = $('reactionCount')
+  var selectedEmojis = FALLBACK_REACTIONS.slice()
+
+  function renderReactions() {
+    reactionCount.textContent = selectedEmojis.length
+    emojiSelected.innerHTML = ''
+    if (!selectedEmojis.length) {
+      emojiSelected.innerHTML = '<span class="field-hint">' + esc(T('app.chooseReactions')) + '</span>'
+    }
+    selectedEmojis.forEach(function (emoji) {
+      var el = document.createElement('button')
+      el.type = 'button'
+      el.className = 'emoji-selected-item'
+      el.innerHTML = esc(emoji) + '<small aria-hidden="true">✕</small>'
+      el.addEventListener('click', function () {
+        toggleEmoji(emoji)
+      })
+      emojiSelected.appendChild(el)
+    })
+    emojiGrid.querySelectorAll('.emoji-opt').forEach(function (btn) {
+      btn.classList.toggle('is-selected', selectedEmojis.indexOf(btn.getAttribute('data-emoji')) >= 0)
+    })
+  }
+
+  function toggleEmoji(emoji) {
+    var i = selectedEmojis.indexOf(emoji)
+    if (i >= 0) selectedEmojis.splice(i, 1)
+    else if (selectedEmojis.length < MAX_REACTIONS) selectedEmojis.push(emoji)
+    else toast(T('app.chooseReactions'))
+    renderReactions()
+  }
+
+  function renderCatalog(emojis) {
+    var sections = {}
+    var order = []
+    emojis.forEach(function (e) {
+      if (!e || !e.enabled || !e.emoji) return
+      var key = String(e.category || '').trim() || 'Other'
+      if (!sections[key]) {
+        sections[key] = []
+        order.push(key)
+      }
+      sections[key].push(e.emoji)
+    })
+    var showHeadings = order.length > 1
+    emojiGrid.innerHTML = order
+      .map(function (key) {
+        return (
+          (showHeadings ? '<div class="emoji-section-title">' + esc(key) + '</div>' : '') +
+          '<div class="emoji-section">' +
+          sections[key]
+            .map(function (emoji) {
+              return '<button class="emoji-opt" type="button" data-emoji="' + esc(emoji) + '">' + esc(emoji) + '</button>'
+            })
+            .join('') +
+          '</div>'
+        )
+      })
+      .join('')
+    if (!order.length) emojiGrid.innerHTML = ''
+  }
+
+  emojiGrid.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('.emoji-opt')
+    if (btn) toggleEmoji(btn.getAttribute('data-emoji'))
+  })
+  emojiToggle.addEventListener('click', function () {
+    emojiGrid.hidden = !emojiGrid.hidden
+    emojiToggle.setAttribute('aria-expanded', emojiGrid.hidden ? 'false' : 'true')
+    emojiToggle.classList.toggle('is-open', !emojiGrid.hidden)
+  })
+
+  renderReactions()
+  api('GET', '/api/emojis')
+    .then(function (d) {
+      var emojis = (d && d.emojis) || []
+      renderCatalog(emojis)
+      var defaults = emojis
+        .filter(function (e) {
+          return e.enabled && e.isDefault
+        })
+        .map(function (e) {
+          return e.emoji
+        })
+      selectedEmojis = (defaults.length ? defaults : FALLBACK_REACTIONS).slice(0, MAX_REACTIONS)
+      renderReactions()
+    })
+    .catch(function () {
+      // No catalogue: offer the fallback set only.
+      renderCatalog(
+        FALLBACK_REACTIONS.map(function (e) {
+          return { emoji: e, enabled: true }
+        })
+      )
+      renderReactions()
+    })
+
+  /* ---- Progress ------------------------------------------------------------------ */
 
   function showError(message) {
     formError.textContent = message
     formError.hidden = false
   }
 
-  /**
-   * Renders progress. A numeric `percent` fills the bar to that point; a null
-   * `percent` (a download whose total size is unknown) switches the bar to an
-   * indeterminate animation and reports the bytes received so far instead.
-   *
-   * `etaSeconds` (optional) is appended to the label as a "~Xm Ys left" hint,
-   * making the bar much friendlier for the slow bits of a big download.
-   */
+  function setBusy(busy, title) {
+    submitBtn.disabled = busy
+    form.classList.toggle('is-busy', busy)
+    progress.hidden = !busy
+    progressTitle.textContent = title || ''
+  }
+
+  /** `percent` null → indeterminate bar with bytes received (unknown size). */
   function renderProgress(percent, bytesDone, etaSeconds) {
     var head
     if (typeof percent === 'number') {
@@ -206,277 +387,220 @@
       progressFill.style.width = ''
       head = bytesDone ? formatSize(bytesDone) : '…'
     }
-
-    if (isFinite(etaSeconds) && etaSeconds > 0) {
-      progressLabel.textContent = head + ' · ~' + formatDuration(etaSeconds) + ' left'
-    } else {
-      progressLabel.textContent = head
-    }
+    progressLabel.textContent =
+      isFinite(etaSeconds) && etaSeconds > 0 ? head + ' · ' + T('web.timeLeft', { time: formatDuration(etaSeconds) }) : head
   }
 
-  /** Puts the form back into an editable state and surfaces a failure. */
   function reset(message) {
-    submitBtn.disabled = false
-    submitBtn.textContent = 'Create room'
-    progress.hidden = true
+    setBusy(false)
     progressBar.classList.remove('is-indeterminate')
     progressFill.style.width = '0%'
     progressLabel.textContent = '0%'
-    showError(message)
+    if (message) showError(message)
   }
 
-  /* ------------------------------------------------------------------------
-     Link flow — poll the server-side download job until it finishes
-     ------------------------------------------------------------------------ */
-
-  function pollJob(jobId) {
-    submitBtn.textContent = 'Downloading…'
-
-    var errorCount = 0
-
-    /**
-     * Track download rate so we can show an ETA. We hold a tiny sliding
-     * window of recent (timestamp, bytes) samples and divide the byte
-     * delta by the time delta — much steadier than the instantaneous
-     * rate when the network briefly stalls between polls.
-     */
-    var samples = []
-    var SAMPLE_WINDOW_MS = 8000
-
-    function estimateEta(job) {
-      if (!job || typeof job.bytesDownloaded !== 'number' || !job.totalBytes) return null
-      if (samples.length < 2) return null
-      var oldest = samples[0]
-      var newest = samples[samples.length - 1]
-      var dt = (newest.ts - oldest.ts) / 1000
-      var db = newest.bytes - oldest.bytes
-      if (dt <= 0 || db <= 0) return null
-      var ratePerSec = db / dt
-      var remaining = job.totalBytes - job.bytesDownloaded
-      if (remaining <= 0) return 0
-      return remaining / ratePerSec
+  /** A server error key (`torrent_timeout`) in the page language, else `fallback`. */
+  function keyText(key, fallback) {
+    if (key) {
+      var k =
+        'app.' +
+        String(key).replace(/_([a-z])/g, function (_, c) {
+          return c.toUpperCase()
+        })
+      if (window.I18N && window.I18N[k]) return window.I18N[k]
     }
+    return fallback || T('app.errorUnknown')
+  }
 
+  /** Samples (time, bytes) over a short window and estimates time left. */
+  function rateTracker() {
+    var samples = []
+    return function (bytes, total) {
+      var now = Date.now()
+      samples.push({ ts: now, bytes: bytes })
+      while (samples.length > 1 && now - samples[0].ts > 8000) samples.shift()
+      if (!total || samples.length < 2 || bytes >= total) return null
+      var dt = (samples[samples.length - 1].ts - samples[0].ts) / 1000
+      var db = samples[samples.length - 1].bytes - samples[0].bytes
+      return dt > 0 && db > 0 ? (total - bytes) / (db / dt) : null
+    }
+  }
+
+  /* ---- Download / torrent job poll ----------------------------------------------- */
+
+  function pollJob(jobId, type) {
+    var errorCount = 0
+    var eta = rateTracker()
     function tick() {
       fetch('/rooms/download/' + encodeURIComponent(jobId), {
         headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
       })
         .then(function (res) {
           return res.json()
         })
         .then(function (job) {
           errorCount = 0
-
           if (job.status === 'done' && job.redirectTo) {
             renderProgress(100)
-            window.location.href = job.redirectTo
+            location.href = job.redirectTo
             return
           }
           if (job.status === 'error') {
-            reset(job.error || 'The video could not be downloaded.')
+            reset(keyText(job.errorKey, job.error))
+            if (window.WPOps) window.WPOps.refresh()
             return
           }
-
-          // Record a sample and drop anything older than the window.
-          if (typeof job.bytesDownloaded === 'number') {
-            var now = Date.now()
-            samples.push({ ts: now, bytes: job.bytesDownloaded })
-            while (samples.length > 1 && now - samples[0].ts > SAMPLE_WINDOW_MS) {
-              samples.shift()
-            }
-          }
-
-          renderProgress(job.percent, job.bytesDownloaded, estimateEta(job))
-          window.setTimeout(tick, POLL_INTERVAL)
+          if (type === 'torrent') renderProgress(null, 0)
+          else
+            renderProgress(
+              job.percent,
+              job.bytesDownloaded,
+              typeof job.bytesDownloaded === 'number' ? eta(job.bytesDownloaded, job.totalBytes) : null
+            )
+          setTimeout(tick, POLL_INTERVAL)
         })
         .catch(function () {
-          errorCount++
-          if (errorCount >= MAX_POLL_ERRORS) {
-            reset('Lost contact with the server while downloading.')
-            return
-          }
-          window.setTimeout(tick, POLL_INTERVAL)
+          if (++errorCount >= MAX_POLL_ERRORS) return reset(T('web.errLostContact'))
+          setTimeout(tick, POLL_INTERVAL)
         })
     }
-
     tick()
   }
 
-  /* ------------------------------------------------------------------------
-     Emoji picker — click to toggle, max 8 selected, collapsed by default
-     ------------------------------------------------------------------------ */
+  /* ---- Submit --------------------------------------------------------------------- */
 
-  var emojiPicker = document.getElementById('emojiPicker')
-  var reactionsInput = document.getElementById('reactionsInput')
-  var emojiGrid = document.getElementById('emojiGrid')
-  var emojiToggle = document.getElementById('emojiToggle')
-  var emojiSelected = document.getElementById('emojiSelected')
-
-  if (emojiPicker) {
-    var emojiOpts = emojiPicker.querySelectorAll('.emoji-opt')
-    var selectedEmojis = ['👍', '❤️', '😂', '😮', '🎉', '🔥', '👏', '💯']
-
-    function renderSelectedBar() {
-      emojiSelected.innerHTML = ''
-      selectedEmojis.forEach(function (emoji) {
-        var el = document.createElement('span')
-        el.className = 'emoji-selected-item'
-        el.textContent = emoji
-        el.addEventListener('click', function (e) {
-          e.stopPropagation()
-          var idx = selectedEmojis.indexOf(emoji)
-          if (idx !== -1) selectedEmojis.splice(idx, 1)
-          updateReactionsInput()
-        })
-        emojiSelected.appendChild(el)
-      })
+  function validate(type) {
+    if (!groupSelect.value) return T('app.chooseGroup')
+    if (nameInput.value.trim().length < 2) return T('web.errName')
+    if (type === 'torrent' && !/^magnet:/i.test(magnetInput.value.trim())) return T('web.errMagnet')
+    if (type === 'download' && !/^(https?:\/\/|magnet:)/i.test(downloadInput.value.trim())) return T('web.errDownload')
+    if (type === 'youtube') {
+      var y = youtubeInput.value.trim().toLowerCase()
+      if (!/^https?:\/\//.test(y) || !(y.indexOf('youtube.com') >= 0 || y.indexOf('youtu.be') >= 0)) return T('web.errYoutube')
     }
-
-    function updateReactionsInput() {
-      reactionsInput.value = JSON.stringify(selectedEmojis)
-      emojiOpts.forEach(function (btn) {
-        btn.classList.toggle('is-selected', selectedEmojis.indexOf(btn.getAttribute('data-emoji')) !== -1)
-      })
-      renderSelectedBar()
+    if (type === 'telegram') {
+      var tg = telegramInput.value.trim().toLowerCase()
+      if (!/^https?:\/\//.test(tg) || !(tg.indexOf('t.me/') >= 0 || tg.indexOf('telegram.me/') >= 0)) return T('web.errTelegram')
     }
-
-    emojiOpts.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var emoji = btn.getAttribute('data-emoji')
-        var idx = selectedEmojis.indexOf(emoji)
-        if (idx !== -1) {
-          selectedEmojis.splice(idx, 1)
-        } else if (selectedEmojis.length < 8) {
-          selectedEmojis.push(emoji)
-        }
-        updateReactionsInput()
-      })
-    })
-
-    emojiToggle.addEventListener('click', function () {
-      emojiGrid.classList.toggle('is-collapsed')
-      emojiToggle.textContent = emojiGrid.classList.contains('is-collapsed') ? 'Show all emojis' : 'Hide all emojis'
-    })
-
-    emojiGrid.classList.add('is-collapsed')
-    updateReactionsInput()
+    if (type === 'upload' && !(fileInput.files && fileInput.files.length)) return T('app.pickVideo')
+    if (type === 'local' && !localPicked) return T('app.pickVideo')
+    var pw = passwordInput.value.trim()
+    if (pw && pw.length < 4) return T('web.errPassword')
+    return null
   }
-
-  /* ------------------------------------------------------------------------
-     Submit — POST the form, then either redirect or hand off to the poller
-     ------------------------------------------------------------------------ */
 
   form.addEventListener('submit', function (e) {
     e.preventDefault()
     formError.hidden = true
-
     var type = currentType()
+    var problem = validate(type)
+    if (problem) return showError(problem)
 
-    // Per-type presence check — the controller validates again, but failing
-    // here means the visitor never sees a server round-trip for an obvious
-    // typo.
-    if (type === 'torrent') {
-      if (!magnetInput.value.trim()) {
-        showError('Please paste a magnet link.')
-        return
-      }
-    } else if (type === 'download') {
-      if (!videoUrlInput.value.trim()) {
-        showError('Please paste a link to the video file.')
-        return
-      }
-    } else if (type === 'upload') {
-      if (!fileInput.files || !fileInput.files.length) {
-        showError('Please choose a video file to upload.')
-        return
-      }
-    } else if (type === 'local') {
-      if (!localPicked) {
-        showError('Please choose a video from this device.')
-        return
-      }
+    try {
+      localStorage.setItem(LAST_GROUP_KEY, groupSelect.value)
+    } catch (err) {}
+
+    var csrf = form.querySelector('input[name="_csrf"]')
+    var data = new FormData()
+    if (csrf) data.append('_csrf', csrf.value)
+    data.append('groupId', groupSelect.value)
+    data.append('name', nameInput.value.trim())
+    var pw = passwordInput.value.trim()
+    if (pw) data.append('password', pw)
+    if (selectedEmojis.length) data.append('reactions', JSON.stringify(selectedEmojis))
+    if (category) data.append('category', category)
+    if (extra.imdbId) data.append('imdbId', extra.imdbId)
+    if (extra.thumbnail) data.append('thumbnail', extra.thumbnail)
+
+    // Only the selected source's field is sent (a leftover magnet in another
+    // panel must not change what the server does).
+    var roomType = type
+    if (type === 'torrent') data.append('magnet', magnetInput.value.trim())
+    if (type === 'download') {
+      var link = downloadInput.value.trim()
+      // A magnet here is downloaded fully by the server, like the app.
+      data.append(/^magnet:/i.test(link) ? 'magnet' : 'videoUrl', link)
+      if (extra.maxHeight) data.append('maxHeight', extra.maxHeight)
     }
-    var localSendsFile = type === 'local' && localUpload && localUpload.checked
+    if (type === 'youtube') data.append('videoUrl', youtubeInput.value.trim())
+    if (type === 'telegram') {
+      roomType = 'download'
+      data.append('videoUrl', telegramInput.value.trim())
+    }
+    data.append('roomType', roomType)
+    var localSendsFile = type === 'local' && localUpload.checked
+    if (type === 'upload') data.append('video', fileInput.files[0], fileInput.files[0].name)
+    if (localSendsFile) data.append('video', localPicked.file, localPicked.file.name)
     var sendsFile = type === 'upload' || localSendsFile
 
     var xhr = new XMLHttpRequest()
     xhr.open('POST', form.action)
     xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest')
     xhr.setRequestHeader('Accept', 'application/json')
+    xhr.setRequestHeader('x-device-id', window.deviceId())
 
-    submitBtn.disabled = true
+    var opId = null
+    var canceled = false
     if (sendsFile) {
-      submitBtn.textContent = 'Uploading…'
-      progress.hidden = false
+      setBusy(true, T('app.uploadingVideo'))
       renderProgress(0)
-    } else if (type === 'download' || type === 'torrent') {
-      // Both create the room from a background job and hand back a jobId to
-      // poll. Torrent rooms open as soon as peers/metadata are found, so the
-      // bar is indeterminate ("preparing the stream") rather than a byte count.
-      submitBtn.textContent = type === 'torrent' ? 'Preparing…' : 'Starting…'
-      progress.hidden = false
+      opId = 'upload-' + Date.now()
+      if (window.WPOps) {
+        window.WPOps.beginUpload(opId, nameInput.value.trim(), function () {
+          canceled = true
+          xhr.abort()
+        })
+      }
+    } else if (type === 'torrent') {
+      setBusy(true, T('app.preparingTorrent'))
+      renderProgress(null, 0)
+    } else if (type === 'local') {
+      setBusy(true, T('app.preparingLocalCopy'))
+      renderProgress(null, 0)
+    } else if (roomType === 'download') {
+      setBusy(true, T('app.downloadingVideo'))
       renderProgress(null, 0)
     } else {
-      submitBtn.textContent = 'Creating…'
+      setBusy(true, T('web.creating'))
+      renderProgress(null, 0)
     }
 
-    // Meaningful only when an actual file is travelling over the wire.
-    // Same windowed rate-tracker pattern as the download poll, so the
-    // user sees a steady ETA on big uploads instead of just a bar.
-    var uploadSamples = []
-    var UPLOAD_SAMPLE_WINDOW_MS = 8000
+    var uploadEta = rateTracker()
     xhr.upload.addEventListener('progress', function (evt) {
       if (!evt.lengthComputable || !sendsFile) return
       var pct = Math.round((evt.loaded / evt.total) * 100)
-
-      var now = Date.now()
-      uploadSamples.push({ ts: now, bytes: evt.loaded })
-      while (uploadSamples.length > 1 && now - uploadSamples[0].ts > UPLOAD_SAMPLE_WINDOW_MS) {
-        uploadSamples.shift()
-      }
-
-      var eta = null
-      if (uploadSamples.length >= 2 && evt.loaded < evt.total) {
-        var oldest = uploadSamples[0]
-        var newest = uploadSamples[uploadSamples.length - 1]
-        var dt = (newest.ts - oldest.ts) / 1000
-        var db = newest.bytes - oldest.bytes
-        if (dt > 0 && db > 0) {
-          eta = (evt.total - evt.loaded) / (db / dt)
-        }
-      }
-
-      renderProgress(pct, evt.loaded, eta)
-      if (pct >= 100) progressLabel.textContent = 'Processing…'
+      renderProgress(pct, evt.loaded, uploadEta(evt.loaded, evt.total))
+      if (pct >= 100) progressLabel.textContent = T('web.processing')
+      if (window.WPOps && opId) window.WPOps.updateUpload(opId, evt.loaded, evt.total)
     })
 
     xhr.addEventListener('load', function () {
       var body = {}
       try {
         body = JSON.parse(xhr.responseText)
-      } catch (err) {
-        /* non-JSON response (e.g. an HTML error page) */
-      }
+      } catch (err) {}
 
       if (xhr.status >= 200 && xhr.status < 300) {
-        // Play locally — keep the creator's copy for the room before entering
-        // it, like the app's "Preparing local copy…", so it plays right away.
+        if (opId && window.WPOps) window.WPOps.finishUpload(opId)
+        // Play locally — keep the creator's copy for the room first, like the
+        // app's "Preparing local copy…", so it plays right away.
         if (body.redirectTo && type === 'local') {
           var roomSlug = decodeURIComponent(body.redirectTo.split('/').pop() || '')
-          submitBtn.textContent = 'Preparing local copy…'
+          setBusy(true, T('app.preparingLocalCopy'))
+          renderProgress(null, 0)
           window.LocalMedia.save(roomSlug, localPicked).then(function () {
-            window.location.href = body.redirectTo
+            location.href = body.redirectTo
           })
           return
         }
-        // Upload — the room already exists, go straight to it.
         if (body.redirectTo) {
-          window.location.href = body.redirectTo
+          location.href = body.redirectTo
           return
         }
-        // Download flow — the room appears only once the download completes.
         if (body.jobId) {
-          pollJob(body.jobId)
+          if (window.WPOps) window.WPOps.refresh()
+          pollJob(body.jobId, type)
           return
         }
       }
@@ -485,23 +609,19 @@
         body.error ||
         body.message ||
         (body.errors && body.errors[0] && body.errors[0].message) ||
-        (xhr.status === 413
-          ? 'That video file is too large to upload.'
-          : 'Request failed (HTTP ' + (xhr.status || '?') + '). Please try again.')
+        (xhr.status === 413 ? T('web.errTooLarge') : T('app.errorRequestFailed'))
+      if (opId && window.WPOps) window.WPOps.failUpload(opId, message)
       reset(message)
     })
 
     xhr.addEventListener('error', function () {
-      reset('The request failed — the file may be too large, or check your connection.')
+      if (opId && window.WPOps) window.WPOps.failUpload(opId, 'errorNoInternet')
+      reset(T('web.errNetwork'))
+    })
+    xhr.addEventListener('abort', function () {
+      reset(canceled ? T('app.operationCanceled') : null)
     })
 
-    var data = new FormData(form)
-    // The upload panel's file input only belongs to `upload` rooms; a local
-    // room sends its picked file only when "Also upload" is ticked.
-    if (type === 'local') {
-      data.delete('video')
-      if (localSendsFile) data.append('video', localPicked.file, localPicked.file.name)
-    }
     xhr.send(data)
   })
 })()

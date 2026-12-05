@@ -1,27 +1,25 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ lang }}" dir="{{ dir }}" data-theme="{{ theme }}">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    @include('partials/head_icons')
-    <title>Join group — Watch Party</title>
-    <link rel="stylesheet" href="/css/app.css?v=22" />
+    @include('partials/page_head')
+    <title>Watch Party — {{ t('app.joinGroup') }}</title>
+    <link rel="stylesheet" href="/css/pages.css?v=1" />
   </head>
-  <body class="page-error">
-    <main class="error-stage">
-      <div class="error-card">
+  <body class="page-join">
+    @let(active = 'groups')
+    @include('partials/topnav')
+
+    <main class="page page--narrow">
+      <div class="card join-card">
         @if(valid)
-          <h1 class="error-title">Join “{{ groupName }}”</h1>
-          <p class="error-text">
-            You were invited to a private watch group. Open this link on a phone with the
-            TeleCinema app installed, or sign in here with Google to join on the website.
-          </p>
+          <h1>{{ t('web.joinTitle', { name: groupName }) }}</h1>
+          <p>{{ t('web.joinText') }}</p>
           @if(googleClientId)
             <div id="g_id_onload"
               data-client_id="{{ googleClientId }}"
               data-callback="onGoogleCredential"
               data-auto_prompt="false"></div>
-            <div class="g_id_signin" data-type="standard" data-theme="filled_black" data-text="signin_with" data-shape="pill"></div>
+            <div class="g_id_signin" data-type="standard" data-theme="{{ theme === 'light' ? 'outline' : 'filled_black' }}" data-text="signin_with" data-shape="pill" data-locale="{{ lang }}"></div>
             <p class="signin-error" id="signinError" hidden></p>
             <script>
               function onGoogleCredential(res) {
@@ -30,22 +28,29 @@
                   headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': '{{ csrfToken }}' },
                   body: JSON.stringify({ credential: res.credential, next: "/join/{{ code }}" }),
                 })
-                  .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b } }) })
+                  .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, status: r.status, body: b } }) })
                   .then(function (r) {
                     if (r.ok && r.body.redirectTo) return (window.location.href = r.body.redirectTo)
                     var el = document.getElementById('signinError')
-                    el.textContent = (r.body && r.body.error) || 'Sign-in failed.'
+                    el.textContent = T(r.status === 403 ? 'app.accountBlocked' : r.status === 503 ? 'app.googleNotConfigured' : 'app.signInFailed')
+                    el.hidden = false
+                  })
+                  .catch(function () {
+                    var el = document.getElementById('signinError')
+                    el.textContent = T('app.signInFailed')
                     el.hidden = false
                   })
               }
             </script>
             <script src="https://accounts.google.com/gsi/client" async defer></script>
+          @else
+            <p class="signin-error">{{ t('app.googleNotConfigured') }}</p>
           @end
         @else
-          <h1 class="error-title">Invite not valid</h1>
-          <p class="error-text">This invite link is wrong or was turned off. Ask the group owner for a new one.</p>
+          <h1>{{ t('web.inviteInvalid') }}</h1>
+          <p>{{ t('web.inviteInvalidText') }}</p>
         @end
-        <a class="error-link" href="/">‹ Home</a>
+        <a class="btn" href="/">{{ dir === 'rtl' ? '›' : '‹' }} {{ t('web.home') }}</a>
       </div>
     </main>
   </body>

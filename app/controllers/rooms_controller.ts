@@ -149,7 +149,16 @@ export default class RoomsController {
    * optionally protecting it with a password.
    */
   async create({ view, auth }: HttpContext) {
-    return view.render('pages/create_room', { groups: await groupsOf(webUser(auth)) })
+    const user = webUser(auth)
+    return view.render('pages/create_room', {
+      groups: await groupsOf(user),
+      user,
+      latestApp: await AppVersion.latestPublished(),
+      wsToken: await webSocketToken(user),
+      // Upload limits from the admin settings, for the file picker's hint.
+      maxVideoSize: (await videoSizeLimit()).toUpperCase(),
+      videoExts: await videoExtensions(),
+    })
   }
 
   /**
@@ -165,8 +174,25 @@ export default class RoomsController {
    * the request is an AJAX request and as a flash + redirect otherwise.
    */
   async store({ request, response, session, auth }: HttpContext) {
-    const { groupId: requestedGroupId, name, password, roomType, videoUrl, magnet, reactions, category } =
-      await request.validateUsing(createRoomValidator)
+    const {
+      groupId: requestedGroupId,
+      name,
+      password,
+      roomType,
+      videoUrl,
+      magnet,
+      reactions,
+      category,
+      imdbId,
+      thumbnail,
+      // `maxHeight` is validated like the API, but the website streams YouTube
+      // links instead of downloading them, so no website flow uses it.
+    } = await request.validateUsing(createRoomValidator)
+    // Same per-browser id the website's /api calls send (public/js/ui.js), so a
+    // download/torrent started here shows in the operations panel.
+    const deviceId = request.header('x-device-id') ?? null
+    // Catalogue details (poster + IMDB id) carried from the Browse pages.
+    const meta = { imdbId: imdbId ?? null, thumbnail: thumbnail ?? null }
     const MAX_VIDEO_SIZE = await videoSizeLimit()
     const VIDEO_EXTENSIONS = await videoExtensions()
     const wantsJson = request.ajax()
@@ -216,13 +242,14 @@ export default class RoomsController {
         slug,
         videoFilename: '',
         externalUrl: videoUrl,
-        thumbnailFilename: '',
+        thumbnailFilename: meta.thumbnail ?? '',
         roomType: 'youtube',
         isUserCreated: true,
         ...owner,
         passwordHash: password ? await hash.make(password) : null,
         reactions: reactions ?? null,
         category: category ?? null,
+        imdbId: meta.imdbId,
       })
 
       try {
@@ -252,7 +279,7 @@ export default class RoomsController {
       let jobId: string
       if (magnet) {
         try {
-          jobId = startMagnetDownload({ name, password: password ?? null, magnet, reactions: reactions ?? null, category: category ?? null, ...owner })
+          jobId = startMagnetDownload({ name, password: password ?? null, magnet, reactions: reactions ?? null, category: category ?? null, ...meta, deviceId, ...owner })
         } catch (error) {
           return fail(error instanceof Error ? error.message : 'That magnet link could not be used.')
         }
@@ -271,7 +298,7 @@ export default class RoomsController {
           }
         }
         try {
-          jobId = startUrlDownload({ name, password: password ?? null, url: downloadUrl, reactions: reactions ?? null, category: category ?? null, ...owner })
+          jobId = startUrlDownload({ name, password: password ?? null, url: downloadUrl, reactions: reactions ?? null, category: category ?? null, ...meta, deviceId, ...owner })
         } catch (error) {
           return fail(error instanceof Error ? error.message : 'That link could not be used.')
         }
@@ -295,7 +322,7 @@ export default class RoomsController {
       }
       let jobId: string
       try {
-        jobId = startTorrentRoom({ name, password: password ?? null, magnet, reactions: reactions ?? null, category: category ?? null, ...owner })
+        jobId = startTorrentRoom({ name, password: password ?? null, magnet, reactions: reactions ?? null, category: category ?? null, ...meta, deviceId, ...owner })
       } catch (error) {
         return fail(error instanceof Error ? error.message : 'That magnet link could not be used.')
       }
@@ -334,13 +361,14 @@ export default class RoomsController {
         name,
         slug: localSlug,
         videoFilename: localFilename,
-        thumbnailFilename: '',
+        thumbnailFilename: meta.thumbnail ?? '',
         roomType: 'local',
         isUserCreated: true,
         ...owner,
         passwordHash: password ? await hash.make(password) : null,
         reactions: reactions ?? null,
         category: category ?? null,
+        imdbId: meta.imdbId,
       })
       if (localRoom.hasPassword) session.put(this.unlockKey(localRoom.id), true)
       if (wantsJson) return response.json({ redirectTo: `/room/${localRoom.slug}` })
@@ -387,13 +415,14 @@ export default class RoomsController {
       name,
       slug,
       videoFilename,
-      thumbnailFilename: '',
+      thumbnailFilename: meta.thumbnail ?? '',
       roomType: 'upload',
       isUserCreated: true,
       ...owner,
       passwordHash: password ? await hash.make(password) : null,
       reactions: reactions ?? null,
       category: category ?? null,
+      imdbId: meta.imdbId,
     })
 
     /**
@@ -442,6 +471,8 @@ export default class RoomsController {
         bytesDownloaded: torrentJob.bytesDownloaded,
         totalBytes: torrentJob.totalBytes,
         error: torrentJob.error ? (torrentErrorText[torrentJob.error] ?? torrentJob.error) : null,
+        // The raw key too, so the page can show it in the visitor's language.
+        errorKey: torrentJob.error,
         redirectTo: torrentJob.slug ? `/room/${torrentJob.slug}` : null,
       })
     }
@@ -467,6 +498,7 @@ export default class RoomsController {
       bytesDownloaded: job.bytesDownloaded,
       totalBytes: job.totalBytes,
       error: job.error,
+      errorKey: job.error,
       redirectTo: job.redirectTo,
     })
   }
