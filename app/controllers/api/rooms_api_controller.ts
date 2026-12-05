@@ -7,7 +7,7 @@ import Group from '#models/group'
 import { createRoomValidator } from '#validators/room'
 import { moveRoomValidator } from '#validators/group'
 import { getViewerCount, io, broadcastVoiceMessage, setRoomGroup, roomMoved } from '#start/socket'
-import { canManageRoom, findRoomForUser, isMember, userGroupIds } from '#services/access'
+import { canManageRoom, findRoomForUser, isMember, userGroupIds, apiUser } from '#services/access'
 import { removeRoom } from '#services/room_remover'
 import { videoSizeLimit, videoExtensions, subtitleSizeLimit, voiceSizeLimit } from '#services/upload_limits'
 import { resolveTelegramPost, isTelegramUrl, TelegramError } from '#services/telegram_resolver'
@@ -108,7 +108,7 @@ const roomNotFound = (response: HttpContext['response']) =>
 export default class RoomsApiController {
   /** The signed-in caller, or null in legacy open mode (sign-in not enforced). */
   private user(ctx: HttpContext): User | null {
-    return (ctx.auth.use('api').user as User | undefined) ?? null
+    return apiUser(ctx)
   }
 
   /** Serializes a room into the JSON the app consumes (filenames + computed). */

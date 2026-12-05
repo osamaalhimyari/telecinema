@@ -235,7 +235,8 @@ router
     router.get('/memes/:id/download', [MemesApiController, 'download']).as('api.memes.download')
   })
   .prefix('/api')
-  .use(middleware.apiAuth())
+  // The website's pages use these too, signed in with their session cookie.
+  .use(middleware.apiAuth({ allowSession: true }))
 
 /*
 |--------------------------------------------------------------------------

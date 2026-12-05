@@ -236,6 +236,29 @@
     window.location.href = '/'
   })
 
+  // Access changes made elsewhere (removed from the group, room moved to a
+  // group you are not in, account blocked): leave with the reason.
+  function leaveWith(message) {
+    try { sessionStorage.setItem('wp_flash', message) } catch (e) {}
+    window.location.href = '/'
+  }
+  socket.on('room_access_revoked', function () {
+    leaveWith('You no longer have access to this room.')
+  })
+  socket.on('room_access_denied', function () {
+    leaveWith('You do not have access to this room.')
+  })
+  socket.on('account_blocked', function () {
+    leaveWith('Your account is blocked.')
+  })
+  socket.on('room_moved', function () {
+    if (window.showToast) showToast('This room was moved to another group.', 'success')
+  })
+  // Free the viewer slot at once when the page closes (the app does the same).
+  window.addEventListener('pagehide', function () {
+    try { socket.emit('leave_room') } catch (e) {}
+  })
+
   /**
    * "Wait for slow viewers" — the server tells us who (if anyone) is
    * currently buffering. While the list is non-empty the room is held
@@ -3227,7 +3250,8 @@
     var hasMediaSource = typeof window.MediaSource !== 'undefined'
 
     // Pick a recording format this browser can produce.
-    var MIME_CANDIDATES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4']
+    // MP4/AAC first: the app can play it. Browsers without it fall back to webm.
+    var MIME_CANDIDATES = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm']
     var recordMime = ''
     if (hasMediaRecorder) {
       for (var i = 0; i < MIME_CANDIDATES.length; i++) {
@@ -3430,7 +3454,41 @@
       refreshIndicator()
     }
 
+    // Clips that are not webm (the app sends AAC in MP4) cannot be streamed
+    // through MediaSource here: collect them and play the whole clip at the end.
+    function isStreamable(mimeType) {
+      return !mimeType || /webm/i.test(mimeType)
+    }
+
+    function createBufferedPlayer(id, mimeType, name) {
+      destroyPlayer(id)
+      voicePlayers[id] = {
+        buffered: true,
+        parts: [],
+        type: /aac|mp4|m4a/i.test(mimeType || '') ? 'audio/mp4' : mimeType,
+        name: name || 'Someone',
+        audio: null,
+      }
+      refreshIndicator()
+    }
+
+    function playBuffered(id) {
+      var p = voicePlayers[id]
+      if (!p || !p.buffered) return
+      if (!p.parts.length) return destroyPlayer(id)
+      var url = URL.createObjectURL(new Blob(p.parts, { type: p.type }))
+      var audio = new Audio(url)
+      p.audio = audio
+      p.objectUrl = url
+      audio.onended = audio.onerror = function () {
+        if (voicePlayers[id] === p) destroyPlayer(id)
+      }
+      var attempt = audio.play()
+      if (attempt && attempt.catch) attempt.catch(function () { destroyPlayer(id) })
+    }
+
     function createPlayer(id, mimeType, name) {
+      if (!isStreamable(mimeType)) return createBufferedPlayer(id, mimeType, name)
       destroyPlayer(id)
 
       var mediaSource = new MediaSource()
@@ -3477,6 +3535,10 @@
     function enqueueChunk(id, data) {
       var p = voicePlayers[id]
       if (!p) return
+      if (p.buffered) {
+        p.parts.push(data)
+        return
+      }
       p.queue.push(data)
       pump(id)
     }
@@ -3502,6 +3564,7 @@
       if (!data || typeof data.id !== 'string') return
       var p = voicePlayers[data.id]
       if (!p) return
+      if (p.buffered) return playBuffered(data.id)
       p.ended = true
       pump(data.id)
       // Let the buffered tail finish playing, then tear the pipeline down.
@@ -3719,6 +3782,20 @@
 
       var text = document.createElement('div')
       text.className = 'chat-flyover-text'
+      if (msg.audioUrl) {
+        text.textContent = '🎙 Voice message'
+        body.appendChild(text)
+        card.appendChild(body)
+        flyoverHost.appendChild(card)
+        requestAnimationFrame(function () { card.classList.add('is-visible') })
+        setTimeout(function () {
+          if (!card.parentNode) return
+          card.classList.add('is-leaving')
+          card.classList.remove('is-visible')
+          setTimeout(function () { if (card.parentNode) card.parentNode.removeChild(card) }, 400)
+        }, FLYOVER_LIFETIME)
+        return
+      }
       // Same linkify pass as the chat panel — escape, then upgrade URLs.
       var urlRe = /\bhttps?:\/\/[^\s<]+/g
       text.innerHTML = escapeHtml(msg.text).replace(urlRe, function (u) {
@@ -3793,12 +3870,16 @@
 
       var text = document.createElement('div')
       text.className = 'chat-msg-text'
-      // Linkify bare http(s) URLs; everything else is escaped.
-      var urlRe = /\bhttps?:\/\/[^\s<]+/g
-      var safe = escapeHtml(msg.text).replace(urlRe, function (u) {
-        return '<a class="chat-msg-link" href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>'
-      })
-      text.innerHTML = safe
+      if (msg.audioUrl) {
+        text.appendChild(voiceBubble(msg))
+      } else {
+        // Linkify bare http(s) URLs; everything else is escaped.
+        var urlRe = /\bhttps?:\/\/[^\s<]+/g
+        var safe = escapeHtml(msg.text).replace(urlRe, function (u) {
+          return '<a class="chat-msg-link" href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>'
+        })
+        text.innerHTML = safe
+      }
       body.appendChild(text)
 
       row.appendChild(body)
@@ -3841,6 +3922,157 @@
       unread = 0
       updateUnreadBadge()
       scrollToBottom(true)
+    }
+
+    /* ---- Voice messages: play one clip at a time, record and send ---- */
+
+    var playingVoice = null
+    function fmtDur(ms) {
+      var s = Math.max(0, Math.round((ms || 0) / 1000))
+      return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')
+    }
+    function voiceBubble(msg) {
+      var wrap = document.createElement('div')
+      wrap.className = 'chat-voice'
+      var btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'chat-voice-play'
+      btn.textContent = '▶'
+      btn.setAttribute('aria-label', 'Play voice message')
+      var bar = document.createElement('div')
+      bar.className = 'chat-voice-bar'
+      var fill = document.createElement('div')
+      fill.className = 'chat-voice-fill'
+      bar.appendChild(fill)
+      var time = document.createElement('span')
+      time.className = 'chat-voice-time'
+      time.textContent = msg.durationMs ? fmtDur(msg.durationMs) : '0:00'
+      wrap.appendChild(btn)
+      wrap.appendChild(bar)
+      wrap.appendChild(time)
+
+      var audio = null
+      function stop() {
+        if (audio) audio.pause()
+        btn.textContent = '▶'
+        fill.style.width = '0'
+        if (playingVoice === stop) playingVoice = null
+      }
+      btn.addEventListener('click', function () {
+        if (audio && !audio.paused) return stop()
+        if (playingVoice) playingVoice()
+        if (!audio) {
+          audio = new Audio('/voice/' + encodeURIComponent(msg.audioUrl))
+          audio.addEventListener('timeupdate', function () {
+            if (audio.duration) fill.style.width = (100 * audio.currentTime / audio.duration) + '%'
+            time.textContent = fmtDur(audio.currentTime * 1000)
+          })
+          audio.addEventListener('ended', stop)
+          audio.addEventListener('error', function () {
+            stop()
+            if (window.showToast) showToast('This voice message cannot be played in this browser.', 'error')
+          })
+        }
+        playingVoice = stop
+        btn.textContent = '❚❚'
+        var a = audio.play()
+        if (a && a.catch) a.catch(stop)
+      })
+      return wrap
+    }
+
+    var recBtn = document.getElementById('chatRec')
+    var recBar = document.getElementById('chatRecording')
+    var recTime = document.getElementById('chatRecTime')
+    var recCancel = document.getElementById('chatRecCancel')
+    var recSend = document.getElementById('chatRecSend')
+    var REC_TYPES = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm']
+    var recType = ''
+    if (window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      for (var ri = 0; ri < REC_TYPES.length; ri++) {
+        if (MediaRecorder.isTypeSupported(REC_TYPES[ri])) { recType = REC_TYPES[ri]; break }
+      }
+    }
+    var recorder2 = null, recStream = null, recParts = [], recStart = 0, recTimer = null, recSendIt = false
+    var REC_MAX_MS = 120000
+
+    function recReset() {
+      clearInterval(recTimer)
+      if (recStream) recStream.getTracks().forEach(function (t) { t.stop() })
+      recStream = null
+      recorder2 = null
+      recParts = []
+      if (recBar) recBar.hidden = true
+      if (chatForm) chatForm.hidden = false
+    }
+
+    function uploadVoice(blob, durationMs) {
+      var ext = /mp4/.test(blob.type) ? 'm4a' : 'webm'
+      var name = ''
+      try { name = localStorage.getItem(DISPLAY_NAME_KEY) || '' } catch (e) {}
+      var fd = new FormData()
+      fd.append('voice', blob, 'voice.' + ext)
+      var qs = '?durationMs=' + Math.round(durationMs) +
+        '&clientId=' + encodeURIComponent('web-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)) +
+        '&name=' + encodeURIComponent(name)
+      fetch('/api/rooms/' + encodeURIComponent(slug) + '/voice' + qs, {
+        method: 'POST',
+        body: fd,
+        credentials: 'same-origin',
+        headers: { 'X-WP-Web': '1' },
+      })
+        .then(function (r) {
+          if (!r.ok) throw new Error('upload')
+        })
+        .catch(function () {
+          if (window.showToast) showToast('Could not send the voice message.', 'error')
+        })
+    }
+
+    if (recBtn) {
+      if (!recType) {
+        recBtn.disabled = true
+        recBtn.title = 'Voice messages are not supported by this browser'
+      }
+      recBtn.addEventListener('click', function () {
+        if (recorder2 || !recType) return
+        navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
+          .then(function (stream) {
+            recStream = stream
+            recParts = []
+            recorder2 = new MediaRecorder(stream, { mimeType: recType })
+            recorder2.ondataavailable = function (ev) { if (ev.data && ev.data.size) recParts.push(ev.data) }
+            recorder2.onstop = function () {
+              var ms = Date.now() - recStart
+              var blob = new Blob(recParts, { type: recType.split(';')[0] })
+              var send = recSendIt
+              recReset()
+              if (send && blob.size > 0 && ms > 400) uploadVoice(blob, ms)
+            }
+            recStart = Date.now()
+            recorder2.start()
+            chatForm.hidden = true
+            recBar.hidden = false
+            recTime.textContent = '0:00'
+            recTimer = setInterval(function () {
+              var ms = Date.now() - recStart
+              recTime.textContent = fmtDur(ms)
+              if (ms >= REC_MAX_MS) { recSendIt = true; recorder2.stop() }
+            }, 250)
+          })
+          .catch(function () {
+            if (window.showToast) showToast('Microphone access was denied.', 'error')
+          })
+      })
+      recCancel.addEventListener('click', function () {
+        recSendIt = false
+        if (recorder2) recorder2.stop()
+        else recReset()
+      })
+      recSend.addEventListener('click', function () {
+        recSendIt = true
+        if (recorder2) recorder2.stop()
+      })
     }
 
     socket.on('chat', renderMessage)

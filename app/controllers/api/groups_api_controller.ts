@@ -13,6 +13,7 @@ import {
   forgetUser,
   memberRole,
   newInviteCode,
+  apiUser,
 } from '#services/access'
 import { kickUserFromGroup } from '#start/socket'
 
@@ -26,7 +27,7 @@ const notFound = (response: HttpContext['response']) =>
  */
 export default class GroupsApiController {
   private user(ctx: HttpContext): User {
-    return ctx.auth.use('api').user as User
+    return apiUser(ctx) as User
   }
 
   /** Member summaries for many groups in one query (no per-group loop). */

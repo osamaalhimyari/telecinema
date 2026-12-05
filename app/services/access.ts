@@ -64,6 +64,14 @@ export function authEnforced(): boolean {
 }
 
 /**
+ * The caller of an /api route: the Bearer-token user (app) or, for the
+ * website's own pages, the session user the `apiAuth` middleware accepted.
+ */
+export function apiUser(ctx: HttpContext): User | null {
+  return ((ctx.auth.use('api').user as unknown as User | undefined) ?? ctx.sessionApiUser ?? null) as User | null
+}
+
+/**
  * The caller of an HTTP request: the `api` token user (app) or the `web`
  * session user (website). Null when neither is present.
  */

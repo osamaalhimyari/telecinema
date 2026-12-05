@@ -522,6 +522,11 @@ export default class RoomsController {
       return response.status(404).json({ error: 'That room no longer exists.' })
     }
 
+    const editor = webUser(auth)
+    if (editor && !(await canManageRoom(editor, room))) {
+      return response.status(403).json({ error: 'Only the room creator or the group owner can edit this room.' })
+    }
+
     if (room.hasPassword) {
       const currentPassword = String(request.input('currentPassword') ?? '')
       if (!(await hash.verify(room.passwordHash!, currentPassword))) {

@@ -3306,3 +3306,79 @@ a {
 .room-card-group { color: var(--accent); }
 .signin-panel .g_id_signin { display: inline-block; margin-top: 12px; }
 .signin-error { color: var(--danger); margin-top: 12px; }
+
+
+/* ==========================================================================
+   Voice messages in chat, Live TV notice
+   ========================================================================== */
+
+.chat-rec {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--border, rgba(255,255,255,.12));
+  background: transparent;
+  cursor: pointer;
+  font-size: 1rem;
+}
+.chat-rec:hover { background: var(--surface-2); }
+.chat-rec:disabled { opacity: .4; cursor: not-allowed; }
+
+.chat-recording {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border, rgba(255,255,255,.08));
+  font-variant-numeric: tabular-nums;
+}
+.chat-recording[hidden] { display: none; }
+.chat-recording-dot {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: #e5484d;
+  animation: chatRecPulse 1s ease-in-out infinite;
+}
+@keyframes chatRecPulse { 50% { opacity: .3; } }
+.chat-rec-cancel, .chat-rec-send {
+  margin-inline-start: auto;
+  border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer;
+  background: var(--surface-2); color: inherit;
+}
+.chat-rec-send { margin-inline-start: 0; background: var(--accent); color: #07221f; }
+
+.chat-voice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 180px;
+}
+.chat-voice-play {
+  width: 32px; height: 32px; border-radius: 50%;
+  border: 0; cursor: pointer;
+  background: var(--accent); color: #07221f;
+  flex-shrink: 0;
+}
+.chat-voice-bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.chat-voice-fill { height: 100%; width: 0; background: var(--accent); }
+.chat-voice-time { font-size: .8rem; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+
+.player-notice {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px;
+  text-align: center;
+  color: var(--text-dim);
+}
+.player-notice strong { color: var(--text); font-size: 1.1rem; }

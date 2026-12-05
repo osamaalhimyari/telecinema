@@ -119,6 +119,13 @@
               preload="auto"
               playsinline
             ></video>
+          @elseif(room.roomType === 'tv')
+            {{-- Live TV rooms are made and played in the app only. --}}
+            <video id="video" class="player-video" preload="none" playsinline></video>
+            <div class="player-notice">
+              <strong>Live TV room</strong>
+              <span>Live TV plays in the teleCinema app. Chat, reactions and voice still work here.</span>
+            </div>
           @elseif(room.roomType === 'local')
             {{-- "Play locally" rooms: each viewer plays their own copy of the
                  file (picked on this device, never uploaded). room.js sets the
@@ -493,8 +500,15 @@
             placeholder="Send a message…"
             aria-label="Message"
           />
+          <button class="chat-rec" id="chatRec" type="button" aria-label="Record a voice message" title="Record a voice message">🎙</button>
           <button class="chat-send" id="chatSend" type="submit" aria-label="Send message">➤</button>
         </form>
+        <div class="chat-recording" id="chatRecording" hidden>
+          <span class="chat-recording-dot"></span>
+          <span id="chatRecTime">0:00</span>
+          <button class="chat-rec-cancel" id="chatRecCancel" type="button">Cancel</button>
+          <button class="chat-rec-send" id="chatRecSend" type="button">Send</button>
+        </div>
       </aside>
       </div>
     </main>
@@ -825,6 +839,6 @@
       }
     </script>
     <script src="/js/local_media.js?v=1"></script>
-    <script src="/js/room.js?v=31"></script>
+    <script src="/js/room.js?v=32"></script>
   </body>
 </html>

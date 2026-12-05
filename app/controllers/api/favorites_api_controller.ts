@@ -2,7 +2,7 @@ import Favorite from '#models/favorite'
 import Group from '#models/group'
 import User from '#models/user'
 import { createFavoriteValidator } from '#validators/favorite'
-import { isMember, userGroupIds } from '#services/access'
+import { isMember, userGroupIds, apiUser } from '#services/access'
 import type { HttpContext } from '@adonisjs/core/http'
 
 /**
@@ -17,7 +17,7 @@ import type { HttpContext } from '@adonisjs/core/http'
  */
 export default class FavoritesApiController {
   private user(ctx: HttpContext): User | null {
-    return (ctx.auth.use('api').user as User | undefined) ?? null
+    return apiUser(ctx)
   }
 
   private async legacyGroupId(): Promise<number | null> {
