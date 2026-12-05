@@ -50,7 +50,7 @@
           <tr>
             <td><a href="/admin/users/{{ m.id }}">{{ m.full_name || m.email }}</a><div class="muted">{{ m.email }}</div></td>
             <td>{{ m.role }}</td>
-            <td class="muted">{{ m.joined_at ? String(m.joined_at).slice(0, 16) : '—' }}</td>
+            <td class="muted">{{ formatDate(m.joined_at) }}</td>
             <td class="ta-right">
               @if(m.role !== 'owner')
                 <form method="POST" action="/admin/groups/{{ group.id }}/members/{{ m.id }}/delete" class="inline"

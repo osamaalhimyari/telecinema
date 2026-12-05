@@ -34,7 +34,7 @@
               <td>{{ g.rooms_count }}</td>
               <td>{{ g.favorites_count }}</td>
               <td><span class="badge {{ g.invite_code ? 'badge-ok' : '' }}">{{ g.invite_code ? 'On' : 'Off' }}</span></td>
-              <td class="muted">{{ g.created_at ? String(g.created_at).slice(0, 16) : '—' }}</td>
+              <td class="muted">{{ formatDate(g.created_at) }}</td>
             </tr>
           @end
         </tbody>

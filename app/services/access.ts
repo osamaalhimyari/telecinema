@@ -68,6 +68,11 @@ export function authEnforced(): boolean {
  * session user (website). Null when neither is present.
  */
 export async function requestUser(ctx: HttpContext): Promise<User | null> {
+  const user = await resolveRequestUser(ctx)
+  return user && !user.isBlocked ? user : null
+}
+
+async function resolveRequestUser(ctx: HttpContext): Promise<User | null> {
   const api = ctx.auth.use('api')
   if (api.user) return (api.user ?? null) as unknown as User
   if (ctx.request.header('authorization')) {

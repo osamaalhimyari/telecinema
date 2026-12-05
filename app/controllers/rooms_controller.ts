@@ -6,6 +6,7 @@ import User from '#models/user'
 import Group from '#models/group'
 import { authEnforced, canManageRoom, findRoomForUser, isMember, userGroupIds } from '#services/access'
 import { removeRoom } from '#services/room_remover'
+import { resolveTelegramPost, isTelegramUrl, TelegramError } from '#services/telegram_resolver'
 import { webSocketToken } from '#services/web_socket_token'
 import { getSetting } from '#services/app_settings'
 import { videoSizeLimit, videoExtensions, subtitleSizeLimit } from '#services/upload_limits'
@@ -270,8 +271,18 @@ export default class RoomsController {
         if (!videoUrl) {
           return fail('Please paste a link or a magnet.')
         }
+        // Public Telegram post → its direct video file (Settings → Telegram).
+        let downloadUrl = videoUrl
+        if (isTelegramUrl(videoUrl)) {
+          if (!(await getSetting<boolean>('telegram', 'enabled'))) return fail('Telegram links are turned off.')
+          try {
+            downloadUrl = await resolveTelegramPost(videoUrl)
+          } catch (error) {
+            return fail(error instanceof TelegramError ? error.message : 'The Telegram post could not be read.')
+          }
+        }
         try {
-          jobId = startUrlDownload({ name, password: password ?? null, url: videoUrl, reactions: reactions ?? null, category: category ?? null, ...owner })
+          jobId = startUrlDownload({ name, password: password ?? null, url: downloadUrl, reactions: reactions ?? null, category: category ?? null, ...owner })
         } catch (error) {
           return fail(error instanceof Error ? error.message : 'That link could not be used.')
         }
