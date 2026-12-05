@@ -41,3 +41,6 @@ storage/torrents/**/*.avi
 storage/torrents/**/*.webm
 storage/torrents/**/*.m4v
 storage/torrents/**/*.mov
+
+# Admin-uploaded settings files (e.g. YouTube cookies) — secrets
+storage/settings/

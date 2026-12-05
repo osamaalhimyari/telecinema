@@ -71,6 +71,9 @@ export type DownloadStatus = 'downloading' | 'done' | 'error'
  * the file itself — to drive its progress bar.
  */
 export interface DownloadJob {
+  /** Group the finished room goes into, and who created it. */
+  groupId: number | null
+  createdBy: number | null
   status: DownloadStatus
   /** 0–100 once the total size is known; null while it is not (chunked responses). */
   percent: number | null
@@ -386,7 +389,8 @@ async function createRoom(
   imdbId: string | null,
   thumbnail: string | null,
   tmpPath: string,
-  ext: string
+  ext: string,
+  owner: { groupId: number | null; createdBy: number | null }
 ): Promise<Room> {
   const base = slugify(name) || 'room'
   let slug = base
@@ -407,6 +411,8 @@ async function createRoom(
     roomType: 'download',
     externalUrl: null,
     isUserCreated: true,
+    groupId: owner.groupId,
+    createdBy: owner.createdBy,
     passwordHash: password ? await hash.make(password) : null,
     reactions: reactions ?? null,
     category: category ?? null,
@@ -498,7 +504,8 @@ async function runDownload(
       imdbId,
       thumbnail,
       tmpPath,
-      ext
+      ext,
+      { groupId: job.groupId, createdBy: job.createdBy }
     )
 
     job.status = 'done'
@@ -538,6 +545,8 @@ export function startUrlDownload(opts: {
   imdbId?: string | null
   thumbnail?: string | null
   deviceId?: string | null
+  groupId?: number | null
+  createdBy?: number | null
 }): string {
   const url = parseHttpUrl(opts.url)
   const jobId = randomUUID()
@@ -553,6 +562,8 @@ export function startUrlDownload(opts: {
     roomHasPassword: false,
     updatedAt: Date.now(),
     deviceId: opts.deviceId ?? null,
+    groupId: opts.groupId ?? null,
+    createdBy: opts.createdBy ?? null,
     name: opts.name,
     createdAt: Date.now(),
     controller: new AbortController(),

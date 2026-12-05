@@ -8,6 +8,20 @@ import { ensureRoomTorrent } from '#services/torrent_streamer'
 import { resolveYoutubeStream } from '#services/youtube_stream'
 import { ensureHls, ensureSegment, hlsDir } from '#services/hls_transcoder'
 import type { HttpContext } from '@adonisjs/core/http'
+import { authEnforced, canSeeRoom, requestUser } from '#services/access'
+
+/**
+ * Media is private to the room's group. The app sends its Bearer token, the
+ * website its session cookie. Unknown files are refused unless sign-in is not
+ * enforced (legacy open mode). Membership answers are cached in `access`, so
+ * the many range/segment requests of one playback cost no extra queries.
+ */
+async function canStream(ctx: HttpContext, room: Room | null): Promise<boolean> {
+  const user = await requestUser(ctx)
+  if (user?.isBlocked) return false
+  if (!room) return !user && !authEnforced()
+  return canSeeRoom(user, room)
+}
 
 /**
  * Maps a file extension to the matching video MIME type. `.mkv`/`.avi` are
@@ -48,7 +62,8 @@ function parseRange(rangeHeader: string | undefined, fileSize: number): { start:
  * file without downloading it from the start.
  */
 export default class VideosController {
-  async stream({ params, request, response }: HttpContext) {
+  async stream(ctx: HttpContext) {
+    const { params, request, response } = ctx
     /**
      * `basename` strips any directory component, which prevents path
      * traversal (e.g. `../../config/database.ts`) via the filename param.
@@ -62,6 +77,11 @@ export default class VideosController {
      * even if its (unguessable) temp name were somehow known.
      */
     if (filename.startsWith('.')) {
+      return response.status(404).send('Video file not found')
+    }
+
+    const owner = await Room.findBy('video_filename', filename)
+    if (!(await canStream(ctx, owner))) {
       return response.status(404).send('Video file not found')
     }
 
@@ -140,9 +160,10 @@ export default class VideosController {
    * above but sourced from a live WebTorrent file rather than disk. Pieces are
    * fetched on demand, so playback starts before the download finishes.
    */
-  async streamTorrent({ params, request, response }: HttpContext) {
+  async streamTorrent(ctx: HttpContext) {
+    const { params, request, response } = ctx
     const room = await Room.findBy('slug', String(params.slug))
-    if (!room || room.roomType !== 'torrent' || !room.magnet) {
+    if (!room || room.roomType !== 'torrent' || !room.magnet || !(await canStream(ctx, room))) {
       return response.status(404).send('Torrent room not found')
     }
 
@@ -195,9 +216,10 @@ export default class VideosController {
    * server's IP, so they are never exposed to clients — only proxied here. A
    * rejected upstream request (expired URL) triggers one re-resolve + retry.
    */
-  async streamYoutube({ params, request, response }: HttpContext) {
+  async streamYoutube(ctx: HttpContext) {
+    const { params, request, response } = ctx
     const room = await Room.findBy('slug', String(params.slug))
-    if (!room || room.roomType !== 'youtube' || !room.externalUrl) {
+    if (!room || room.roomType !== 'youtube' || !room.externalUrl || !(await canStream(ctx, room))) {
       return response.status(404).send('YouTube room not found')
     }
     const watchUrl = room.externalUrl
@@ -268,7 +290,8 @@ export default class VideosController {
    * segments are served as ffmpeg writes them, and the whole set is cached on
    * disk under storage/hls/<slug>/ for later viewers.
    */
-  async streamHls({ params, response }: HttpContext) {
+  async streamHls(ctx: HttpContext) {
+    const { params, response } = ctx
     // HLS is disabled: the on-demand ffmpeg transcode kept getting killed by the
     // host, so the server no longer serves adaptive HLS. Return 404 here BEFORE
     // any transcode runs — clients play the progressive `/video/:filename` file
@@ -284,7 +307,7 @@ export default class VideosController {
     const rel = sub || 'master.m3u8'
 
     const room = await Room.findBy('slug', slug)
-    if (!room) return response.status(404).send('Room not found')
+    if (!room || !(await canStream(ctx, room))) return response.status(404).send('Room not found')
 
     // HLS is only meaningful for rooms backed by a file on disk. torrent/
     // youtube/external/tv carry no videoFilename, so this naturally excludes

@@ -142,6 +142,18 @@ export default class Room extends BaseModel {
   @column()
   declare imdbId: string | null
 
+  /**
+   * The private group this room belongs to. Only members of that group can
+   * list, open, stream or join it. Null only on databases migrated mid-way;
+   * every new room is created with one.
+   */
+  @column()
+  declare groupId: number | null
+
+  /** The user who created the room; null for rooms made before accounts. */
+  @column()
+  declare createdBy: number | null
+
   @column()
   declare reactions: string | null
 

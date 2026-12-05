@@ -17,7 +17,11 @@ import { basename } from 'node:path'
 import { Server, type Socket } from 'socket.io'
 import type { Server as HttpServer } from 'node:http'
 import app from '@adonisjs/core/services/app'
+import { Secret } from '@adonisjs/core/helpers'
 import Room from '#models/room'
+import User from '#models/user'
+import { authEnforced, isMember, userGroupIds } from '#services/access'
+import { getSettingSync } from '#services/app_settings'
 
 /**
  * The authoritative playback state for a single room.
@@ -65,9 +69,10 @@ interface ChatMessage {
 }
 
 const CHAT_HISTORY_LIMIT = 80
-const CHAT_MAX_LENGTH = 500
-const CHAT_RATE_WINDOW_MS = 6000
-const CHAT_RATE_MAX = 6
+/** Chat limits are edited from the admin panel (Settings → Room chat). */
+const chatMaxLength = () => getSettingSync<number>('chat', 'max_length')
+const chatRateWindowMs = () => getSettingSync<number>('chat', 'rate_window_sec') * 1000
+const chatRateMax = () => getSettingSync<number>('chat', 'rate_max')
 
 /**
  * Soundboard rate limit. Deliberately loose: stutter-tapping a clip is the whole
@@ -113,7 +118,34 @@ const HOME_CHANNEL = 'home'
 /**
  * Tracks connected users per room: socketId -> { name, slug }
  */
-const roomUsers = new Map<string, Map<string, { name: string }>>()
+const roomUsers = new Map<
+  string,
+  Map<string, { name: string; userId: number | null; avatarUrl: string | null }>
+>()
+
+/**
+ * Signed-in user → their connected sockets, so blocking, removing a member or
+ * moving a room can reach every device of that user.
+ */
+const userSockets = new Map<number, Set<string>>()
+
+/**
+ * Room slug → group id, so viewer counts go only to that group's members and
+ * joins can be checked without a query each time. `null` = room not found.
+ * Updated when a room is created, moved or deleted.
+ */
+const roomGroups = new Map<string, number | null>()
+
+async function roomGroupId(slug: string): Promise<number | null> {
+  if (roomGroups.has(slug)) return roomGroups.get(slug)!
+  const room = await Room.findBy('slug', slug)
+  const groupId = room ? (room.groupId ?? null) : null
+  if (room) roomGroups.set(slug, groupId)
+  return groupId
+}
+
+/** Home channel of one group: its members receive that group's viewer counts. */
+const homeOf = (groupId: number) => `home:${groupId}`
 
 /**
  * In-memory per-room chat history. Ephemeral on purpose — a watch-party
@@ -233,20 +265,24 @@ function withinRate(
 }
 
 function withinChatRate(socketId: string): boolean {
-  return withinRate(chatRateState, socketId, CHAT_RATE_WINDOW_MS, CHAT_RATE_MAX)
+  return withinRate(chatRateState, socketId, chatRateWindowMs(), chatRateMax())
 }
 
 function withinMemeRate(socketId: string): boolean {
   return withinRate(memeRateState, socketId, MEME_RATE_WINDOW_MS, MEME_RATE_MAX)
 }
 
-function addRoomUser(slug: string, socketId: string, name: string): void {
+function addRoomUser(slug: string, socket: Socket, name: string): void {
   let users = roomUsers.get(slug)
   if (!users) {
     users = new Map()
     roomUsers.set(slug, users)
   }
-  users.set(socketId, { name })
+  users.set(socket.id, {
+    name,
+    userId: typeof socket.data.userId === 'number' ? socket.data.userId : null,
+    avatarUrl: typeof socket.data.avatarUrl === 'string' ? socket.data.avatarUrl : null,
+  })
 }
 
 function removeRoomUser(slug: string, socketId: string): void {
@@ -256,10 +292,15 @@ function removeRoomUser(slug: string, socketId: string): void {
   if (users.size === 0) roomUsers.delete(slug)
 }
 
-function getRoomUsers(slug: string): { id: string; name: string }[] {
+function getRoomUsers(slug: string) {
   const users = roomUsers.get(slug)
   if (!users) return []
-  return Array.from(users.entries()).map(([id, u]) => ({ id, name: u.name }))
+  return Array.from(users.entries()).map(([id, u]) => ({
+    id,
+    name: u.name,
+    userId: u.userId,
+    avatarUrl: u.avatarUrl,
+  }))
 }
 
 function broadcastRoomUsers(server: Server, slug: string): void {
@@ -320,6 +361,7 @@ export function dropRoom(slug: string): void {
   roomChats.delete(slug)
   roomUsers.delete(slug)
   roomBuffering.delete(slug)
+  roomGroups.delete(slug)
   io?.to(slug).emit('room_deleted')
 }
 
@@ -396,7 +438,10 @@ function viewerCountSnapshot(): Record<string, number> {
  */
 function broadcastViewerCount(server: Server, slug: string, count: number) {
   server.to(slug).emit('viewer_count', { slug, count })
+  // Legacy (not signed-in) home listeners — only exist while sign-in is not enforced.
   server.to(HOME_CHANNEL).emit('viewer_count', { slug, count })
+  const groupId = roomGroups.get(slug)
+  if (typeof groupId === 'number') server.to(homeOf(groupId)).emit('viewer_count', { slug, count })
 }
 
 /** Tells everyone in a room which viewers (if any) are currently buffering. */
@@ -482,6 +527,39 @@ function evaluateBufferGate(server: Server, slug: string): void {
 }
 
 /**
+ * Takes a socket out of the room it is watching: presence, buffering gate and
+ * viewer count are updated for everyone left. Used by `leave_room` and when a
+ * user loses access (removed from the group, room moved, blocked).
+ */
+function leaveCurrentRoom(server: Server, socket: Socket): void {
+  const slug = socket.data.roomSlug
+  if (typeof slug !== 'string' || !socket.rooms.has(slug)) return
+
+  /* Close any in-flight voice burst for listeners. */
+  socket.to(slug).emit('voice_end', { id: socket.id })
+  /* Drop any lingering "is writing…" bubble this socket left behind. */
+  socket.to(slug).emit('typing', { id: socket.id, name: '', typing: false })
+
+  removeRoomUser(slug, socket.id)
+  clearBuffering(slug, socket.id)
+  socket.leave(slug)
+  socket.data.roomSlug = undefined
+
+  const state = rooms.get(slug)
+  if (state) {
+    state.viewerCount = Math.max(0, state.viewerCount - 1)
+    if (state.viewerCount === 0) {
+      /* Freeze the position instead of zeroing it, so re-opening the room
+         within the grace window resumes where they left off. */
+      parkRoom(slug, state)
+    }
+    broadcastViewerCount(server, slug, state.viewerCount)
+  }
+  if (rooms.has(slug)) broadcastRoomUsers(server, slug)
+  evaluateBufferGate(server, slug)
+}
+
+/**
  * Wires up all event handlers for a freshly connected socket.
  */
 function registerHandlers(server: Server, socket: Socket) {
@@ -496,23 +574,50 @@ function registerHandlers(server: Server, socket: Socket) {
     socket.data.displayName = name
     const slug = socket.data.roomSlug
     if (typeof slug === 'string' && slug.length > 0) {
-      addRoomUser(slug, socket.id, name)
+      addRoomUser(slug, socket, name)
       broadcastRoomUsers(server, slug)
     }
   })
 
-  socket.on('join_home', () => {
-    socket.join(HOME_CHANNEL)
-    socket.emit('viewer_counts', { counts: viewerCountSnapshot() })
+  socket.on('join_home', async () => {
+    const userId = socket.data.userId
+    if (typeof userId !== 'number') {
+      // Legacy open mode: every room's counts, exactly as before accounts.
+      socket.join(HOME_CHANNEL)
+      socket.emit('viewer_counts', { counts: viewerCountSnapshot() })
+      return
+    }
+    const groups = await userGroupIds(userId)
+    for (const g of groups) socket.join(homeOf(g))
+    const counts: Record<string, number> = {}
+    for (const [slug, state] of rooms) {
+      const g = await roomGroupId(slug)
+      if (g !== null && groups.has(g)) counts[slug] = state.viewerCount
+    }
+    socket.emit('viewer_counts', { counts })
   })
 
   /**
    * A client entering a room. We add the socket to the Socket.io room, send
    * it the current master state, and broadcast the bumped viewer count.
    */
-  socket.on('join_room', (payload: JoinRoomPayload) => {
+  socket.on('join_room', async (payload: JoinRoomPayload) => {
     const slug = payload?.roomSlug
     if (typeof slug !== 'string' || slug.length === 0) return
+
+    /* Only members of the room's group may join. Legacy open mode (no user,
+       sign-in not enforced) keeps the old behaviour. */
+    const userId = socket.data.userId
+    if (typeof userId === 'number') {
+      const groupId = await roomGroupId(slug)
+      if (!(await isMember(userId, groupId))) {
+        socket.emit('room_access_denied', { slug })
+        return
+      }
+    } else if (authEnforced()) {
+      socket.emit('room_access_denied', { slug })
+      return
+    }
 
     /**
      * Guard against double-counting: a client may re-emit `join_room` (for
@@ -557,7 +662,7 @@ function registerHandlers(server: Server, socket: Socket) {
       typeof socket.data.displayName === 'string' && socket.data.displayName.length > 0
         ? socket.data.displayName
         : 'Anonymous'
-    addRoomUser(slug, socket.id, displayName)
+    addRoomUser(slug, socket, displayName)
     broadcastRoomUsers(server, slug)
   })
 
@@ -673,7 +778,7 @@ function registerHandlers(server: Server, socket: Socket) {
     if (typeof slug !== 'string' || slug.length === 0) return
 
     const raw = typeof payload?.text === 'string' ? payload.text : ''
-    const text = raw.replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX_LENGTH)
+    const text = raw.replace(/\s+/g, ' ').trim().slice(0, chatMaxLength())
     if (!text) return
 
     const clientId =
@@ -697,7 +802,7 @@ function registerHandlers(server: Server, socket: Socket) {
     }
 
     if (!withinChatRate(socket.id)) {
-      socket.emit('chat_throttled', { retryAfter: CHAT_RATE_WINDOW_MS, clientId })
+      socket.emit('chat_throttled', { retryAfter: chatRateWindowMs(), clientId })
       return
     }
 
@@ -994,33 +1099,7 @@ function registerHandlers(server: Server, socket: Socket) {
    * without tearing the whole connection down. Additive: existing clients that
    * never emit this are unaffected.
    */
-  socket.on('leave_room', () => {
-    const slug = socket.data.roomSlug
-    if (typeof slug !== 'string' || !socket.rooms.has(slug)) return
-
-    /* Close any in-flight voice burst for listeners. */
-    socket.to(slug).emit('voice_end', { id: socket.id })
-    /* Drop any lingering "is writing…" bubble this socket left behind. */
-    socket.to(slug).emit('typing', { id: socket.id, name: '', typing: false })
-
-    removeRoomUser(slug, socket.id)
-    clearBuffering(slug, socket.id)
-    socket.leave(slug)
-    socket.data.roomSlug = undefined
-
-    const state = rooms.get(slug)
-    if (state) {
-      state.viewerCount = Math.max(0, state.viewerCount - 1)
-      if (state.viewerCount === 0) {
-        /* Freeze the position instead of zeroing it, so re-opening the room
-           within the grace window resumes where they left off. */
-        parkRoom(slug, state)
-      }
-      broadcastViewerCount(server, slug, state.viewerCount)
-    }
-    if (rooms.has(slug)) broadcastRoomUsers(server, slug)
-    evaluateBufferGate(server, slug)
-  })
+  socket.on('leave_room', () => leaveCurrentRoom(server, socket))
 
   /**
    * `disconnecting` fires while `socket.rooms` is still populated, so we can
@@ -1072,6 +1151,12 @@ function registerHandlers(server: Server, socket: Socket) {
   socket.on('disconnect', () => {
     chatRateState.delete(socket.id)
     memeRateState.delete(socket.id)
+    const uid = socket.data.userId
+    if (typeof uid === 'number') {
+      const set = userSockets.get(uid)
+      set?.delete(socket.id)
+      if (set && set.size === 0) userSockets.delete(uid)
+    }
   })
 }
 
@@ -1095,7 +1180,105 @@ export function boot(httpServer: HttpServer): Server {
     perMessageDeflate: { threshold: 1024 },
   })
 
+  /**
+   * Handshake auth: the app passes its API token as `auth.token`. A valid,
+   * non-blocked user is attached to the socket. Without a token the
+   * connection is refused — unless sign-in is not enforced (rollout window),
+   * where it continues in legacy open mode.
+   */
+  io.use(async (socket, next) => {
+    try {
+      const raw = socket.handshake.auth?.token
+      if (typeof raw === 'string' && raw.length > 0) {
+        const token = await User.accessTokens.verify(new Secret(raw))
+        const user = token ? await User.find(token.tokenableId) : null
+        if (!user) return next(new Error('unauthenticated'))
+        if (user.isBlocked) return next(new Error('account_blocked'))
+        socket.data.userId = user.id
+        socket.data.displayName = user.displayName.slice(0, 30)
+        socket.data.avatarUrl = user.avatarUrl
+        let set = userSockets.get(user.id)
+        if (!set) userSockets.set(user.id, (set = new Set()))
+        set.add(socket.id)
+        return next()
+      }
+      if (authEnforced()) return next(new Error('unauthenticated'))
+      return next()
+    } catch {
+      return next(new Error('unauthenticated'))
+    }
+  })
+
   io.on('connection', (socket) => registerHandlers(io as Server, socket))
 
   return io
+}
+
+/*
+|--------------------------------------------------------------------------
+| Access changes pushed from HTTP controllers / the admin panel
+|--------------------------------------------------------------------------
+*/
+
+/** Records a room's group (on create) so its counts reach the right members. */
+export function setRoomGroup(slug: string, groupId: number | null): void {
+  roomGroups.set(slug, groupId)
+}
+
+/** Forgets a deleted room's group mapping. */
+export function forgetRoomGroup(slug: string): void {
+  roomGroups.delete(slug)
+}
+
+function socketsOf(userId: number): Socket[] {
+  const ids = userSockets.get(userId)
+  if (!io || !ids) return []
+  return [...ids].map((id) => io!.sockets.sockets.get(id)).filter((s): s is Socket => !!s)
+}
+
+/**
+ * The user lost access to a group (removed / left): every socket of theirs
+ * watching a room of that group is taken out of it, and stops receiving the
+ * group's viewer counts.
+ */
+export async function kickUserFromGroup(userId: number, groupId: number): Promise<void> {
+  if (!io) return
+  for (const socket of socketsOf(userId)) {
+    socket.leave(homeOf(groupId))
+    const slug = socket.data.roomSlug
+    if (typeof slug === 'string' && (await roomGroupId(slug)) === groupId) {
+      leaveCurrentRoom(io, socket)
+      socket.emit('room_access_revoked', { slug })
+    }
+  }
+}
+
+/** Drops every connection of a user (blocked / signed out everywhere). */
+export function disconnectUser(userId: number): void {
+  for (const socket of socketsOf(userId)) {
+    socket.emit('account_blocked', {})
+    socket.disconnect(true)
+  }
+}
+
+/**
+ * A room moved to another group: tell the room, update the counts mapping,
+ * and take out every viewer who is not a member of the new group.
+ */
+export async function roomMoved(slug: string, fromGroupId: number | null, toGroupId: number): Promise<void> {
+  roomGroups.set(slug, toGroupId)
+  if (!io) return
+  io.to(slug).emit('room_moved', { slug, groupId: toGroupId })
+  const sockets = await io.in(slug).fetchSockets()
+  for (const remote of sockets) {
+    const socket = io.sockets.sockets.get(remote.id)
+    if (!socket) continue
+    const uid = socket.data.userId
+    if (typeof uid === 'number' && !(await isMember(uid, toGroupId))) {
+      leaveCurrentRoom(io, socket)
+      socket.emit('room_access_revoked', { slug })
+    }
+  }
+  // The old group's home listeners should stop seeing this room's count.
+  if (fromGroupId !== null) io.to(homeOf(fromGroupId)).emit('viewer_count', { slug, count: 0 })
 }

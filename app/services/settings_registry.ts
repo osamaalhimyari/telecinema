@@ -1,0 +1,212 @@
+/**
+ * Every setting the admin Settings page can edit, in one place. The page is
+ * rendered from this list, so adding a setting = adding one entry here (no
+ * migration: values live as rows in `app_settings`).
+ *
+ * Resolution order for a value (see `#services/app_settings`):
+ *   1. the row saved from the admin panel
+ *   2. the `env` variable named here, when set (keeps today's .env working)
+ *   3. `default`
+ *
+ * Only settings the code actually reads are listed. Values that must exist
+ * before the database is reachable (APP_KEY, DB_*, HOST, PORT, APP_URL…) stay
+ * in .env.
+ */
+
+export type SettingType = 'text' | 'secret' | 'bool' | 'number' | 'list' | 'file'
+
+export interface SettingField {
+  key: string
+  label: string
+  type: SettingType
+  default: string | number | boolean | string[]
+  env?: string
+  help?: string
+  /** For `number`: inclusive bounds enforced on save. */
+  min?: number
+  max?: number
+}
+
+export interface SettingSection {
+  key: string
+  title: string
+  description: string
+  /** Key of a `bool` field shown as the card's Enabled / Disabled chip. */
+  toggle?: string
+  fields: SettingField[]
+}
+
+export const SETTINGS_REGISTRY: SettingSection[] = [
+  {
+    key: 'google',
+    title: 'Google sign-in',
+    description: 'OAuth client IDs whose ID tokens the server accepts.',
+    fields: [
+      {
+        key: 'client_ids',
+        label: 'Allowed client IDs',
+        type: 'list',
+        default: [],
+        env: 'GOOGLE_CLIENT_IDS',
+        help: 'One per line: the Web client ID (Android tokens carry it), the iOS client ID, and any desktop client ID. A token whose audience is not in this list is refused.',
+      },
+      {
+        key: 'web_client_id',
+        label: 'Website client ID',
+        type: 'text',
+        default: '',
+        env: 'GOOGLE_WEB_CLIENT_ID',
+        help: 'Used by the "Sign in with Google" button on the website. Usually the same Web client ID as above.',
+      },
+    ],
+  },
+  {
+    key: 'security',
+    title: 'Access',
+    description: 'Who may use the API and for how long a sign-in lasts.',
+    toggle: 'enforce_auth',
+    fields: [
+      {
+        key: 'enforce_auth',
+        label: 'Require sign-in',
+        type: 'bool',
+        default: true,
+        env: 'AUTH_ENFORCED',
+        help: 'On: every app request needs a signed-in user and only group members see a group. Off: requests without a token behave as before accounts existed (all rooms visible). Keep it off only for the short window while old app builds update.',
+      },
+      {
+        key: 'token_days',
+        label: 'Sign-in lifetime (days)',
+        type: 'number',
+        default: 90,
+        min: 1,
+        max: 3650,
+      },
+    ],
+  },
+  {
+    key: 'youtube',
+    title: 'YouTube',
+    description: 'YouTube rooms (stream) and YouTube downloads, through yt-dlp.',
+    toggle: 'enabled',
+    fields: [
+      { key: 'enabled', label: 'Enabled', type: 'bool', default: true },
+      {
+        key: 'cookies',
+        label: 'Cookies file (cookies.txt)',
+        type: 'file',
+        default: '',
+        help: 'Netscape cookies.txt exported from a signed-in YouTube browser session. Passed to yt-dlp as --cookies. Stored under storage/settings, never public.',
+      },
+      {
+        key: 'proxy',
+        label: 'Proxy URL',
+        type: 'secret',
+        default: '',
+        help: 'e.g. http://user:pass@host:port — passed to yt-dlp as --proxy.',
+      },
+      {
+        key: 'max_height',
+        label: 'Default max height',
+        type: 'number',
+        default: 1080,
+        min: 144,
+        max: 4320,
+      },
+      {
+        key: 'max_filesize',
+        label: 'Max download size',
+        type: 'text',
+        default: '15G',
+        help: 'yt-dlp --max-filesize value, e.g. 15G or 800M.',
+      },
+      { key: 'ytdlp_path', label: 'yt-dlp path', type: 'text', default: '', env: 'YT_DLP_PATH', help: 'Empty = bundled binary.' },
+      { key: 'ffmpeg_path', label: 'ffmpeg path', type: 'text', default: '', env: 'FFMPEG_PATH', help: 'Empty = bundled binary.' },
+    ],
+  },
+  {
+    key: 'telegram',
+    title: 'Telegram',
+    description: 'Rooms from public Telegram channel posts (t.me links). Public posts only, no account.',
+    toggle: 'enabled',
+    fields: [{ key: 'enabled', label: 'Enabled', type: 'bool', default: true }],
+  },
+  {
+    key: 'uploads',
+    title: 'Uploads & downloads',
+    description: 'Size and type limits for room videos, subtitles and voice clips.',
+    fields: [
+      {
+        key: 'max_video_gb',
+        label: 'Max video size (GB)',
+        type: 'number',
+        default: 15,
+        min: 1,
+        max: 200,
+        help: 'Applies to uploads, link downloads and magnet downloads.',
+      },
+      {
+        key: 'video_extensions',
+        label: 'Allowed video extensions',
+        type: 'list',
+        default: ['mp4', 'm4v', 'webm', 'ogv', 'ogg', 'mov'],
+        help: 'For uploads and link downloads. Torrents additionally accept mkv and avi.',
+      },
+      { key: 'max_subtitle_mb', label: 'Max subtitle size (MB)', type: 'number', default: 2, min: 1, max: 50 },
+      { key: 'max_voice_mb', label: 'Max voice clip size (MB)', type: 'number', default: 10, min: 1, max: 100 },
+    ],
+  },
+  {
+    key: 'subtitles',
+    title: 'Subtitles',
+    description: 'OpenSubtitles search used by "Download subtitle" in rooms.',
+    fields: [
+      { key: 'opensubtitles_base', label: 'OpenSubtitles API URL', type: 'text', default: 'https://rest.opensubtitles.org' },
+      { key: 'user_agent', label: 'User agent', type: 'text', default: 'TemporaryUserAgent' },
+    ],
+  },
+  {
+    key: 'browser',
+    title: 'In-app browser',
+    description: 'The app Browser screen that loads sites through this server.',
+    fields: [
+      {
+        key: 'proxy_key',
+        label: 'Access key',
+        type: 'secret',
+        default: '',
+        env: 'BROWSE_PROXY_KEY',
+        help: 'Empty = feature off. Must equal Endpoints.browseKey in the app build.',
+      },
+    ],
+  },
+  {
+    key: 'chat',
+    title: 'Room chat',
+    description: 'Anti-spam limits for chat messages.',
+    fields: [
+      { key: 'rate_max', label: 'Messages per window', type: 'number', default: 6, min: 1, max: 100 },
+      { key: 'rate_window_sec', label: 'Window (seconds)', type: 'number', default: 6, min: 1, max: 600 },
+      { key: 'max_length', label: 'Max message length', type: 'number', default: 500, min: 10, max: 5000 },
+    ],
+  },
+  {
+    key: 'app',
+    title: 'Android app',
+    description: 'Checks applied when publishing app builds.',
+    fields: [
+      {
+        key: 'android_package',
+        label: 'Android package name',
+        type: 'text',
+        default: '',
+        env: 'APP_ANDROID_PACKAGE',
+        help: 'Uploaded APKs must match it. Empty = no check.',
+      },
+    ],
+  },
+]
+
+export function findField(section: string, key: string): SettingField | undefined {
+  return SETTINGS_REGISTRY.find((s) => s.key === section)?.fields.find((f) => f.key === key)
+}

@@ -44,4 +44,13 @@ export default await Env.create(new URL('../', import.meta.url), {
   // In-app browser proxy (/browse) — the access key the app sends once. The
   // feature is off (404) while this is unset.
   BROWSE_PROXY_KEY: Env.schema.string.optional(),
+
+  // Google sign-in — fallbacks for the admin Settings page (Google section).
+  // Comma-separated OAuth client IDs whose ID tokens are accepted.
+  GOOGLE_CLIENT_IDS: Env.schema.string.optional(),
+  GOOGLE_WEB_CLIENT_ID: Env.schema.string.optional(),
+
+  // Fallback for Settings → Access → Require sign-in. Set to false only for the
+  // rollout window while old app builds update to the signed-in build.
+  AUTH_ENFORCED: Env.schema.boolean.optional(),
 })

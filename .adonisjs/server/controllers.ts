@@ -13,8 +13,10 @@ export const controllers = {
   },
   api: {
     AppVersionsApi: () => import('#controllers/api/app_versions_api_controller'),
+    AuthApi: () => import('#controllers/api/auth_api_controller'),
     EmojisApi: () => import('#controllers/api/emojis_api_controller'),
     FavoritesApi: () => import('#controllers/api/favorites_api_controller'),
+    GroupsApi: () => import('#controllers/api/groups_api_controller'),
     IwaatchApi: () => import('#controllers/api/iwaatch_api_controller'),
     MemesApi: () => import('#controllers/api/memes_api_controller'),
     RoomsApi: () => import('#controllers/api/rooms_api_controller'),

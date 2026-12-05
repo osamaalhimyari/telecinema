@@ -9,6 +9,8 @@ import vine from '@vinejs/vine'
  * catalogue can grow fields without breaking saves.
  */
 export const createFavoriteValidator = vine.create({
+  // Target group; required for signed-in users (checked in the controller).
+  groupId: vine.number().withoutDecimals().positive().nullable().optional(),
   mediaId: vine.string().trim().minLength(1).maxLength(32),
   mediaType: vine.enum(['movie', 'series']),
   media: vine

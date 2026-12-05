@@ -28,6 +28,8 @@ const AdminEmojisController = () => import('#controllers/admin/emojis_controller
 const AdminMemesController = () => import('#controllers/admin/memes_controller')
 const AdminScraperSitesController = () => import('#controllers/admin/scraper_sites_controller')
 const BrowseController = () => import('#controllers/browse_controller')
+const AuthApiController = () => import('#controllers/api/auth_api_controller')
+const GroupsApiController = () => import('#controllers/api/groups_api_controller')
 
 /*
 |--------------------------------------------------------------------------
@@ -128,9 +130,42 @@ router.get('/subtitles/:filename', [RoomsController, 'streamSubtitle']).as('subt
 | Socket.io protocol as the web client; these routes only own the room
 | catalogue and lifecycle over HTTP. All are exempt from CSRF in
 | `config/shield.ts` (`/api/*`).
+|
+| Public: Google sign-in and the in-app updater (old builds must still be able
+| to fetch the new, signed-in build). Everything else needs the Bearer token
+| from sign-in (`apiAuth` middleware) and only shows the caller's groups.
 */
 router
   .group(() => {
+    router.post('/auth/google', [AuthApiController, 'google']).as('api.auth.google')
+
+    // In-app updates — the client asks if a newer build exists, then downloads
+    // the APK (range-supported) from these two routes.
+    router.get('/app/version', [AppVersionsApiController, 'check']).as('api.app.version')
+    router.get('/app/download/:id', [AppVersionsApiController, 'download']).as('api.app.download')
+  })
+  .prefix('/api')
+
+router
+  .group(() => {
+    router.get('/auth/me', [AuthApiController, 'me']).as('api.auth.me')
+    router.post('/auth/logout', [AuthApiController, 'logout']).as('api.auth.logout')
+
+    // Private groups. Literal segments before `:id`.
+    router.get('/groups', [GroupsApiController, 'index']).as('api.groups.index')
+    router.post('/groups', [GroupsApiController, 'store']).as('api.groups.store')
+    router.post('/groups/join', [GroupsApiController, 'join']).as('api.groups.join')
+    router.get('/groups/:id', [GroupsApiController, 'show']).as('api.groups.show').where('id', router.matchers.number())
+    router.patch('/groups/:id', [GroupsApiController, 'update']).as('api.groups.update').where('id', router.matchers.number())
+    router.delete('/groups/:id', [GroupsApiController, 'destroy']).as('api.groups.destroy').where('id', router.matchers.number())
+    router.post('/groups/:id/invite', [GroupsApiController, 'invite']).as('api.groups.invite').where('id', router.matchers.number())
+    router.delete('/groups/:id/invite', [GroupsApiController, 'revokeInvite']).as('api.groups.revokeInvite').where('id', router.matchers.number())
+    router
+      .delete('/groups/:id/members/:userId', [GroupsApiController, 'removeMember'])
+      .as('api.groups.removeMember')
+      .where('id', router.matchers.number())
+      .where('userId', router.matchers.number())
+
     router.get('/rooms', [RoomsApiController, 'index']).as('api.rooms.index')
     router.post('/rooms', [RoomsApiController, 'store']).as('api.rooms.store')
     router
@@ -144,6 +179,7 @@ router
       .post('/rooms/download/:jobId/cancel', [RoomsApiController, 'cancelOperation'])
       .as('api.rooms.cancelDownload')
     router.get('/rooms/:slug', [RoomsApiController, 'show']).as('api.rooms.show')
+    router.patch('/rooms/:slug', [RoomsApiController, 'update']).as('api.rooms.update')
     router.post('/rooms/:slug/unlock', [RoomsApiController, 'unlock']).as('api.rooms.unlock')
     router.delete('/rooms/:slug', [RoomsApiController, 'destroy']).as('api.rooms.destroy')
     router
@@ -152,7 +188,7 @@ router
     // Recorded chat voice clip → stored under public/voice/ + broadcast to the room.
     router.post('/rooms/:slug/voice', [RoomsApiController, 'voice']).as('api.rooms.voice')
 
-    // Account-less global favorites — saved movies/series from the catalogue.
+    // Favorites — saved movies/series, one list per group.
     router.get('/favorites', [FavoritesApiController, 'index']).as('api.favorites.index')
     router.post('/favorites', [FavoritesApiController, 'store']).as('api.favorites.store')
     router
@@ -172,11 +208,6 @@ router
     // because iwaatch is reachable from the server but geo-blocked for clients).
     router.get('/iwaatch/resolve', [IwaatchApiController, 'resolve']).as('api.iwaatch.resolve')
 
-    // In-app updates — the client asks if a newer build exists, then downloads
-    // the APK (range-supported) from these two routes.
-    router.get('/app/version', [AppVersionsApiController, 'check']).as('api.app.version')
-    router.get('/app/download/:id', [AppVersionsApiController, 'download']).as('api.app.download')
-
     // Reaction catalogue — the emoji palette + vibration patterns, fetched on
     // launch and cached on device. Pass `?revision=` to skip an unchanged body.
     router.get('/emojis', [EmojisApiController, 'index']).as('api.emojis.index')
@@ -189,6 +220,7 @@ router
     router.get('/memes/:id/download', [MemesApiController, 'download']).as('api.memes.download')
   })
   .prefix('/api')
+  .use(middleware.apiAuth())
 
 /*
 |--------------------------------------------------------------------------

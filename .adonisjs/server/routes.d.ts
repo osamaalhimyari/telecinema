@@ -20,12 +20,27 @@ export type ScannedRoutes = {
     'rooms.subtitle.attach': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'rooms.update': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'subtitles.stream': { paramsTuple: [ParamValue]; params: {'filename': ParamValue} }
+    'api.auth.google': { paramsTuple?: []; params?: {} }
+    'api.app.version': { paramsTuple?: []; params?: {} }
+    'api.app.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'api.auth.me': { paramsTuple?: []; params?: {} }
+    'api.auth.logout': { paramsTuple?: []; params?: {} }
+    'api.groups.index': { paramsTuple?: []; params?: {} }
+    'api.groups.store': { paramsTuple?: []; params?: {} }
+    'api.groups.join': { paramsTuple?: []; params?: {} }
+    'api.groups.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'api.groups.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'api.groups.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'api.groups.invite': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'api.groups.revokeInvite': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'api.groups.removeMember': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'userId': ParamValue} }
     'api.rooms.index': { paramsTuple?: []; params?: {} }
     'api.rooms.store': { paramsTuple?: []; params?: {} }
     'api.rooms.downloadProgress': { paramsTuple: [ParamValue]; params: {'jobId': ParamValue} }
     'api.operations.index': { paramsTuple?: []; params?: {} }
     'api.rooms.cancelDownload': { paramsTuple: [ParamValue]; params: {'jobId': ParamValue} }
     'api.rooms.show': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'api.rooms.update': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.unlock': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.destroy': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.subtitle': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
@@ -36,8 +51,6 @@ export type ScannedRoutes = {
     'api.topcinema.hosts': { paramsTuple?: []; params?: {} }
     'api.topcinema.resolve': { paramsTuple?: []; params?: {} }
     'api.iwaatch.resolve': { paramsTuple?: []; params?: {} }
-    'api.app.version': { paramsTuple?: []; params?: {} }
-    'api.app.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'api.emojis.index': { paramsTuple?: []; params?: {} }
     'api.memes.index': { paramsTuple?: []; params?: {} }
     'api.memes.store': { paramsTuple?: []; params?: {} }
@@ -75,6 +88,9 @@ export type ScannedRoutes = {
     'admin.scrapers.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.scrapers.toggle': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.scrapers.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'browse.start': { paramsTuple?: []; params?: {} }
+    'browse.video': { paramsTuple?: []; params?: {} }
+    'browse.proxy': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
   }
   GET: {
     'home': { paramsTuple?: []; params?: {} }
@@ -87,6 +103,11 @@ export type ScannedRoutes = {
     'videos.hls': { paramsTuple: [ParamValue,...ParamValue[]]; params: {'slug': ParamValue,'*': ParamValue[]} }
     'rooms.subtitles.search': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'subtitles.stream': { paramsTuple: [ParamValue]; params: {'filename': ParamValue} }
+    'api.app.version': { paramsTuple?: []; params?: {} }
+    'api.app.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'api.auth.me': { paramsTuple?: []; params?: {} }
+    'api.groups.index': { paramsTuple?: []; params?: {} }
+    'api.groups.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'api.rooms.index': { paramsTuple?: []; params?: {} }
     'api.rooms.downloadProgress': { paramsTuple: [ParamValue]; params: {'jobId': ParamValue} }
     'api.operations.index': { paramsTuple?: []; params?: {} }
@@ -95,8 +116,6 @@ export type ScannedRoutes = {
     'api.topcinema.hosts': { paramsTuple?: []; params?: {} }
     'api.topcinema.resolve': { paramsTuple?: []; params?: {} }
     'api.iwaatch.resolve': { paramsTuple?: []; params?: {} }
-    'api.app.version': { paramsTuple?: []; params?: {} }
-    'api.app.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'api.emojis.index': { paramsTuple?: []; params?: {} }
     'api.memes.index': { paramsTuple?: []; params?: {} }
     'api.memes.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -110,6 +129,9 @@ export type ScannedRoutes = {
     'admin.emojis.groups': { paramsTuple?: []; params?: {} }
     'admin.memes.index': { paramsTuple?: []; params?: {} }
     'admin.scrapers.index': { paramsTuple?: []; params?: {} }
+    'browse.start': { paramsTuple?: []; params?: {} }
+    'browse.video': { paramsTuple?: []; params?: {} }
+    'browse.proxy': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
   }
   HEAD: {
     'home': { paramsTuple?: []; params?: {} }
@@ -122,6 +144,11 @@ export type ScannedRoutes = {
     'videos.hls': { paramsTuple: [ParamValue,...ParamValue[]]; params: {'slug': ParamValue,'*': ParamValue[]} }
     'rooms.subtitles.search': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'subtitles.stream': { paramsTuple: [ParamValue]; params: {'filename': ParamValue} }
+    'api.app.version': { paramsTuple?: []; params?: {} }
+    'api.app.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'api.auth.me': { paramsTuple?: []; params?: {} }
+    'api.groups.index': { paramsTuple?: []; params?: {} }
+    'api.groups.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'api.rooms.index': { paramsTuple?: []; params?: {} }
     'api.rooms.downloadProgress': { paramsTuple: [ParamValue]; params: {'jobId': ParamValue} }
     'api.operations.index': { paramsTuple?: []; params?: {} }
@@ -130,8 +157,6 @@ export type ScannedRoutes = {
     'api.topcinema.hosts': { paramsTuple?: []; params?: {} }
     'api.topcinema.resolve': { paramsTuple?: []; params?: {} }
     'api.iwaatch.resolve': { paramsTuple?: []; params?: {} }
-    'api.app.version': { paramsTuple?: []; params?: {} }
-    'api.app.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'api.emojis.index': { paramsTuple?: []; params?: {} }
     'api.memes.index': { paramsTuple?: []; params?: {} }
     'api.memes.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -145,6 +170,9 @@ export type ScannedRoutes = {
     'admin.emojis.groups': { paramsTuple?: []; params?: {} }
     'admin.memes.index': { paramsTuple?: []; params?: {} }
     'admin.scrapers.index': { paramsTuple?: []; params?: {} }
+    'browse.start': { paramsTuple?: []; params?: {} }
+    'browse.video': { paramsTuple?: []; params?: {} }
+    'browse.proxy': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
   }
   POST: {
     'rooms.store': { paramsTuple?: []; params?: {} }
@@ -152,6 +180,11 @@ export type ScannedRoutes = {
     'rooms.destroy': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'rooms.subtitle': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'rooms.subtitle.attach': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'api.auth.google': { paramsTuple?: []; params?: {} }
+    'api.auth.logout': { paramsTuple?: []; params?: {} }
+    'api.groups.store': { paramsTuple?: []; params?: {} }
+    'api.groups.join': { paramsTuple?: []; params?: {} }
+    'api.groups.invite': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'api.rooms.store': { paramsTuple?: []; params?: {} }
     'api.rooms.cancelDownload': { paramsTuple: [ParamValue]; params: {'jobId': ParamValue} }
     'api.rooms.unlock': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
@@ -182,13 +215,27 @@ export type ScannedRoutes = {
     'admin.scrapers.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.scrapers.toggle': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.scrapers.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'browse.proxy': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
   }
   PUT: {
     'rooms.update': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'browse.proxy': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
+  }
+  PATCH: {
+    'api.groups.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'api.rooms.update': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'browse.proxy': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
   }
   DELETE: {
+    'api.groups.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'api.groups.revokeInvite': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'api.groups.removeMember': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'userId': ParamValue} }
     'api.rooms.destroy': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.favorites.destroy': { paramsTuple: [ParamValue]; params: {'mediaId': ParamValue} }
+    'browse.proxy': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
+  }
+  OPTIONS: {
+    'browse.proxy': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
   }
 }
 declare module '@adonisjs/core/types/http' {

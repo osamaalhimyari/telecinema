@@ -58,6 +58,9 @@ const KNOWN_ERRORS = new Set([ERR_INVALID, ERR_TIMEOUT, ERR_NO_VIDEO, ERR_FAILED
  * meaningful download bar before playback.
  */
 export interface TorrentJob {
+  /** Group the finished room goes into, and who created it. */
+  groupId: number | null
+  createdBy: number | null
   status: 'downloading' | 'done' | 'error'
   percent: number | null
   bytesDownloaded: number
@@ -362,6 +365,8 @@ async function runTorrentRoom(
       externalUrl: null,
       magnet,
       isUserCreated: true,
+      groupId: job.groupId,
+      createdBy: job.createdBy,
       passwordHash: password ? await hash.make(password) : null,
       reactions: reactions ?? null,
       category: category ?? null,
@@ -408,6 +413,8 @@ export function startTorrentRoom(opts: {
   imdbId?: string | null
   thumbnail?: string | null
   deviceId?: string | null
+  groupId?: number | null
+  createdBy?: number | null
 }): string {
   const magnet = normalizeMagnet(opts.magnet)
   const jobId = randomUUID()
@@ -421,6 +428,8 @@ export function startTorrentRoom(opts: {
     slug: null,
     updatedAt: Date.now(),
     deviceId: opts.deviceId ?? null,
+    groupId: opts.groupId ?? null,
+    createdBy: opts.createdBy ?? null,
     name: opts.name,
     kind: TORRENT_KIND,
     createdAt: Date.now(),
@@ -519,6 +528,8 @@ async function runMagnetDownload(
       externalUrl: null,
       magnet: null,
       isUserCreated: true,
+      groupId: job.groupId,
+      createdBy: job.createdBy,
       passwordHash: password ? await hash.make(password) : null,
       reactions: reactions ?? null,
       category: category ?? null,
@@ -563,6 +574,8 @@ export function startMagnetDownload(opts: {
   imdbId?: string | null
   thumbnail?: string | null
   deviceId?: string | null
+  groupId?: number | null
+  createdBy?: number | null
 }): string {
   const magnet = normalizeMagnet(opts.magnet)
   const jobId = randomUUID()
@@ -576,6 +589,8 @@ export function startMagnetDownload(opts: {
     slug: null,
     updatedAt: Date.now(),
     deviceId: opts.deviceId ?? null,
+    groupId: opts.groupId ?? null,
+    createdBy: opts.createdBy ?? null,
     name: opts.name,
     kind: MAGNET_DOWNLOAD_KIND,
     createdAt: Date.now(),

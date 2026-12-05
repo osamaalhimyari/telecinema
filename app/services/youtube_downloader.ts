@@ -118,6 +118,9 @@ function resolveFfmpegBin(): string | null {
  * the shared progress endpoint serves all three transparently.
  */
 export interface YoutubeJob {
+  /** Group the finished room goes into, and who created it. */
+  groupId: number | null
+  createdBy: number | null
   status: 'downloading' | 'done' | 'error'
   /** 0–99 while downloading (100 only once the room exists); null when unknown. */
   percent: number | null
@@ -438,6 +441,8 @@ async function runYoutubeDownload(
       roomType: 'download',
       externalUrl: null,
       isUserCreated: true,
+      groupId: job.groupId,
+      createdBy: job.createdBy,
       passwordHash: password ? await hash.make(password) : null,
       reactions: reactions ?? null,
       category: category ?? null,
@@ -482,6 +487,8 @@ export function startYoutubeDownload(opts: {
   maxHeight?: number | null
   thumbnail?: string | null
   deviceId?: string | null
+  groupId?: number | null
+  createdBy?: number | null
 }): string {
   if (!isYoutubeUrl(opts.url)) {
     throw new Error('That does not look like a YouTube link.')
@@ -497,6 +504,8 @@ export function startYoutubeDownload(opts: {
     slug: null,
     updatedAt: Date.now(),
     deviceId: opts.deviceId ?? null,
+    groupId: opts.groupId ?? null,
+    createdBy: opts.createdBy ?? null,
     name: opts.name,
     createdAt: Date.now(),
     canceled: false,

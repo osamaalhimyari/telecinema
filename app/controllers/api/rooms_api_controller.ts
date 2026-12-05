@@ -2,8 +2,16 @@ import { unlink, readFile, writeFile, mkdir } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import Room from '#models/room'
+import User from '#models/user'
+import Group from '#models/group'
 import { createRoomValidator } from '#validators/room'
-import { getViewerCount, dropRoom, io, broadcastVoiceMessage } from '#start/socket'
+import { moveRoomValidator } from '#validators/group'
+import { getViewerCount, io, broadcastVoiceMessage, setRoomGroup, roomMoved } from '#start/socket'
+import { canManageRoom, findRoomForUser, isMember, userGroupIds } from '#services/access'
+import { removeRoom } from '#services/room_remover'
+import { videoSizeLimit, videoExtensions, subtitleSizeLimit, voiceSizeLimit } from '#services/upload_limits'
+import { resolveTelegramPost, isTelegramUrl, TelegramError } from '#services/telegram_resolver'
+import { getSetting } from '#services/app_settings'
 import {
   startUrlDownload,
   getJob,
@@ -14,7 +22,6 @@ import {
   startTorrentRoom,
   startMagnetDownload,
   getTorrentJob,
-  removeRoomTorrent,
   listTorrentJobs,
   cancelTorrentJob,
 } from '#services/torrent_streamer'
@@ -25,19 +32,17 @@ import {
   cancelYoutubeJob,
   isYoutubeUrl,
 } from '#services/youtube_downloader'
-import { resolveYoutubeStream, dropYoutubeStream } from '#services/youtube_stream'
+import { resolveYoutubeStream } from '#services/youtube_stream'
 import app from '@adonisjs/core/services/app'
 import hash from '@adonisjs/core/services/hash'
 import type { HttpContext } from '@adonisjs/core/http'
 
 /** Accepted extensions for subtitle uploads. */
 const SUBTITLE_EXTENSIONS = ['srt', 'vtt']
-const MAX_SUBTITLE_SIZE = '2mb'
 
 /** Accepted extensions for chat voice clips (the app records AAC-LC `.m4a`; the
  *  rest cover other recorder backends). */
 const VOICE_EXTENSIONS = ['m4a', 'aac', 'mp4', 'mp3', 'ogg', 'oga', 'opus', 'webm', 'wav', '3gp', 'caf']
-const MAX_VOICE_SIZE = '10mb'
 
 /**
  * Re-encodes a subtitle file's bytes to UTF-8 so non-Latin text (notably
@@ -70,9 +75,6 @@ function normalizeSubtitleToUtf8(input: Buffer): Buffer {
   }
 }
 
-/** Accepted video container extensions for uploaded room videos. */
-const VIDEO_EXTENSIONS = ['mp4', 'm4v', 'webm', 'ogv', 'ogg', 'mov']
-const MAX_VIDEO_SIZE = '15gb'
 
 /**
  * URL-safe slug from a free-text room name — a twin of the helper in
@@ -100,7 +102,15 @@ function slugify(value: string): string {
  * Every response follows the `{ success, message?, data? }` envelope the
  * Flutter `ApiResponse`/`DioApiClient` expects.
  */
+const roomNotFound = (response: HttpContext['response']) =>
+  response.status(404).json({ success: false, message: 'room_not_found' })
+
 export default class RoomsApiController {
+  /** The signed-in caller, or null in legacy open mode (sign-in not enforced). */
+  private user(ctx: HttpContext): User | null {
+    return (ctx.auth.use('api').user as User | undefined) ?? null
+  }
+
   /** Serializes a room into the JSON the app consumes (filenames + computed). */
   private serialize(room: Room) {
     return {
@@ -109,9 +119,24 @@ export default class RoomsApiController {
     }
   }
 
-  /** GET /api/rooms — every available room, oldest first (matches the web grid). */
-  async index({ response }: HttpContext) {
-    const rooms = await Room.query().orderBy('id', 'desc')
+  /**
+   * GET /api/rooms[?groupId=] — rooms of the caller's groups, newest first.
+   * Legacy open mode (no user, sign-in not enforced): every room.
+   */
+  async index(ctx: HttpContext) {
+    const { request, response } = ctx
+    const user = this.user(ctx)
+    const query = Room.query().orderBy('id', 'desc')
+    if (user) {
+      const groups = [...(await userGroupIds(user.id))]
+      const wanted = Number(request.input('groupId'))
+      if (Number.isInteger(wanted) && wanted > 0) {
+        query.where('group_id', groups.includes(wanted) ? wanted : -1)
+      } else {
+        query.whereIn('group_id', groups.length ? groups : [-1])
+      }
+    }
+    const rooms = await query
     return response.json({
       success: true,
       data: { rooms: rooms.map((r) => this.serialize(r)) },
@@ -119,12 +144,36 @@ export default class RoomsApiController {
   }
 
   /** GET /api/rooms/:slug — a single room, or 404. */
-  async show({ params, response }: HttpContext) {
-    const room = await Room.findBy('slug', params.slug)
-    if (!room) {
-      return response.status(404).json({ success: false, message: 'room_not_found' })
+  async show(ctx: HttpContext) {
+    const room = await findRoomForUser(ctx.params.slug, this.user(ctx))
+    if (!room) return roomNotFound(ctx.response)
+    return ctx.response.json({ success: true, data: { room: this.serialize(room) } })
+  }
+
+  /**
+   * PATCH /api/rooms/:slug { groupId } — move the room to another group. The
+   * caller must manage the room (creator or group owner) and be a member of
+   * the target group. Viewers who are not members of the target are removed.
+   */
+  async update(ctx: HttpContext) {
+    const user = this.user(ctx)
+    if (!user) return ctx.response.status(401).json({ success: false, message: 'unauthenticated' })
+    const room = await findRoomForUser(ctx.params.slug, user)
+    if (!room) return roomNotFound(ctx.response)
+    const { groupId } = await ctx.request.validateUsing(moveRoomValidator)
+    if (!(await canManageRoom(user, room))) {
+      return ctx.response.status(403).json({ success: false, message: 'not_room_manager' })
     }
-    return response.json({ success: true, data: { room: this.serialize(room) } })
+    if (!(await isMember(user.id, groupId))) {
+      return ctx.response.status(404).json({ success: false, message: 'group_not_found' })
+    }
+    const from = room.groupId
+    if (from !== groupId) {
+      room.groupId = groupId
+      await room.save()
+      await roomMoved(room.slug, from, groupId)
+    }
+    return ctx.response.json({ success: true, data: { room: this.serialize(room) } })
   }
 
   /**
@@ -132,11 +181,10 @@ export default class RoomsApiController {
    * `{ success: true }` when the password matches so the client can proceed;
    * 403 otherwise. Open rooms always succeed.
    */
-  async unlock({ params, request, response }: HttpContext) {
-    const room = await Room.findBy('slug', params.slug)
-    if (!room) {
-      return response.status(404).json({ success: false, message: 'room_not_found' })
-    }
+  async unlock(ctx: HttpContext) {
+    const { request, response } = ctx
+    const room = await findRoomForUser(ctx.params.slug, this.user(ctx))
+    if (!room) return roomNotFound(response)
     if (!room.hasPassword) {
       return response.json({ success: true })
     }
@@ -154,8 +202,10 @@ export default class RoomsApiController {
    *   - `torrent`  → starts a background swarm add; returns a `jobId` to poll.
    *   - `upload`   → multipart video file; returns the created room.
    */
-  async store({ request, response }: HttpContext) {
+  async store(ctx: HttpContext) {
+    const { request, response } = ctx
     const {
+      groupId: requestedGroupId,
       name,
       password,
       roomType,
@@ -176,6 +226,21 @@ export default class RoomsApiController {
     const fail = (message: string, status = 422) =>
       response.status(status).json({ success: false, message })
 
+    // Every room lives in a group the creator belongs to. Legacy open mode
+    // (no user) puts it in the Legacy group, as before accounts existed.
+    const user = this.user(ctx)
+    let groupId: number | null
+    if (user) {
+      if (!requestedGroupId) return fail('group_required')
+      if (!(await isMember(user.id, requestedGroupId))) return fail('group_not_found', 404)
+      groupId = requestedGroupId
+    } else {
+      groupId = (await Group.query().where('is_legacy', true).first())?.id ?? null
+    }
+    const owner = { groupId, createdBy: user?.id ?? null }
+    const MAX_VIDEO_SIZE = await videoSizeLimit()
+    const VIDEO_EXTENSIONS = await videoExtensions()
+
     // ---- youtube stream (no download) ----------------------------------
     // A pasted YouTube link is played by streaming: the watch URL is stored and
     // resolved on demand to a direct googlevideo stream, proxied over
@@ -183,6 +248,7 @@ export default class RoomsApiController {
     // resolve once up front to validate the link and warm the cache; a link
     // that can't be resolved never leaves a dead room behind.
     if (roomType === 'youtube') {
+      if (!(await getSetting<boolean>('youtube', 'enabled'))) return fail('youtube_disabled')
       if (!videoUrl || !isYoutubeUrl(videoUrl)) return fail('Please paste a YouTube link.')
       const slug = await this.uniqueSlug(name)
       const room = await Room.create({
@@ -193,6 +259,7 @@ export default class RoomsApiController {
         thumbnailFilename: thumbnail ?? '',
         roomType: 'youtube',
         isUserCreated: true,
+        ...owner,
         passwordHash: password ? await hash.make(password) : null,
         reactions: reactions ?? null,
         category: category ?? null,
@@ -204,6 +271,7 @@ export default class RoomsApiController {
         await room.delete()
         return fail('That YouTube link could not be used.')
       }
+      setRoomGroup(room.slug, room.groupId)
       return response.json({ success: true, data: { room: this.serialize(room) } })
     }
 
@@ -224,11 +292,13 @@ export default class RoomsApiController {
         thumbnailFilename: thumbnail ?? '',
         roomType: 'tv',
         isUserCreated: true,
+        ...owner,
         passwordHash: password ? await hash.make(password) : null,
         reactions: reactions ?? null,
         category: category ?? null,
         imdbId: imdbId ?? null,
       })
+      setRoomGroup(room.slug, room.groupId)
       return response.json({ success: true, data: { room: this.serialize(room) } })
     }
 
@@ -267,11 +337,13 @@ export default class RoomsApiController {
         thumbnailFilename: thumbnail ?? '',
         roomType: 'local',
         isUserCreated: true,
+        ...owner,
         passwordHash: password ? await hash.make(password) : null,
         reactions: reactions ?? null,
         category: category ?? null,
         imdbId: imdbId ?? null,
       })
+      setRoomGroup(room.slug, room.groupId)
       return response.json({ success: true, data: { room: this.serialize(room) } })
     }
 
@@ -290,6 +362,7 @@ export default class RoomsApiController {
             imdbId: imdbId ?? null,
             thumbnail: thumbnail ?? null,
             deviceId,
+            ...owner,
           })
           return response.json({ success: true, data: { jobId } })
         } catch (error) {
@@ -297,9 +370,21 @@ export default class RoomsApiController {
         }
       }
       if (!videoUrl) return fail('Please paste a link or a magnet.')
+      // A public Telegram post: resolve its direct video URL first, then it
+      // downloads like any other link.
+      let downloadUrl = videoUrl
+      if (isTelegramUrl(videoUrl)) {
+        if (!(await getSetting<boolean>('telegram', 'enabled'))) return fail('telegram_disabled')
+        try {
+          downloadUrl = await resolveTelegramPost(videoUrl)
+        } catch (error) {
+          return fail(error instanceof TelegramError ? error.message : 'telegram_resolve_failed')
+        }
+      }
       // A YouTube link is not a plain file the URL downloader can stream, so it
       // is handed to yt-dlp (which fetches it into a normal `download` room).
       if (isYoutubeUrl(videoUrl)) {
+        if (!(await getSetting<boolean>('youtube', 'enabled'))) return fail('youtube_disabled')
         try {
           const jobId = startYoutubeDownload({
             name,
@@ -311,6 +396,7 @@ export default class RoomsApiController {
             maxHeight: maxHeight ?? null,
             thumbnail: thumbnail ?? null,
             deviceId,
+            ...owner,
           })
           return response.json({ success: true, data: { jobId } })
         } catch (error) {
@@ -321,12 +407,13 @@ export default class RoomsApiController {
         const jobId = startUrlDownload({
           name,
           password: password ?? null,
-          url: videoUrl,
+          url: downloadUrl,
           reactions: reactions ?? null,
           category: category ?? null,
           imdbId: imdbId ?? null,
           thumbnail: thumbnail ?? null,
           deviceId,
+          ...owner,
         })
         return response.json({ success: true, data: { jobId } })
       } catch (error) {
@@ -347,6 +434,7 @@ export default class RoomsApiController {
           imdbId: imdbId ?? null,
           thumbnail: thumbnail ?? null,
           deviceId,
+          ...owner,
         })
         return response.json({ success: true, data: { jobId } })
       } catch (error) {
@@ -378,11 +466,13 @@ export default class RoomsApiController {
       thumbnailFilename: thumbnail ?? '',
       roomType: 'upload',
       isUserCreated: true,
+      ...owner,
       passwordHash: password ? await hash.make(password) : null,
       reactions: reactions ?? null,
       category: category ?? null,
       imdbId: imdbId ?? null,
     })
+    setRoomGroup(room.slug, room.groupId)
     return response.json({ success: true, data: { room: this.serialize(room) } })
   }
 
@@ -495,10 +585,15 @@ export default class RoomsApiController {
    * require the password in the body, and a room can only be torn down once
    * nobody else is watching (the requester counts as one viewer).
    */
-  async destroy({ params, request, response }: HttpContext) {
-    const room = await Room.findBy('slug', params.slug)
-    if (!room) {
-      return response.status(404).json({ success: false, message: 'room_not_found' })
+  async destroy(ctx: HttpContext) {
+    const { request, response } = ctx
+    const user = this.user(ctx)
+    const room = await findRoomForUser(ctx.params.slug, user)
+    if (!room) return roomNotFound(response)
+
+    // Only the room's creator or its group owner may delete it.
+    if (user && !(await canManageRoom(user, room))) {
+      return response.status(403).json({ success: false, message: 'not_room_manager' })
     }
 
     if (room.passwordHash) {
@@ -512,29 +607,7 @@ export default class RoomsApiController {
       return response.status(409).json({ success: false, message: 'room_not_empty' })
     }
 
-    if (room.roomType === 'youtube') {
-      /** Just an in-memory resolved-URL cache to forget — no files on disk. */
-      dropYoutubeStream(room.slug)
-    } else if (room.roomType === 'torrent') {
-      /** Tear down the swarm and delete its cached pieces under storage/torrents. */
-      await removeRoomTorrent(room)
-    } else if (room.videoFilename) {
-      try {
-        await unlink(app.makePath('storage/videos', basename(room.videoFilename)))
-      } catch {
-        /* already gone */
-      }
-    }
-    if (room.subtitleFilename) {
-      try {
-        await unlink(app.makePath('storage/subtitles', basename(room.subtitleFilename)))
-      } catch {
-        /* already gone */
-      }
-    }
-
-    dropRoom(room.slug)
-    await room.delete()
+    await removeRoom(room)
     return response.json({ success: true })
   }
 
@@ -544,14 +617,13 @@ export default class RoomsApiController {
    * external rooms render it as an overlay. Replaces any previous subtitle and
    * notifies the room over the socket.
    */
-  async uploadSubtitle({ params, request, response }: HttpContext) {
-    const room = await Room.findBy('slug', params.slug)
-    if (!room) {
-      return response.status(404).json({ success: false, message: 'room_not_found' })
-    }
+  async uploadSubtitle(ctx: HttpContext) {
+    const { request, response } = ctx
+    const room = await findRoomForUser(ctx.params.slug, this.user(ctx))
+    if (!room) return roomNotFound(response)
 
     const subtitle = request.file('subtitle', {
-      size: MAX_SUBTITLE_SIZE,
+      size: await subtitleSizeLimit(),
       extnames: SUBTITLE_EXTENSIONS,
     })
     if (!subtitle) return response.status(400).json({ success: false, message: 'no_subtitle_file' })
@@ -570,7 +642,9 @@ export default class RoomsApiController {
     }
 
     const ext = (subtitle.extname || 'srt').toLowerCase()
-    const filename = `${room.slug}.${ext}`
+    // Random part: /subtitles is public (libmpv loads it by URL without a
+    // token), so the name must not be guessable from the slug.
+    const filename = `${room.slug}-${randomUUID().slice(0, 12)}.${ext}`
     const destPath = app.makePath('storage/subtitles', filename)
     try {
       await subtitle.move(app.makePath('storage/subtitles'), { name: filename, overwrite: true })
@@ -614,13 +688,12 @@ export default class RoomsApiController {
    * upload is the whole delivery (the client does no separate socket send).
    * Returns the stored filename.
    */
-  async voice({ params, request, response }: HttpContext) {
-    const room = await Room.findBy('slug', params.slug)
-    if (!room) {
-      return response.status(404).json({ success: false, message: 'room_not_found' })
-    }
+  async voice(ctx: HttpContext) {
+    const { request, response } = ctx
+    const room = await findRoomForUser(ctx.params.slug, this.user(ctx))
+    if (!room) return roomNotFound(response)
 
-    const clip = request.file('voice', { size: MAX_VOICE_SIZE, extnames: VOICE_EXTENSIONS })
+    const clip = request.file('voice', { size: await voiceSizeLimit(), extnames: VOICE_EXTENSIONS })
     if (!clip) return response.status(400).json({ success: false, message: 'no_voice_file' })
     if (!clip.isValid) {
       return response
