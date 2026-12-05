@@ -1,0 +1,49 @@
+@admin.shell({ title: u.displayName, active: 'users' })
+  <div class="toolbar">
+    <p class="muted">
+      {{ u.email }} ·
+      <span class="badge {{ u.isBlocked ? 'badge-danger' : 'badge-ok' }}">{{ u.isBlocked ? 'Blocked' : 'Active' }}</span>
+      · Last login {{ u.lastLoginAt ? u.lastLoginAt.toFormat('yyyy-LL-dd HH:mm') : '—' }}
+    </p>
+    @include('partials/admin/user_actions')
+  </div>
+
+  <h2 class="section-title">Groups</h2>
+  @if(groups.length === 0)
+    <div class="empty">Not in any group.</div>
+  @else
+    <div class="admin-card">
+      <table class="table">
+        <thead><tr><th>Group</th><th>Role</th></tr></thead>
+        <tbody>
+          @each(g in groups)
+            <tr>
+              <td><a href="/admin/groups/{{ g.id }}">{{ g.name }}</a> {{ g.is_legacy ? '(Legacy)' : '' }}</td>
+              <td>{{ g.role }}</td>
+            </tr>
+          @end
+        </tbody>
+      </table>
+    </div>
+  @end
+
+  <h2 class="section-title">Rooms created</h2>
+  @if(rooms.length === 0)
+    <div class="empty">No rooms.</div>
+  @else
+    <div class="admin-card">
+      <table class="table">
+        <thead><tr><th>Room</th><th>Type</th><th>Created</th></tr></thead>
+        <tbody>
+          @each(r in rooms)
+            <tr>
+              <td><a href="/admin/rooms?q={{ r.slug }}">{{ r.name }}</a> <span class="muted">{{ r.slug }}</span></td>
+              <td>{{ r.roomType }}</td>
+              <td class="muted">{{ r.createdAt.toFormat('yyyy-LL-dd HH:mm') }}</td>
+            </tr>
+          @end
+        </tbody>
+      </table>
+    </div>
+  @end
+@end

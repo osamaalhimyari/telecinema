@@ -773,3 +773,27 @@ textarea.input {
 .scraper-group tbody tr.is-muted {
   opacity: 0.62;
 }
+
+/* ---- People & settings pages ------------------------------------------- */
+.admin-nav-group {
+  margin: 14px 12px 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.user-cell { display: flex; align-items: center; gap: 10px; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; flex: none; }
+.avatar-empty {
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--bg); color: var(--muted); font-weight: 600;
+}
+.pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 16px; }
+.section-title { font-size: 16px; margin: 24px 0 10px; }
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; align-items: start; }
+.card-pad { padding: 18px; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.card-title { margin: 0 0 6px; font-size: 15px; }
+.row-form { display: flex; gap: 8px; align-items: center; }
+.row-form .input { flex: 1; }
+textarea.input { resize: vertical; font-family: Consolas, monospace; }

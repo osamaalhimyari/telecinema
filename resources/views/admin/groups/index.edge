@@ -1,0 +1,46 @@
+@admin.shell({ title: 'Groups', active: 'groups' })
+  <form class="toolbar" method="GET" action="/admin/groups">
+    <input class="input" name="q" value="{{ q }}" placeholder="Search group name or owner email" />
+    <button class="btn">Search</button>
+  </form>
+
+  @if(groups.all().length === 0)
+    <div class="empty">No groups found.</div>
+  @else
+    <div class="admin-card">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Name</th><th>Owner</th><th>Members</th><th>Rooms</th><th>Favorites</th><th>Invites</th><th>Created</th>
+          </tr>
+        </thead>
+        <tbody>
+          @each(g in groups.all())
+            <tr>
+              <td>
+                <a href="/admin/groups/{{ g.id }}"><strong>{{ g.name }}</strong></a>
+                @if(g.is_legacy)
+                  <span class="badge badge-warn">Legacy</span>
+                @end
+              </td>
+              <td>
+                @if(g.owner_email)
+                  {{ g.owner_name || g.owner_email }}<div class="muted">{{ g.owner_email }}</div>
+                @else
+                  <span class="muted">— no owner</span>
+                @end
+              </td>
+              <td>{{ g.members_count }}</td>
+              <td>{{ g.rooms_count }}</td>
+              <td>{{ g.favorites_count }}</td>
+              <td><span class="badge {{ g.invite_code ? 'badge-ok' : '' }}">{{ g.invite_code ? 'On' : 'Off' }}</span></td>
+              <td class="muted">{{ g.created_at ? String(g.created_at).slice(0, 16) : '—' }}</td>
+            </tr>
+          @end
+        </tbody>
+      </table>
+    </div>
+    @let(pager = groups)
+    @include('partials/admin/pager')
+  @end
+@end

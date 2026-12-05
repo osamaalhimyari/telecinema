@@ -1,0 +1,77 @@
+@admin.shell({ title: 'Rooms', active: 'rooms' })
+  <form class="toolbar" method="GET" action="/admin/rooms">
+    <input class="input" name="q" value="{{ q }}" placeholder="Search name or slug" />
+    <select class="input" name="group">
+      <option value="">All groups</option>
+      @each(g in groups)
+        <option value="{{ g.id }}" {{ g.id === groupId ? 'selected' : '' }}>{{ g.name }}{{ g.owner_email ? ' — ' + g.owner_email : (g.is_legacy ? ' — Legacy' : '') }}</option>
+      @end
+    </select>
+    <select class="input" name="type">
+      <option value="">All types</option>
+      @each(t in types)
+        <option value="{{ t }}" {{ t === type ? 'selected' : '' }}>{{ t }}</option>
+      @end
+    </select>
+    <button class="btn">Filter</button>
+  </form>
+
+  @if(rows.length === 0)
+    <div class="empty">No rooms found.</div>
+  @else
+    <div class="admin-card">
+      <table class="table">
+        <thead>
+          <tr><th>Room</th><th>Group</th><th>Type</th><th>Created by</th><th>Watching</th><th>Locked</th><th>Created</th><th class="ta-right">Actions</th></tr>
+        </thead>
+        <tbody>
+          @each(r in rows)
+            <tr>
+              <td><strong>{{ r.name }}</strong><div class="muted">{{ r.slug }}</div></td>
+              <td>
+                @if(r.group_id)
+                  <a href="/admin/groups/{{ r.group_id }}">{{ r.group_name }}</a>
+                  <div class="muted">{{ r.owner_email || (r.is_legacy ? 'Legacy' : '') }}</div>
+                @else
+                  —
+                @end
+              </td>
+              <td>{{ r.room_type }}</td>
+              <td class="muted">{{ r.creator_email || '—' }}</td>
+              <td>{{ r.watching }}</td>
+              <td><span class="{{ r.password_hash ? 'badge badge-warn' : 'muted' }}">{{ r.password_hash ? 'Yes' : 'No' }}</span></td>
+              <td class="muted">{{ r.created_at ? String(r.created_at).slice(0, 16) : '—' }}</td>
+              <td class="ta-right">
+                <div class="actions">
+                  <form method="POST" action="/admin/rooms/{{ r.id }}/move" class="inline row-form">
+                    {{ csrfField() }}
+                    <select class="input input-sm" name="groupId" required>
+                      <option value="">Move to…</option>
+                      @each(g in groups)
+                        @if(g.id !== r.group_id)
+                          <option value="{{ g.id }}">{{ g.name }}{{ g.owner_email ? ' — ' + g.owner_email : '' }}</option>
+                        @end
+                      @end
+                    </select>
+                    <button class="btn btn-sm">Move</button>
+                  </form>
+                  @if(r.password_hash)
+                    <form method="POST" action="/admin/rooms/{{ r.id }}/unlock" class="inline">
+                      {{ csrfField() }}<button class="btn btn-sm">Remove password</button>
+                    </form>
+                  @end
+                  <form method="POST" action="/admin/rooms/{{ r.id }}/delete" class="inline"
+                    onsubmit="return confirm('Delete room &quot;{{ r.name }}&quot; and its files?')">
+                    {{ csrfField() }}<button class="btn btn-sm btn-danger">Delete</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          @end
+        </tbody>
+      </table>
+    </div>
+    @let(pager = rooms)
+    @include('partials/admin/pager')
+  @end
+@end

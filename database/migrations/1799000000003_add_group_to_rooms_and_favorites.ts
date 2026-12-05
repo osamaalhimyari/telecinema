@@ -1,3 +1,4 @@
+import { DateTime } from 'luxon'
 import { BaseSchema } from '@adonisjs/lucid/schema'
 
 /**
@@ -41,7 +42,8 @@ export default class extends BaseSchema {
 
       let legacy = await db.from('watch_groups').where('is_legacy', true).first()
       if (!legacy) {
-        const now = new Date()
+        // A formatted string, not a Date: sqlite would store a Date as a number.
+        const now = DateTime.now().toFormat('yyyy-LL-dd HH:mm:ss')
         await db.table('watch_groups').insert({
           name: 'Legacy',
           owner_id: null,

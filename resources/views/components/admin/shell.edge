@@ -17,18 +17,18 @@
           <span>TeleCinema</span>
         </div>
         <nav class="admin-nav">
-          <a href="/admin" class="admin-nav-link {{ activeNav === 'versions' ? 'is-active' : '' }}">
-            App versions
-          </a>
-          <a href="/admin/emojis" class="admin-nav-link {{ activeNav === 'emojis' ? 'is-active' : '' }}">
-            Emojis
-          </a>
-          <a href="/admin/memes" class="admin-nav-link {{ activeNav === 'memes' ? 'is-active' : '' }}">
-            Memes
-          </a>
-          <a href="/admin/scrapers" class="admin-nav-link {{ activeNav === 'scrapers' ? 'is-active' : '' }}">
-            Sources
-          </a>
+          <div class="admin-nav-group">People</div>
+          <a href="/admin/users" class="admin-nav-link {{ activeNav === 'users' ? 'is-active' : '' }}">Users</a>
+          <a href="/admin/groups" class="admin-nav-link {{ activeNav === 'groups' ? 'is-active' : '' }}">Groups</a>
+          <a href="/admin/rooms" class="admin-nav-link {{ activeNav === 'rooms' ? 'is-active' : '' }}">Rooms</a>
+          <div class="admin-nav-group">Content</div>
+          <a href="/admin/emojis" class="admin-nav-link {{ activeNav === 'emojis' ? 'is-active' : '' }}">Emojis</a>
+          <a href="/admin/memes" class="admin-nav-link {{ activeNav === 'memes' ? 'is-active' : '' }}">Memes</a>
+          <a href="/admin/scrapers" class="admin-nav-link {{ activeNav === 'scrapers' ? 'is-active' : '' }}">Sources</a>
+          <div class="admin-nav-group">App</div>
+          <a href="/admin" class="admin-nav-link {{ activeNav === 'versions' ? 'is-active' : '' }}">App versions</a>
+          <div class="admin-nav-group">Settings</div>
+          <a href="/admin/settings" class="admin-nav-link {{ activeNav === 'settings' ? 'is-active' : '' }}">Settings</a>
         </nav>
         <form method="POST" action="/admin/logout" class="admin-logout">
           {{ csrfField() }}

@@ -1,0 +1,59 @@
+@admin.shell({ title: 'Users', active: 'users' })
+  <form class="toolbar" method="GET" action="/admin/users">
+    <input class="input" name="q" value="{{ q }}" placeholder="Search name or email" />
+    <button class="btn">Search</button>
+  </form>
+
+  @if(users.all().length === 0)
+    <div class="empty">No users found.</div>
+  @else
+    <div class="admin-card">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>User</th>
+            <th>Groups</th>
+            <th>Rooms created</th>
+            <th>Last login</th>
+            <th>Status</th>
+            <th class="ta-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @each(u in users.all())
+            <tr>
+              <td>
+                <div class="user-cell">
+                  @if(u.avatarUrl)
+                    <img class="avatar" src="{{ u.avatarUrl }}" alt="" referrerpolicy="no-referrer" />
+                  @else
+                    <span class="avatar avatar-empty">{{ u.displayName.slice(0, 1).toUpperCase() }}</span>
+                  @end
+                  <div>
+                    <a href="/admin/users/{{ u.id }}"><strong>{{ u.displayName }}</strong></a>
+                    <div class="muted">{{ u.email }}</div>
+                  </div>
+                </div>
+              </td>
+              <td>{{ u.$extras.groups_count }}</td>
+              <td>{{ u.$extras.rooms_count }}</td>
+              <td class="muted">{{ u.lastLoginAt ? u.lastLoginAt.toFormat('yyyy-LL-dd HH:mm') : '—' }}</td>
+              <td>
+                @if(u.isBlocked)
+                  <span class="badge badge-danger">Blocked</span>
+                @else
+                  <span class="badge badge-ok">Active</span>
+                @end
+              </td>
+              <td class="ta-right">
+                @include('partials/admin/user_actions')
+              </td>
+            </tr>
+          @end
+        </tbody>
+      </table>
+    </div>
+    @let(pager = users)
+    @include('partials/admin/pager')
+  @end
+@end

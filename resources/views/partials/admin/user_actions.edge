@@ -1,0 +1,19 @@
+<div class="actions">
+  @if(u.isBlocked)
+    <form method="POST" action="/admin/users/{{ u.id }}/unblock" class="inline">
+      {{ csrfField() }}<button class="btn btn-sm">Unblock</button>
+    </form>
+  @else
+    <form method="POST" action="/admin/users/{{ u.id }}/block" class="inline"
+      onsubmit="return confirm('Block {{ u.email }}? They are signed out everywhere and cannot sign in.')">
+      {{ csrfField() }}<button class="btn btn-sm btn-warn">Block</button>
+    </form>
+  @end
+  <form method="POST" action="/admin/users/{{ u.id }}/logout" class="inline">
+    {{ csrfField() }}<button class="btn btn-sm">Force logout</button>
+  </form>
+  <form method="POST" action="/admin/users/{{ u.id }}/delete" class="inline"
+    onsubmit="return confirm('Delete {{ u.email }}? Their memberships and sign-ins are removed. Rooms they created stay.')">
+    {{ csrfField() }}<button class="btn btn-sm btn-danger">Delete</button>
+  </form>
+</div>

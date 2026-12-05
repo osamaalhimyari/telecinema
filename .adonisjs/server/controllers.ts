@@ -8,8 +8,12 @@ export const controllers = {
     AdminSession: () => import('#controllers/admin/admin_session_controller'),
     AppVersions: () => import('#controllers/admin/app_versions_controller'),
     Emojis: () => import('#controllers/admin/emojis_controller'),
+    Groups: () => import('#controllers/admin/groups_controller'),
     Memes: () => import('#controllers/admin/memes_controller'),
+    Rooms: () => import('#controllers/admin/rooms_controller'),
     ScraperSites: () => import('#controllers/admin/scraper_sites_controller'),
+    Settings: () => import('#controllers/admin/settings_controller'),
+    Users: () => import('#controllers/admin/users_controller'),
   },
   api: {
     AppVersionsApi: () => import('#controllers/api/app_versions_api_controller'),

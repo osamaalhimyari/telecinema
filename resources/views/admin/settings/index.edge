@@ -1,0 +1,70 @@
+@admin.shell({ title: 'Settings', active: 'settings' })
+  <div class="toolbar">
+    <p class="muted">
+      Project configuration. A saved value wins over <code>.env</code>; an empty field falls back to
+      <code>.env</code>, then to the default. Secret values are never shown again after saving.
+    </p>
+  </div>
+
+  <div class="settings-grid">
+    @each(s in sections)
+      <form id="{{ s.key }}" class="admin-card card-pad" method="POST" action="/admin/settings/{{ s.key }}" enctype="multipart/form-data">
+        {{ csrfField() }}
+        <div class="card-head">
+          <h3 class="card-title">{{ s.title }}</h3>
+          @if(s.enabled !== null)
+            <span class="badge {{ s.enabled ? 'badge-ok' : '' }}">{{ s.enabled ? 'Enabled' : 'Disabled' }}</span>
+          @end
+        </div>
+        <p class="muted">{{ s.description }}</p>
+
+        @each(f in s.fields)
+          <div class="field">
+            @if(f.type === 'bool')
+              <label class="checkbox">
+                <input type="checkbox" name="{{ f.name }}" value="1" {{ f.checked ? 'checked' : '' }} />
+                {{ f.label }}
+              </label>
+            @else
+              <label class="field-label" for="{{ f.name }}">
+                {{ f.label }}
+                @if(f.fromEnv)
+                  <span class="badge">from .env</span>
+                @end
+                @if((f.type === 'secret' || f.type === 'file') && f.isSaved)
+                  <span class="badge badge-ok">saved</span>
+                @end
+              </label>
+              @if(f.type === 'list')
+                <textarea class="input" id="{{ f.name }}" name="{{ f.name }}" rows="3">{{ f.value }}</textarea>
+              @elseif(f.type === 'secret')
+                <input class="input" id="{{ f.name }}" name="{{ f.name }}" type="password" autocomplete="new-password"
+                  placeholder="{{ f.isSaved ? 'Saved — type to replace' : 'Not set' }}" />
+                @if(f.isSaved)
+                  <label class="checkbox"><input type="checkbox" name="{{ f.name }}__clear" value="1" /> Clear</label>
+                @end
+              @elseif(f.type === 'file')
+                <input class="input" id="{{ f.name }}" name="{{ f.name }}" type="file" accept=".txt" />
+                @if(f.isSaved)
+                  <label class="checkbox"><input type="checkbox" name="{{ f.name }}__clear" value="1" /> Remove file</label>
+                @end
+              @elseif(f.type === 'number')
+                <input class="input" id="{{ f.name }}" name="{{ f.name }}" type="number" value="{{ f.value }}"
+                  min="{{ f.min ?? '' }}" max="{{ f.max ?? '' }}" />
+              @else
+                <input class="input" id="{{ f.name }}" name="{{ f.name }}" type="text" value="{{ f.value }}" />
+              @end
+            @end
+            @if(f.help)
+              <span class="field-hint">{{ f.help }}</span>
+            @end
+          </div>
+        @end
+
+        <div class="form-actions">
+          <button class="btn btn-primary">Save {{ s.title }}</button>
+        </div>
+      </form>
+    @end
+  </div>
+@end

@@ -62,6 +62,26 @@ export type ScannedRoutes = {
     'admin.login.store': { paramsTuple?: []; params?: {} }
     'admin.logout': { paramsTuple?: []; params?: {} }
     'admin.versions.index': { paramsTuple?: []; params?: {} }
+    'admin.users.index': { paramsTuple?: []; params?: {} }
+    'admin.users.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.users.block': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.users.unblock': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.users.logout': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.users.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.groups.index': { paramsTuple?: []; params?: {} }
+    'admin.groups.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.groups.rename': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.groups.owner': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.groups.inviteReset': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.groups.inviteOff': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.groups.removeMember': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'userId': ParamValue} }
+    'admin.groups.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.rooms.index': { paramsTuple?: []; params?: {} }
+    'admin.rooms.move': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.rooms.unlock': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.rooms.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.settings.index': { paramsTuple?: []; params?: {} }
+    'admin.settings.update': { paramsTuple: [ParamValue]; params: {'section': ParamValue} }
     'admin.versions.create': { paramsTuple?: []; params?: {} }
     'admin.versions.store': { paramsTuple?: []; params?: {} }
     'admin.versions.edit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -120,6 +140,12 @@ export type ScannedRoutes = {
     'api.memes.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.login': { paramsTuple?: []; params?: {} }
     'admin.versions.index': { paramsTuple?: []; params?: {} }
+    'admin.users.index': { paramsTuple?: []; params?: {} }
+    'admin.users.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.groups.index': { paramsTuple?: []; params?: {} }
+    'admin.groups.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.rooms.index': { paramsTuple?: []; params?: {} }
+    'admin.settings.index': { paramsTuple?: []; params?: {} }
     'admin.versions.create': { paramsTuple?: []; params?: {} }
     'admin.versions.edit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.emojis.index': { paramsTuple?: []; params?: {} }
@@ -160,6 +186,12 @@ export type ScannedRoutes = {
     'api.memes.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.login': { paramsTuple?: []; params?: {} }
     'admin.versions.index': { paramsTuple?: []; params?: {} }
+    'admin.users.index': { paramsTuple?: []; params?: {} }
+    'admin.users.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.groups.index': { paramsTuple?: []; params?: {} }
+    'admin.groups.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.rooms.index': { paramsTuple?: []; params?: {} }
+    'admin.settings.index': { paramsTuple?: []; params?: {} }
     'admin.versions.create': { paramsTuple?: []; params?: {} }
     'admin.versions.edit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.emojis.index': { paramsTuple?: []; params?: {} }
@@ -192,6 +224,20 @@ export type ScannedRoutes = {
     'api.memes.store': { paramsTuple?: []; params?: {} }
     'admin.login.store': { paramsTuple?: []; params?: {} }
     'admin.logout': { paramsTuple?: []; params?: {} }
+    'admin.users.block': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.users.unblock': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.users.logout': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.users.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.groups.rename': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.groups.owner': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.groups.inviteReset': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.groups.inviteOff': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.groups.removeMember': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'userId': ParamValue} }
+    'admin.groups.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.rooms.move': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.rooms.unlock': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.rooms.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.settings.update': { paramsTuple: [ParamValue]; params: {'section': ParamValue} }
     'admin.versions.store': { paramsTuple?: []; params?: {} }
     'admin.versions.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.versions.block': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

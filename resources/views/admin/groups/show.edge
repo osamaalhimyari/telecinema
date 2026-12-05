@@ -1,0 +1,87 @@
+@admin.shell({ title: group.name, active: 'groups' })
+  <div class="settings-grid">
+    <div class="admin-card card-pad">
+      <h3 class="card-title">Name</h3>
+      <form method="POST" action="/admin/groups/{{ group.id }}/rename" class="row-form">
+        {{ csrfField() }}
+        <input class="input" name="name" value="{{ group.name }}" maxlength="60" required />
+        <button class="btn">Rename</button>
+      </form>
+    </div>
+
+    <div class="admin-card card-pad">
+      <h3 class="card-title">Owner</h3>
+      <p class="muted">
+        {{ owner ? owner.displayName + ' · ' + owner.email : (group.isLegacy ? 'No owner (Legacy group: holds rooms made before accounts)' : 'No owner') }}
+      </p>
+      <form method="POST" action="/admin/groups/{{ group.id }}/owner" class="row-form">
+        {{ csrfField() }}
+        <input class="input" name="email" type="email" placeholder="New owner's email" required />
+        <button class="btn">Change owner</button>
+      </form>
+    </div>
+
+    <div class="admin-card card-pad">
+      <h3 class="card-title">Invite link</h3>
+      <p class="muted">{{ group.inviteCode ? 'On: /join/' + group.inviteCode : 'Off' }}</p>
+      <div class="actions">
+        <form method="POST" action="/admin/groups/{{ group.id }}/invite/reset" class="inline">
+          {{ csrfField() }}<button class="btn btn-sm">New link</button>
+        </form>
+        @if(group.inviteCode)
+          <form method="POST" action="/admin/groups/{{ group.id }}/invite/off" class="inline">
+            {{ csrfField() }}<button class="btn btn-sm btn-warn">Turn off</button>
+          </form>
+        @end
+        <form method="POST" action="/admin/groups/{{ group.id }}/delete" class="inline"
+          onsubmit="return confirm('Delete this group? Only possible when it has no rooms.')">
+          {{ csrfField() }}<button class="btn btn-sm btn-danger">Delete group</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <h2 class="section-title">Members ({{ members.length }})</h2>
+  <div class="admin-card">
+    <table class="table">
+      <thead><tr><th>User</th><th>Role</th><th>Joined</th><th class="ta-right"></th></tr></thead>
+      <tbody>
+        @each(m in members)
+          <tr>
+            <td><a href="/admin/users/{{ m.id }}">{{ m.full_name || m.email }}</a><div class="muted">{{ m.email }}</div></td>
+            <td>{{ m.role }}</td>
+            <td class="muted">{{ m.joined_at ? String(m.joined_at).slice(0, 16) : '—' }}</td>
+            <td class="ta-right">
+              @if(m.role !== 'owner')
+                <form method="POST" action="/admin/groups/{{ group.id }}/members/{{ m.id }}/delete" class="inline"
+                  onsubmit="return confirm('Remove {{ m.email }} from this group?')">
+                  {{ csrfField() }}<button class="btn btn-sm btn-danger">Remove</button>
+                </form>
+              @end
+            </td>
+          </tr>
+        @end
+      </tbody>
+    </table>
+  </div>
+
+  <h2 class="section-title">Rooms ({{ rooms.length }})</h2>
+  @if(rooms.length === 0)
+    <div class="empty">No rooms in this group.</div>
+  @else
+    <div class="admin-card">
+      <table class="table">
+        <thead><tr><th>Room</th><th>Type</th><th>Created</th></tr></thead>
+        <tbody>
+          @each(r in rooms)
+            <tr>
+              <td><a href="/admin/rooms?q={{ r.slug }}">{{ r.name }}</a> <span class="muted">{{ r.slug }}</span></td>
+              <td>{{ r.roomType }}</td>
+              <td class="muted">{{ r.createdAt.toFormat('yyyy-LL-dd HH:mm') }}</td>
+            </tr>
+          @end
+        </tbody>
+      </table>
+    </div>
+  @end
+@end

@@ -1,0 +1,11 @@
+@if(pager.lastPage > 1)
+  <div class="pager">
+    @if(pager.currentPage > 1)
+      <a class="btn btn-sm" href="{{ pager.getPreviousPageUrl() }}">‹ Prev</a>
+    @end
+    <span class="muted">Page {{ pager.currentPage }} of {{ pager.lastPage }} · {{ pager.total }} total</span>
+    @if(pager.hasMorePages)
+      <a class="btn btn-sm" href="{{ pager.getNextPageUrl() }}">Next ›</a>
+    @end
+  </div>
+@end
