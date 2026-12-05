@@ -3,7 +3,7 @@
   <head>
     @include('partials/page_head')
     <title>Watch Party — {{ t('app.groupsTitle') }}</title>
-    <link rel="stylesheet" href="/css/groups.css?v=1" />
+    <link rel="stylesheet" href="/css/groups.css?v=3" />
   </head>
   <body class="page-groups">
     @include('partials/flash')
@@ -33,6 +33,14 @@
           <button class="btn btn--primary" type="button" id="newGroupBtn">＋ {{ t('app.newGroup') }}</button>
         </div>
         <div id="groupList" class="group-list"><div class="spinner"></div></div>
+
+        <section class="public-section" id="publicSection">
+          <div class="public-section-head">
+            <h2>🌐 {{ t('groups2.publicGroups') }}</h2>
+            <p class="muted">{{ t('groups2.publicGroupsHint') }}</p>
+          </div>
+          <div id="publicList" class="group-list"><div class="spinner"></div></div>
+        </section>
       @end
     </main>
 
@@ -70,7 +78,7 @@
     @end
     @if(!signInRequired)
       <script src="/socket.io/socket.io.js"></script>
-      <script src="/js/groups.js?v=1"></script>
+      <script src="/js/groups.js?v=3"></script>
     @end
   </body>
 </html>

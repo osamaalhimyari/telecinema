@@ -158,3 +158,145 @@
   flex-wrap: wrap;
   margin-top: 14px;
 }
+
+/* ---- Public groups ------------------------------------------------------- */
+
+.public-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  vertical-align: middle;
+  margin-inline-start: 6px;
+}
+.group-tile-name .public-badge {
+  color: var(--accent);
+}
+.public-section {
+  margin-top: 28px;
+}
+.public-section-head {
+  margin-bottom: 12px;
+}
+.public-section-head h2 {
+  font-size: 1.1rem;
+  margin: 0 0 2px;
+}
+.public-section-head p {
+  margin: 0;
+}
+.public-tile .btn {
+  flex-shrink: 0;
+}
+.public-box {
+  padding: 14px;
+  margin-bottom: 14px;
+}
+.public-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.public-row .list-row-main {
+  flex: 1;
+  min-width: 0;
+}
+.public-row .muted {
+  font-size: 0.85rem;
+  margin: 2px 0 0;
+}
+.public-row .switch {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+}
+.public-row .switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  inset-inline-start: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transition: inset-inline-start 0.15s ease, background 0.15s ease;
+}
+.public-row .switch[aria-checked='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.public-row .switch[aria-checked='true']::after {
+  inset-inline-start: 22px;
+  background: #fff;
+}
+.public-row .switch:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+/* Share (copy-room link) button on a room card. */
+.share-btn {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 0.95rem;
+  cursor: pointer;
+  z-index: 2;
+}
+
+/* ---- Copy-room share page (/r/:token) ------------------------------------ */
+
+.share-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.share-thumb {
+  width: 140px;
+  aspect-ratio: 2 / 3;
+  border-radius: 10px;
+  background: var(--surface-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.4rem;
+  overflow: hidden;
+}
+.share-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.share-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 360px;
+  margin: 0 auto;
+  text-align: start;
+}
+.share-label {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.share-card .share-form .btn {
+  width: 100%;
+  margin: 0;
+}

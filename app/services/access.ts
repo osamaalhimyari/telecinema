@@ -6,6 +6,7 @@ import User from '#models/user'
 import Group from '#models/group'
 import GroupMember, { type GroupRole } from '#models/group_member'
 import { getSettingSync } from '#services/app_settings'
+import env from '#start/env'
 
 /**
  * The single place that answers "may this user see this group / room?".
@@ -134,4 +135,12 @@ export async function createGroup(name: string, owner: User): Promise<Group> {
   })
   forgetUser(owner.id)
   return group
+}
+
+/**
+ * Public base URL used in shared links (group invites, room share links):
+ * `APP_URL` without a trailing slash.
+ */
+export function publicBaseUrl(): string {
+  return String(env.get('APP_URL') ?? '').replace(/\/+$/, '')
 }

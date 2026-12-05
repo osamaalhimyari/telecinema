@@ -663,3 +663,19 @@ dialog.cat-loading::backdrop {
 .sort-menu[hidden] {
   display: none;
 }
+
+/* "Recent releases" toggle next to the sort button. */
+.recent-btn {
+  height: 40px;
+  flex-shrink: 0;
+}
+.recent-btn[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #06201d;
+}
+@media (max-width: 560px) {
+  .recent-btn span {
+    display: none;
+  }
+}

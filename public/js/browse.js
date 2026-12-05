@@ -4,6 +4,10 @@
  * source paginated on its own; search across both; genre chips in one
  * localized set; local sort; an explicit "Load more"; IMDb ratings filled in
  * the background for Cinemeta cards that came without one.
+ *
+ * "Recent releases" mode: Cinemeta's per-year "New" catalogue for this year
+ * and last year (movie + series), kept to titles already released and sorted
+ * by release date, newest first.
  */
 ;(function () {
   'use strict'
@@ -27,6 +31,9 @@
     cinemaHasMore: true,
     loadingMore: false,
     errorKey: null,
+    recent: false,
+    recentSkip: {}, // 'type:year' → next skip
+    recentDone: {}, // 'type:year' → no more pages
   }
   var loadToken = 0
   var ratingCache = {}
@@ -132,7 +139,98 @@
     return Object.assign({}, i, { genres: C.genres.localizeAll(i.genres, LANG) })
   }
 
+  /* ---- Recent releases (Cinemeta "New" catalogue by year) ----------------- */
+
+  function releasedAt(i) {
+    var t = Date.parse(i.released || '')
+    return isNaN(t) ? 0 : t
+  }
+
+  function recentKeys() {
+    var y = new Date().getFullYear()
+    var keys = []
+    types().forEach(function (t) {
+      keys.push(t + ':' + y, t + ':' + (y - 1))
+    })
+    return keys
+  }
+
+  function fetchRecentPage(reset) {
+    var token = loadToken
+    if (reset) {
+      st.recentSkip = {}
+      st.recentDone = {}
+    }
+    var keys = recentKeys().filter(function (k) {
+      return !st.recentDone[k]
+    })
+    return Promise.all(
+      keys.map(function (k) {
+        var parts = k.split(':')
+        var skip = st.recentSkip[k] || 0
+        return C.cinemeta.recent(parts[0], parts[1], skip).then(
+          function (list) {
+            return { ok: true, key: k, list: list }
+          },
+          function (err) {
+            return { ok: false, key: k, err: err }
+          }
+        )
+      })
+    ).then(function (res) {
+      if (token !== loadToken) return
+      var anyOk = false
+      var errorKey = null
+      var now = Date.now()
+      var base = reset ? [] : st.items
+      var seen = {}
+      base.forEach(function (i) {
+        seen[key(i)] = 1
+      })
+      var added = []
+      res.forEach(function (r) {
+        if (!r.ok) {
+          errorKey = errorKey || (r.err && r.err.message) || 'error_unknown'
+          return
+        }
+        anyOk = true
+        if (!r.list.length) st.recentDone[r.key] = true
+        st.recentSkip[r.key] = (st.recentSkip[r.key] || 0) + r.list.length
+        r.list.forEach(function (i) {
+          var at = releasedAt(i)
+          if (!i.id || !at || at > now || seen[key(i)]) return
+          seen[key(i)] = 1
+          var n = normalize(i)
+          if (!n.imdbRating && ratingCache[n.id]) n.imdbRating = ratingCache[n.id]
+          added.push(n)
+        })
+      })
+      if (!anyOk) {
+        if (reset) {
+          st.status = 'failure'
+          st.errorKey = errorKey || 'error_unknown'
+        } else {
+          st.loadingMore = false
+          st.cmHasMore = false
+        }
+        render()
+        return
+      }
+      st.items = base.concat(added)
+      st.status = 'success'
+      st.cmHasMore = recentKeys().some(function (k) {
+        return !st.recentDone[k]
+      })
+      st.cinemaHasMore = false
+      st.loadingMore = false
+      st.errorKey = null
+      render()
+      backfillRatings(added, token)
+    })
+  }
+
   function fetchPage(reset) {
+    if (st.recent) return fetchRecentPage(reset)
     var token = loadToken
     var skip = reset ? 0 : st.cmSkip
     var pg = reset ? 1 : st.cinemaPage
@@ -293,8 +391,14 @@
           return i.genres.indexOf(st.genre) >= 0
         })
       : st.items
-    if (st.sort === 'default') return list
-    var f = st.sort === 'release' ? year : rating
+    if (st.sort === 'default') {
+      if (!st.recent) return list
+      // Recent releases: newest release date first.
+      return list.slice().sort(function (a, b) {
+        return releasedAt(b) - releasedAt(a)
+      })
+    }
+    var f = st.sort === 'release' ? (st.recent ? releasedAt : year) : rating
     // Stable ascending sort, then reversed for descending (same as the app).
     var asc = list
       .map(function (it, idx) {
@@ -399,6 +503,7 @@
     debounce = setTimeout(function () {
       if (q === st.query) return
       st.query = q
+      if (q) setRecent(false)
       load()
     }, 400)
   })
@@ -412,6 +517,24 @@
     }
     search.focus()
   })
+
+  var recentBtn = document.getElementById('recentBtn')
+  function setRecent(on) {
+    st.recent = on
+    if (recentBtn) recentBtn.setAttribute('aria-pressed', on ? 'true' : 'false')
+  }
+  if (recentBtn) {
+    recentBtn.addEventListener('click', function () {
+      setRecent(!st.recent)
+      // Recent releases is a catalogue of its own: leave any search.
+      if (st.recent && st.query) {
+        search.value = ''
+        clearBtn.hidden = true
+        st.query = ''
+      }
+      load()
+    })
+  }
 
   document.getElementById('categorySeg').addEventListener('click', function (e) {
     var b = e.target.closest('[data-category]')

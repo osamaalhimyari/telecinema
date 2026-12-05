@@ -125,6 +125,7 @@
       poster: str(m.poster),
       imdbRating: str(m.imdbRating),
       releaseInfo: str(m.releaseInfo != null ? m.releaseInfo : m.year),
+      released: str(m.released),
       genres: strList(m.genres || m.genre),
       source: 'cinemeta',
     }
@@ -151,6 +152,19 @@
     },
     search: function (type, query) {
       return cmMetas(CINEMETA + '/catalog/' + type + '/top/search=' + encodeURIComponent(query) + '.json', type)
+    },
+    /**
+     * Cinemeta's "New" catalogue: titles of one release year (50 per page,
+     * popularity order, may include upcoming titles). The caller keeps only
+     * `released <= now` and sorts by `released`. A year Cinemeta does not list
+     * yet answers 404 → empty.
+     */
+    recent: function (type, year, skip) {
+      var extra = 'genre=' + year + (skip > 0 ? '&skip=' + skip : '')
+      return cmMetas(CINEMETA + '/catalog/' + type + '/year/' + extra + '.json', type).catch(function (e) {
+        if (e && e.status === 404) return []
+        throw e
+      })
     },
     meta: function (type, id) {
       return getJson(CINEMETA + '/meta/' + type + '/' + encodeURIComponent(id) + '.json').then(function (j) {

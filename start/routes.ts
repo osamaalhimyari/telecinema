@@ -34,6 +34,7 @@ const BrowseController = () => import('#controllers/browse_controller')
 const WebAuthController = () => import('#controllers/web_auth_controller')
 const AuthApiController = () => import('#controllers/api/auth_api_controller')
 const GroupsApiController = () => import('#controllers/api/groups_api_controller')
+const RoomShareApiController = () => import('#controllers/api/room_share_api_controller')
 
 /*
 |--------------------------------------------------------------------------
@@ -90,6 +91,8 @@ router.get('/downloads', [WebPagesController, 'downloads']).as('web.downloads')
 router.get('/memes', [WebPagesController, 'memes']).as('web.memes')
 router.post('/logout', [WebAuthController, 'logout']).as('web.logout')
 router.get('/join/:code', [WebAuthController, 'join']).as('web.join')
+// Copy-room share link: pick one of my groups and get my own copy of the room.
+router.get('/r/:token', [WebAuthController, 'shareRoom']).as('web.shareRoom')
 
 /*
 | Everything below on the website needs a signed-in session (webAuth), and
@@ -183,11 +186,13 @@ router
     router.get('/groups', [GroupsApiController, 'index']).as('api.groups.index')
     router.post('/groups', [GroupsApiController, 'store']).as('api.groups.store')
     router.post('/groups/join', [GroupsApiController, 'join']).as('api.groups.join')
+    router.get('/groups/public', [GroupsApiController, 'publicIndex']).as('api.groups.public')
     router.get('/groups/:id', [GroupsApiController, 'show']).as('api.groups.show').where('id', router.matchers.number())
     router.patch('/groups/:id', [GroupsApiController, 'update']).as('api.groups.update').where('id', router.matchers.number())
     router.delete('/groups/:id', [GroupsApiController, 'destroy']).as('api.groups.destroy').where('id', router.matchers.number())
     router.post('/groups/:id/invite', [GroupsApiController, 'invite']).as('api.groups.invite').where('id', router.matchers.number())
     router.delete('/groups/:id/invite', [GroupsApiController, 'revokeInvite']).as('api.groups.revokeInvite').where('id', router.matchers.number())
+    router.post('/groups/:id/join', [GroupsApiController, 'joinPublic']).as('api.groups.joinPublic').where('id', router.matchers.number())
     router
       .delete('/groups/:id/members/:userId', [GroupsApiController, 'removeMember'])
       .as('api.groups.removeMember')
@@ -206,6 +211,10 @@ router
     router
       .post('/rooms/download/:jobId/cancel', [RoomsApiController, 'cancelOperation'])
       .as('api.rooms.cancelDownload')
+    // Copy-room share links. Literal `shared` segment before `:slug`.
+    router.get('/rooms/shared/:token', [RoomShareApiController, 'preview']).as('api.rooms.shared')
+    router.post('/rooms/shared/:token/copy', [RoomShareApiController, 'copy']).as('api.rooms.shared.copy')
+    router.post('/rooms/:slug/share-link', [RoomShareApiController, 'create']).as('api.rooms.shareLink')
     router.get('/rooms/:slug', [RoomsApiController, 'show']).as('api.rooms.show')
     router.patch('/rooms/:slug', [RoomsApiController, 'update']).as('api.rooms.update')
     router.post('/rooms/:slug/unlock', [RoomsApiController, 'unlock']).as('api.rooms.unlock')
@@ -373,6 +382,3 @@ router
 router.get('/browse/start', [BrowseController, 'start']).as('browse.start')
 router.get('/browse/video', [BrowseController, 'video']).as('browse.video')
 router.any('/browse/p/*', [BrowseController, 'proxy']).as('browse.proxy')
-
-
-

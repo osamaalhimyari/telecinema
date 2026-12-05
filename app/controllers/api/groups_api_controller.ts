@@ -1,11 +1,10 @@
 import db from '@adonisjs/lucid/services/db'
 import type { HttpContext } from '@adonisjs/core/http'
-import env from '#start/env'
 import User from '#models/user'
 import Group from '#models/group'
 import GroupMember from '#models/group_member'
 import Room from '#models/room'
-import { groupNameValidator, joinGroupValidator } from '#validators/group'
+import { groupNameValidator, joinGroupValidator, updateGroupValidator } from '#validators/group'
 import {
   createGroup,
   findGroupForUser,
@@ -13,7 +12,9 @@ import {
   forgetUser,
   memberRole,
   newInviteCode,
+  userGroupIds,
   apiUser,
+  publicBaseUrl,
 } from '#services/access'
 import { kickUserFromGroup } from '#start/socket'
 
@@ -52,6 +53,7 @@ export default class GroupsApiController {
       return {
         id: g.id,
         name: g.name,
+        isPublic: !!g.isPublic,
         role: me?.role ?? 'member',
         memberCount: mine.length,
         roomCount: roomsBy.get(g.id) ?? 0,
@@ -100,6 +102,7 @@ export default class GroupsApiController {
       data: {
         group: {
           ...summary,
+          isLegacy: !!group.isLegacy,
           members: members.map((m) => ({
             id: m.user.id,
             name: m.user.displayName,
@@ -115,7 +118,10 @@ export default class GroupsApiController {
     })
   }
 
-  /** PATCH /api/groups/:id { name } — owner only. */
+  /**
+   * PATCH /api/groups/:id { name?, isPublic? } — owner only. The legacy group
+   * can never be public (409 `legacy_group_cannot_be_public`).
+   */
   async update(ctx: HttpContext) {
     const user = this.user(ctx)
     const group = await findGroupForUser(Number(ctx.params.id), user)
@@ -123,8 +129,12 @@ export default class GroupsApiController {
     if ((await memberRole(user.id, group.id)) !== 'owner') {
       return ctx.response.status(403).json({ success: false, message: 'not_group_owner' })
     }
-    const { name } = await ctx.request.validateUsing(groupNameValidator)
-    group.name = name
+    const { name, isPublic } = await ctx.request.validateUsing(updateGroupValidator)
+    if (isPublic === true && group.isLegacy) {
+      return ctx.response.status(409).json({ success: false, message: 'legacy_group_cannot_be_public' })
+    }
+    if (name !== undefined) group.name = name
+    if (isPublic !== undefined) group.isPublic = isPublic
     await group.save()
     return ctx.response.json({ success: true })
   }
@@ -194,6 +204,54 @@ export default class GroupsApiController {
   }
 
   /**
+   * GET /api/groups/public — every public group, newest first, with whether
+   * the caller is already a member (and their role).
+   */
+  async publicIndex(ctx: HttpContext) {
+    const user = this.user(ctx)
+    const rows = await Group.query()
+      .where('is_public', true)
+      .where('is_legacy', false)
+      .orderBy('id', 'desc')
+      .select('id')
+    const ids = rows.map((g) => g.id)
+    const mine = await userGroupIds(user.id)
+    const list = await this.summaries(ids, user.id)
+    const byId = new Map(list.map((g) => [g.id, g]))
+    const groups = ids
+      .map((id) => byId.get(id))
+      .filter((g): g is NonNullable<typeof g> => !!g)
+      .map((g) => ({
+        ...g,
+        isPublic: true,
+        isMember: mine.has(g.id),
+        role: mine.has(g.id) ? g.role : null,
+      }))
+    return ctx.response.json({ success: true, data: { groups } })
+  }
+
+  /**
+   * POST /api/groups/:id/join — join a public group as a member, no invite.
+   * Not public (or missing) → 404 `group_not_found`. Already a member → just
+   * the summary.
+   */
+  async joinPublic(ctx: HttpContext) {
+    const user = this.user(ctx)
+    const id = Number(ctx.params.id)
+    const group = Number.isInteger(id) ? await Group.find(id) : null
+    const member = group
+      ? await GroupMember.query().where({ group_id: group.id, user_id: user.id }).first()
+      : null
+    if (!group || (!member && (!group.isPublic || group.isLegacy))) return notFound(ctx.response)
+    if (!member) {
+      await GroupMember.create({ groupId: group.id, userId: user.id, role: 'member' })
+      forgetUser(user.id)
+    }
+    const [summary] = await this.summaries([group.id], user.id)
+    return ctx.response.json({ success: true, data: { group: summary } })
+  }
+
+  /**
    * DELETE /api/groups/:id/members/:userId — the owner removes a member, or a
    * member leaves. The owner cannot leave (transfer ownership from the admin
    * panel, or delete the group).
@@ -219,6 +277,6 @@ export default class GroupsApiController {
   }
 
   private inviteUrl(code: string) {
-    return `${env.get('APP_URL')}/join/${code}`
+    return `${publicBaseUrl()}/join/${code}`
   }
 }

@@ -1,5 +1,4 @@
-import { unlink, readFile, writeFile, mkdir } from 'node:fs/promises'
-import { basename } from 'node:path'
+import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import Room from '#models/room'
 import User from '#models/user'
@@ -8,7 +7,7 @@ import { createRoomValidator } from '#validators/room'
 import { moveRoomValidator } from '#validators/group'
 import { getViewerCount, io, broadcastVoiceMessage, setRoomGroup, roomMoved } from '#start/socket'
 import { canManageRoom, findRoomForUser, isMember, userGroupIds, apiUser } from '#services/access'
-import { removeRoom } from '#services/room_remover'
+import { removeRoom, unlinkSubtitleIfUnused } from '#services/room_remover'
 import { videoSizeLimit, videoExtensions, subtitleSizeLimit, voiceSizeLimit } from '#services/upload_limits'
 import { resolveTelegramPost, isTelegramUrl, TelegramError } from '#services/telegram_resolver'
 import { getSetting } from '#services/app_settings'
@@ -633,13 +632,8 @@ export default class RoomsApiController {
         .json({ success: false, message: subtitle.errors[0]?.message ?? 'subtitle_rejected' })
     }
 
-    if (room.subtitleFilename) {
-      try {
-        await unlink(app.makePath('storage/subtitles', basename(room.subtitleFilename)))
-      } catch {
-        /* already gone */
-      }
-    }
+    // Kept when a copied room (share link) still uses the same file.
+    if (room.subtitleFilename) await unlinkSubtitleIfUnused(room.subtitleFilename, room.id)
 
     const ext = (subtitle.extname || 'srt').toLowerCase()
     // Random part: /subtitles is public (libmpv loads it by URL without a

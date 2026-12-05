@@ -3,7 +3,7 @@
   <head>
     @include('partials/page_head')
     <title>Watch Party — {{ t('app.browseTitle') }}</title>
-    <link rel="stylesheet" href="/css/browse.css?v=1" />
+    <link rel="stylesheet" href="/css/browse.css?v=2" />
   </head>
   <body class="page-browse">
     @let(active = 'browse')
@@ -19,6 +19,7 @@
             <input class="input" id="browseSearch" type="search" placeholder="{{ t('app.browseSearchHint') }}" autocomplete="off" dir="auto" />
             <button class="browse-search-clear" type="button" id="browseClear" hidden aria-label="{{ t('browse.clearSearch') }}">✕</button>
           </div>
+          <button class="btn recent-btn" type="button" id="recentBtn" aria-pressed="false" title="{{ t('groups2.recentReleasesHint') }}">🆕 <span>{{ t('groups2.recentReleases') }}</span></button>
           <div class="sort-wrap">
             <button class="btn sort-btn" type="button" id="sortBtn" title="{{ t('app.browseSort') }}" aria-haspopup="true">⇅<span id="sortArrow"></span></button>
             <div class="sort-menu" id="sortMenu" hidden></div>
@@ -39,7 +40,7 @@
       </div>
     </main>
 
-    <script src="/js/catalog.js?v=1"></script>
-    <script src="/js/browse.js?v=1"></script>
+    <script src="/js/catalog.js?v=2"></script>
+    <script src="/js/browse.js?v=2"></script>
   </body>
 </html>

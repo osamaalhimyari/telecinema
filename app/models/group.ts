@@ -29,6 +29,14 @@ export default class Group extends BaseModel {
   @column()
   declare isLegacy: boolean
 
+  /**
+   * A public group is listed to every signed-in user, who can join it with one
+   * click (no invite). Only the owner can switch it; the legacy group never is.
+   * sqlite / MySQL return 0/1, so the value is read as a real boolean.
+   */
+  @column({ consume: (v) => Boolean(Number(v)) })
+  declare isPublic: boolean
+
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
 

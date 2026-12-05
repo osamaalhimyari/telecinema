@@ -23,6 +23,15 @@ async function canStream(ctx: HttpContext, room: Room | null): Promise<boolean> 
   return canSeeRoom(user, room)
 }
 
+/** True when the caller may stream through at least one of these rooms. */
+async function canStreamAny(ctx: HttpContext, rooms: Room[]): Promise<boolean> {
+  if (rooms.length === 0) return canStream(ctx, null)
+  for (const room of rooms) {
+    if (await canStream(ctx, room)) return true
+  }
+  return false
+}
+
 /**
  * Maps a file extension to the matching video MIME type. `.mkv`/`.avi` are
  * served for torrent rooms (the Flutter libmpv player handles them); browsers
@@ -80,8 +89,10 @@ export default class VideosController {
       return response.status(404).send('Video file not found')
     }
 
-    const owner = await Room.findBy('video_filename', filename)
-    if (!(await canStream(ctx, owner))) {
+    // Copied rooms (share links) share the file: any room the caller can see
+    // that plays this file grants access.
+    const owners = await Room.query().where('video_filename', filename)
+    if (!(await canStreamAny(ctx, owners))) {
       return response.status(404).send('Video file not found')
     }
 

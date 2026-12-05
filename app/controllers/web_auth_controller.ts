@@ -8,6 +8,7 @@ import { forgetUser } from '#services/access'
 import { getSetting } from '#services/app_settings'
 import { normalizeLang, translator } from '#services/i18n'
 import AppVersion from '#models/app_version'
+import { roomFromShareToken } from '#services/room_share'
 
 /**
  * Website sign-in with Google (Google Identity Services button). Same token
@@ -74,6 +75,27 @@ export default class WebAuthController {
       code,
       googleClientId: await getSetting<string>('google', 'web_client_id'),
       user,
+      latestApp: await AppVersion.latestPublished(),
+    })
+  }
+
+  /**
+   * GET /r/:token — a copy-room share link. Signed-in users pick one of their
+   * groups and get their own copy (share_room.js, via /api/rooms/shared/*);
+   * everyone else signs in with Google and comes back here. The app opens the
+   * same URL as an app link when installed.
+   */
+  async shareRoom({ params, view, auth }: HttpContext) {
+    const token = String(params.token ?? '')
+    const room = await roomFromShareToken(token)
+    const web = auth.use('web')
+    const user = ((await web.check()) ? web.user : null) as User | null
+    return view.render('pages/share_room', {
+      valid: !!room,
+      roomName: room?.name ?? null,
+      token,
+      googleClientId: await getSetting<string>('google', 'web_client_id'),
+      user: user && !user.isBlocked ? user : null,
       latestApp: await AppVersion.latestPublished(),
     })
   }

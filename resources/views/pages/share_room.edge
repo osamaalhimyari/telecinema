@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}" dir="{{ dir }}" data-theme="{{ theme }}">
+  <head>
+    @include('partials/page_head')
+    <title>Watch Party — {{ t('groups2.shareTitle') }}</title>
+    <link rel="stylesheet" href="/css/pages.css?v=1" />
+    <link rel="stylesheet" href="/css/groups.css?v=3" />
+  </head>
+  <body class="page-join page-share-room">
+    @let(active = 'groups')
+    @include('partials/topnav')
+
+    <main class="page page--narrow">
+      <div class="card join-card share-card" id="sharePage" data-token="{{ token }}" data-signed-in="{{ user ? '1' : '' }}">
+        @if(valid)
+          <div class="share-preview" id="sharePreview">
+            <div class="share-thumb" id="shareThumb" aria-hidden="true">🎬</div>
+            <h1 id="shareRoomName" dir="auto">{{ roomName }}</h1>
+          </div>
+          @if(user)
+            <p>{{ t('groups2.shareText') }}</p>
+            <div class="share-form" id="shareForm">
+              <label class="share-label" for="shareGroup">{{ t('groups2.chooseGroup') }}</label>
+              <select class="input" id="shareGroup" disabled></select>
+              <button class="btn btn--primary" type="button" id="shareCopyBtn" disabled>{{ t('groups2.copyToGroup') }}</button>
+              <p class="muted" id="shareNoGroups" hidden>{{ t('groups2.noGroups') }}</p>
+            </div>
+          @else
+            <p>{{ t('groups2.shareSignIn') }}</p>
+            @if(googleClientId)
+              <div id="g_id_onload"
+                data-client_id="{{ googleClientId }}"
+                data-callback="onGoogleCredential"
+                data-auto_prompt="false"></div>
+              <div class="g_id_signin" data-type="standard" data-theme="{{ theme === 'light' ? 'outline' : 'filled_black' }}" data-text="signin_with" data-shape="pill" data-locale="{{ lang }}"></div>
+              <p class="signin-error" id="signinError" hidden></p>
+              <script>
+                function onGoogleCredential(res) {
+                  fetch('/auth/google', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': '{{ csrfToken }}' },
+                    body: JSON.stringify({ credential: res.credential, next: '/r/' + document.getElementById('sharePage').getAttribute('data-token') }),
+                  })
+                    .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, status: r.status, body: b } }) })
+                    .then(function (r) {
+                      if (r.ok && r.body.redirectTo) return (window.location.href = r.body.redirectTo)
+                      var el = document.getElementById('signinError')
+                      el.textContent = T(r.status === 403 ? 'app.accountBlocked' : r.status === 503 ? 'app.googleNotConfigured' : 'app.signInFailed')
+                      el.hidden = false
+                    })
+                    .catch(function () {
+                      var el = document.getElementById('signinError')
+                      el.textContent = T('app.signInFailed')
+                      el.hidden = false
+                    })
+                }
+              </script>
+              <script src="https://accounts.google.com/gsi/client" async defer></script>
+            @else
+              <p class="signin-error">{{ t('app.googleNotConfigured') }}</p>
+            @end
+          @end
+        @else
+          <h1>{{ t('groups2.shareInvalid') }}</h1>
+          <p>{{ t('groups2.shareInvalidText') }}</p>
+        @end
+        <a class="btn" href="/">{{ dir === 'rtl' ? '›' : '‹' }} {{ t('web.home') }}</a>
+      </div>
+    </main>
+
+    @if(valid && user)
+      <script src="/js/share_room.js?v=1"></script>
+    @end
+  </body>
+</html>

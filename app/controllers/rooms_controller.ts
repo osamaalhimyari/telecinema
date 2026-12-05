@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { unlink, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import Room from '#models/room'
 import User from '#models/user'
 import Group from '#models/group'
 import { authEnforced, canManageRoom, findRoomForUser, isMember, userGroupIds } from '#services/access'
-import { removeRoom } from '#services/room_remover'
+import { removeRoom, unlinkSubtitleIfUnused } from '#services/room_remover'
 import { resolveTelegramPost, isTelegramUrl, TelegramError } from '#services/telegram_resolver'
 import { webSocketToken } from '#services/web_socket_token'
 import { getSetting } from '#services/app_settings'
@@ -681,13 +681,8 @@ export default class RoomsController {
      * A failure to delete is not fatal — the new file uses a slug-based
      * name and will overwrite the old one regardless.
      */
-    if (room.subtitleFilename) {
-      try {
-        await unlink(app.makePath('storage/subtitles', basename(room.subtitleFilename)))
-      } catch {
-        /* file already gone — nothing to clean up */
-      }
-    }
+    // Kept when a copied room (share link) still uses the same file.
+    if (room.subtitleFilename) await unlinkSubtitleIfUnused(room.subtitleFilename, room.id)
 
     const ext = (subtitle.extname || 'srt').toLowerCase()
     // Random part: /subtitles is public, so names must not be guessable.
@@ -804,13 +799,8 @@ export default class RoomsController {
     }
 
     /* Replace any previous subtitle on disk before writing the new one. */
-    if (room.subtitleFilename) {
-      try {
-        await unlink(app.makePath('storage/subtitles', basename(room.subtitleFilename)))
-      } catch {
-        /* file already gone — nothing to clean up */
-      }
-    }
+    // Kept when a copied room (share link) still uses the same file.
+    if (room.subtitleFilename) await unlinkSubtitleIfUnused(room.subtitleFilename, room.id)
 
     // Random part: /subtitles is public, so names must not be guessable.
     const filename = `${room.slug}-${randomUUID().slice(0, 12)}.${ext}`

@@ -294,7 +294,7 @@ export class WatchGroupMemberSchema extends BaseModel {
 }
 
 export class WatchGroupSchema extends BaseModel {
-  static $columns = ['createdAt', 'id', 'inviteCode', 'isLegacy', 'name', 'ownerId', 'updatedAt'] as const
+  static $columns = ['createdAt', 'id', 'inviteCode', 'isLegacy', 'isPublic', 'name', 'ownerId', 'updatedAt'] as const
   $columns = WatchGroupSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
@@ -304,6 +304,8 @@ export class WatchGroupSchema extends BaseModel {
   declare inviteCode: string | null
   @column()
   declare isLegacy: boolean
+  @column()
+  declare isPublic: boolean
   @column()
   declare name: string
   @column()

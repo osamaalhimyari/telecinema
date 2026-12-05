@@ -1,6 +1,7 @@
 /*
  * Group page — the app's GroupPage: Rooms and Favorites tabs, the members
- * sheet (invite link + QR, remove, rename, delete, leave).
+ * sheet (invite link + QR, public switch, remove, rename, delete, leave), and
+ * a copy-room share link per room.
  *
  * Rooms tab like the app's RoomsPage: search, filter chips (All, starred,
  * Recent, categories present), live viewer counts, star per room. Stars and
@@ -79,6 +80,7 @@
       .then(function (d) {
         group = d.group
         document.getElementById('groupName').textContent = group.name
+        document.getElementById('publicBadge').hidden = !group.isPublic
         document.title = 'Watch Party — ' + group.name
         document.getElementById('memberAvatars').innerHTML = group.members.slice(0, 4).map(avatar).join('')
         document.getElementById('memberCount').textContent =
@@ -193,6 +195,7 @@
           '<div class="room-thumb">' + thumb +
           (r.hasPassword ? '<span class="lock-badge" title="' + esc(T('app.passwordProtected')) + '">🔒</span>' : '') +
           (r.roomType === 'external' ? '<span class="room-badge">' + esc(T('app.externalBadge')) + '</span>' : '') +
+          '<button class="share-btn" type="button" data-share="' + esc(r.slug) + '" title="' + esc(T('groups2.copyRoomLink')) + '" aria-label="' + esc(T('groups2.copyRoomLink')) + '">🔗</button>' +
           '<button class="star-btn' + (isStarred(r.slug) ? ' is-on' : '') + '" type="button" data-star="' + esc(r.slug) + '" aria-label="★">' +
           (isStarred(r.slug) ? '★' : '☆') + '</button>' +
           '<span class="viewer-badge' + (n > 0 ? ' is-live' : '') + '"><span class="live-dot"></span><span class="viewer-count">' + n +
@@ -206,7 +209,46 @@
       .join('')
   }
 
+  /** Error text for app.* codes, then this feature's groups2.* codes. */
+  function errMsg(err) {
+    var code = String((err && err.message) || '').replace(/_([a-z])/g, function (_, c) {
+      return c.toUpperCase()
+    })
+    if (window.I18N && window.I18N['app.' + code]) return window.I18N['app.' + code]
+    if (window.I18N && window.I18N['groups2.' + code]) return window.I18N['groups2.' + code]
+    return T('common.error')
+  }
+
+  /** Copy-room share link: create it and copy it (share sheet as fallback). */
+  function shareRoomLink(slug, name) {
+    api('POST', '/api/rooms/' + encodeURIComponent(slug) + '/share-link')
+      .then(function (d) {
+        return navigator.clipboard.writeText(d.url).then(
+          function () {
+            toast(T('common.copied'), 'success')
+          },
+          function () {
+            if (navigator.share) return navigator.share({ title: name, url: d.url }).catch(function () {})
+            toast(d.url)
+          }
+        )
+      })
+      .catch(function (err) {
+        toast(errMsg(err), 'error')
+      })
+  }
+
   grid.addEventListener('click', function (e) {
+    var share = e.target.closest('[data-share]')
+    if (share) {
+      e.preventDefault()
+      var slug = share.getAttribute('data-share')
+      var room = rooms.filter(function (r) {
+        return r.slug === slug
+      })[0]
+      shareRoomLink(slug, room ? room.name : '')
+      return
+    }
     var star = e.target.closest('[data-star]')
     if (star) {
       e.preventDefault()
@@ -353,6 +395,15 @@
         html += '<button class="btn btn--primary" data-act="reset">' + esc(T('app.createInvite')) + '</button>'
       }
       html += '</div>'
+      if (!group.isLegacy) {
+        html +=
+          '<div class="public-box card"><div class="public-row">' +
+          '<div class="list-row-main"><div class="list-row-title" id="publicLabel">🌐 ' + esc(T('groups2.publicSwitch')) + '</div>' +
+          '<p class="muted">' + esc(T('groups2.publicSwitchHint')) + '</p></div>' +
+          '<button class="switch" type="button" role="switch" data-act="public" aria-labelledby="publicLabel" aria-checked="' +
+          (group.isPublic ? 'true' : 'false') + '"></button>' +
+          '</div></div>'
+      }
     }
     html += '<div class="list card">'
     group.members.forEach(function (m) {
@@ -411,6 +462,18 @@
       api('DELETE', '/api/groups/' + groupId + '/invite').then(loadGroup).catch(function (err) {
         toast(errText(err), 'error')
       })
+    } else if (act === 'public') {
+      var next = !group.isPublic
+      btn.disabled = true
+      api('PATCH', '/api/groups/' + groupId, { isPublic: next })
+        .then(function () {
+          toast(T(next ? 'groups2.nowPublic' : 'groups2.nowPrivate'), 'success')
+          return loadGroup()
+        })
+        .catch(function (err) {
+          btn.disabled = false
+          toast(errMsg(err), 'error')
+        })
     } else if (act === 'rename') {
       prompt({
         title: T('app.renameGroup'),
