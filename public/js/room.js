@@ -3454,10 +3454,13 @@
       refreshIndicator()
     }
 
-    // Clips that are not webm (the app sends AAC in MP4) cannot be streamed
-    // through MediaSource here: collect them and play the whole clip at the end.
+    // Web senders stream live (webm, or fragmented MP4 from MediaRecorder,
+    // which carries its codec). The app sends whole AAC clips ('audio/aac'):
+    // collect those and play the clip at the end, as the app itself does.
+    var MP4_STREAM = 'audio/mp4; codecs="mp4a.40.2"'
     function isStreamable(mimeType) {
-      return !mimeType || /webm/i.test(mimeType)
+      if (!mimeType || /webm/i.test(mimeType)) return true
+      return /^audio\/mp4;\s*codecs=/i.test(mimeType) && window.MediaSource.isTypeSupported(MP4_STREAM)
     }
 
     function createBufferedPlayer(id, mimeType, name) {
@@ -3511,6 +3514,7 @@
       mediaSource.addEventListener('sourceopen', function () {
         if (voicePlayers[id] !== p) return
         var type = mimeType || 'audio/webm;codecs=opus'
+        if (/^audio\/mp4/i.test(type)) type = MP4_STREAM
         if (!window.MediaSource.isTypeSupported(type)) {
           type = 'audio/webm;codecs=opus'
         }
