@@ -6,6 +6,14 @@ export type ScannedRoutes = {
   ALL: {
     'home': { paramsTuple?: []; params?: {} }
     'web.auth.google': { paramsTuple?: []; params?: {} }
+    'web.group': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'web.browse': { paramsTuple?: []; params?: {} }
+    'web.title': { paramsTuple: [ParamValue,ParamValue]; params: {'type': ParamValue,'id': ParamValue} }
+    'web.cinemaTitle': { paramsTuple: [ParamValue,ParamValue]; params: {'type': ParamValue,'id': ParamValue} }
+    'web.favorites': { paramsTuple?: []; params?: {} }
+    'web.settings': { paramsTuple?: []; params?: {} }
+    'web.downloads': { paramsTuple?: []; params?: {} }
+    'web.memes': { paramsTuple?: []; params?: {} }
     'web.logout': { paramsTuple?: []; params?: {} }
     'web.join': { paramsTuple: [ParamValue]; params: {'code': ParamValue} }
     'rooms.create': { paramsTuple?: []; params?: {} }
@@ -112,6 +120,14 @@ export type ScannedRoutes = {
   }
   GET: {
     'home': { paramsTuple?: []; params?: {} }
+    'web.group': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'web.browse': { paramsTuple?: []; params?: {} }
+    'web.title': { paramsTuple: [ParamValue,ParamValue]; params: {'type': ParamValue,'id': ParamValue} }
+    'web.cinemaTitle': { paramsTuple: [ParamValue,ParamValue]; params: {'type': ParamValue,'id': ParamValue} }
+    'web.favorites': { paramsTuple?: []; params?: {} }
+    'web.settings': { paramsTuple?: []; params?: {} }
+    'web.downloads': { paramsTuple?: []; params?: {} }
+    'web.memes': { paramsTuple?: []; params?: {} }
     'web.join': { paramsTuple: [ParamValue]; params: {'code': ParamValue} }
     'rooms.create': { paramsTuple?: []; params?: {} }
     'rooms.downloadProgress': { paramsTuple: [ParamValue]; params: {'jobId': ParamValue} }
@@ -158,6 +174,14 @@ export type ScannedRoutes = {
   }
   HEAD: {
     'home': { paramsTuple?: []; params?: {} }
+    'web.group': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'web.browse': { paramsTuple?: []; params?: {} }
+    'web.title': { paramsTuple: [ParamValue,ParamValue]; params: {'type': ParamValue,'id': ParamValue} }
+    'web.cinemaTitle': { paramsTuple: [ParamValue,ParamValue]; params: {'type': ParamValue,'id': ParamValue} }
+    'web.favorites': { paramsTuple?: []; params?: {} }
+    'web.settings': { paramsTuple?: []; params?: {} }
+    'web.downloads': { paramsTuple?: []; params?: {} }
+    'web.memes': { paramsTuple?: []; params?: {} }
     'web.join': { paramsTuple: [ParamValue]; params: {'code': ParamValue} }
     'rooms.create': { paramsTuple?: []; params?: {} }
     'rooms.downloadProgress': { paramsTuple: [ParamValue]; params: {'jobId': ParamValue} }

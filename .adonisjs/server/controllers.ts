@@ -30,4 +30,5 @@ export const controllers = {
   Rooms: () => import('#controllers/rooms_controller'),
   Videos: () => import('#controllers/videos_controller'),
   WebAuth: () => import('#controllers/web_auth_controller'),
+  WebPages: () => import('#controllers/web_pages_controller'),
 }
