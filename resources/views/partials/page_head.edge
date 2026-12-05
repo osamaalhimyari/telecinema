@@ -1,0 +1,13 @@
+{{--
+  Shared <head> pieces for website pages: theme + language, stylesheets and
+  the UI helpers (T(), api(), toast()). Use with <html lang="{{ lang }}"
+  dir="{{ dir }}" data-theme="{{ theme }}">.
+--}}
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+@include('partials/head_icons')
+<link rel="stylesheet" href="/css/app.css?v=27" />
+<link rel="stylesheet" href="/css/ui.css?v=1" />
+<script>window.I18N = {{{ i18nJson() }}}; window.LANG = "{{ lang }}"; window.WS_TOKEN = "{{ wsToken || '' }}";</script>
+<script src="/js/ui.js?v=1"></script>
+<script src="/js/guard.js?v=21"></script>

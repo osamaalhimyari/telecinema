@@ -1,0 +1,417 @@
+/* ==========================================================================
+   Website foundation: light theme, Arabic (RTL), top navigation and the
+   shared building blocks the app-like pages use (tabs, sheets, chips, lists).
+   Loaded after app.css by partials/page_head.edge.
+   ========================================================================== */
+
+/* ---- Light theme (dark is the default in app.css :root) ----------------- */
+
+html[data-theme='light'] {
+  --bg: #f2f4f9;
+  --surface: #ffffff;
+  --surface-2: #eef1f6;
+  --border: #dde2ea;
+  --text: #1b2230;
+  --text-dim: #5d6676;
+  --accent: #0f9e8e;
+  --accent-dim: #0b7f72;
+  --live: #16a34a;
+  --danger: #dc2626;
+  color-scheme: light;
+}
+html[data-theme='dark'] {
+  color-scheme: dark;
+}
+html[data-theme='light'] .player,
+html[data-theme='light'] .player-video {
+  background: #000;
+}
+html[data-theme='light'] .toast {
+  background: #1b2230;
+  color: #fff;
+}
+
+/* ---- Arabic ------------------------------------------------------------- */
+
+html[lang='ar'] body {
+  font-family: 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif;
+  letter-spacing: 0;
+}
+/* The video timeline always runs left to right, like the app. */
+html[dir='rtl'] .player,
+html[dir='rtl'] .controls,
+html[dir='rtl'] .seek-row {
+  direction: ltr;
+}
+
+/* ---- Top navigation ----------------------------------------------------- */
+
+.topnav {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.topnav-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.topnav-brand .brand-mark {
+  color: var(--accent);
+  font-size: 1.2rem;
+}
+.topnav-tabs {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+  justify-content: center;
+}
+.topnav-tab {
+  padding: 7px 14px;
+  border-radius: 999px;
+  color: var(--text-dim);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.topnav-tab:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.topnav-tab.is-active {
+  background: var(--accent);
+  color: #06201d;
+}
+.topnav-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+.topnav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.topnav-icon:hover {
+  background: var(--surface-2);
+}
+.topnav-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+html[dir='rtl'] .topnav-user {
+  padding: 4px 4px 4px 10px;
+}
+.topnav-user.is-active,
+.topnav-user:hover {
+  background: var(--surface-2);
+}
+.topnav-user img,
+.topnav-user-initial {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.topnav-user-initial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: #06201d;
+  font-weight: 700;
+}
+@media (max-width: 760px) {
+  .topnav {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+  .topnav-tabs {
+    order: 3;
+    flex-basis: 100%;
+  }
+  .topnav-tab span,
+  .topnav-user-name {
+    display: none;
+  }
+  .topnav-tab {
+    flex: 1;
+    text-align: center;
+  }
+}
+
+/* ---- Page frame ---------------------------------------------------------- */
+
+.page {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 20px;
+}
+.page-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.page-head h1 {
+  font-size: 1.4rem;
+  margin-inline-end: auto;
+}
+
+/* ---- Building blocks ----------------------------------------------------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn:hover {
+  background: var(--surface-2);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #06201d;
+}
+.btn--primary:hover {
+  background: var(--accent-dim);
+}
+.btn--danger {
+  color: var(--danger);
+}
+.btn--small {
+  padding: 5px 10px;
+  font-size: 0.85rem;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.chip {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.chip.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #06201d;
+  font-weight: 600;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+.tab {
+  padding: 10px 16px;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.tab.is-active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.field label {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+.input {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+}
+.input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+}
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.list-row:last-child {
+  border-bottom: 0;
+}
+.list-row-main {
+  flex: 1;
+  min-width: 0;
+}
+.list-row-title {
+  font-weight: 600;
+}
+.list-row-sub {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+.avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: #06201d;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.avatar-stack {
+  display: inline-flex;
+}
+.avatar-stack .avatar {
+  width: 26px;
+  height: 26px;
+  font-size: 0.75rem;
+  border: 2px solid var(--surface);
+  margin-inline-start: -8px;
+}
+.avatar-stack .avatar:first-child {
+  margin-inline-start: 0;
+}
+
+.empty {
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--text-dim);
+}
+.muted {
+  color: var(--text-dim);
+}
+
+/* Dialog / bottom sheet (use <dialog class="sheet">). */
+dialog.sheet {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  padding: 0;
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100vh - 40px);
+}
+dialog.sheet::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+.sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.sheet-head h2 {
+  font-size: 1.05rem;
+  flex: 1;
+}
+.sheet-body {
+  padding: 16px;
+  overflow: auto;
+  max-height: calc(100vh - 160px);
+}
+.sheet-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.spinner {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 3px solid var(--surface-2);
+  border-top-color: var(--accent);
+  animation: uiSpin 0.8s linear infinite;
+  margin: 30px auto;
+}
+@keyframes uiSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Badges drawn over thumbnails keep light text in both themes. */
+.viewer-badge,
+.lock-badge {
+  color: #fff;
+}

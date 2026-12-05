@@ -1,0 +1,40 @@
+{{--
+  The website's main navigation, like the app's bottom tabs: Groups, Browse,
+  Favorites; plus language, theme, the app download and the account.
+  Pass `active` = 'groups' | 'browse' | 'favorites' | 'settings'.
+--}}
+<header class="topnav">
+  <a class="topnav-brand" href="/">
+    <span class="brand-mark">◐</span>
+    <span class="brand-name">Watch Party</span>
+  </a>
+  @if(user)
+    <nav class="topnav-tabs" aria-label="{{ t('common.main_menu') }}">
+      <a class="topnav-tab {{ active === 'groups' ? 'is-active' : '' }}" href="/">👥 <span>{{ t('common.groups') }}</span></a>
+      @if(pageReady('browse'))
+        <a class="topnav-tab {{ active === 'browse' ? 'is-active' : '' }}" href="/browse">🎬 <span>{{ t('common.browse') }}</span></a>
+      @end
+      @if(pageReady('favorites'))
+        <a class="topnav-tab {{ active === 'favorites' ? 'is-active' : '' }}" href="/favorites">❤ <span>{{ t('common.favorites') }}</span></a>
+      @end
+    </nav>
+  @end
+  <div class="topnav-actions">
+    <div id="opsSlot"></div>
+    @if(latestApp)
+      <a class="topnav-icon" href="/api/app/download/{{ latestApp.id }}" download title="{{ t('common.get_app') }} v{{ latestApp.versionName }}">⬇</a>
+    @end
+    <button class="topnav-icon" type="button" data-set-lang="{{ lang === 'ar' ? 'en' : 'ar' }}" title="{{ t('common.language') }}">{{ lang === 'ar' ? 'EN' : 'ع' }}</button>
+    <button class="topnav-icon" type="button" data-toggle-theme title="{{ t('common.theme') }}">{{ theme === 'light' ? '☾' : '☀' }}</button>
+    @if(user)
+      <a class="topnav-user {{ active === 'settings' ? 'is-active' : '' }}" href="{{ pageReady('settings') ? '/settings' : '#' }}" title="{{ t('common.settings') }}">
+        @if(user.avatarUrl)
+          <img src="{{ user.avatarUrl }}" alt="" referrerpolicy="no-referrer" />
+        @else
+          <span class="topnav-user-initial">{{ (user.displayName || '?').charAt(0).toUpperCase() }}</span>
+        @end
+        <span class="topnav-user-name">{{ user.displayName }}</span>
+      </a>
+    @end
+  </div>
+</header>

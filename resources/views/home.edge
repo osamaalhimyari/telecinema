@@ -1,124 +1,53 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ lang }}" dir="{{ dir }}" data-theme="{{ theme }}">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    @include('partials/head_icons')
-    <title>Watch Party — Rooms</title>
-    <link rel="stylesheet" href="/css/app.css?v=22" />
-    <script src="/js/guard.js?v=21"></script>
+    @include('partials/page_head')
+    <title>Watch Party — {{ t('app.groupsTitle') }}</title>
+    <link rel="stylesheet" href="/css/groups.css?v=1" />
   </head>
-  <body class="page-home">
+  <body class="page-groups">
     @include('partials/flash')
+    @let(active = 'groups')
+    @include('partials/topnav')
 
-    <header class="site-header">
-      <div class="site-header-row">
-        <div class="brand">
-          <span class="brand-mark">◐</span>
-          <span class="brand-name">Watch Party</span>
-        </div>
-        <div class="site-header-actions">
-          @if(latestApp)
-            <a
-              class="btn-ghost"
-              href="/api/app/download/{{ latestApp.id }}"
-              download
-              title="Download the Android app (v{{ latestApp.versionName }})"
-            >⬇ Get the app <span class="app-version-tag">v{{ latestApp.versionName }}</span></a>
-          @end
-          @if(user)
-            <span class="user-chip" title="{{ user.email }}">
-              @if(user.avatarUrl)
-                <img class="user-chip-avatar" src="{{ user.avatarUrl }}" alt="" referrerpolicy="no-referrer" />
-              @end
-              {{ user.displayName }}
-            </span>
-            <form method="POST" action="/logout" class="inline-form">
-              {{ csrfField() }}
-              <button class="btn-ghost" type="submit">Sign out</button>
-            </form>
-            <a class="btn-primary" href="/create">＋ Create a room</a>
-          @end
-        </div>
-      </div>
-      <p class="brand-tagline">Pick a room and watch in perfect sync with everyone else inside.</p>
-      <div class="home-toolbar">
-        <input class="home-search" id="homeSearch" type="search" placeholder="Search rooms…" autocomplete="off" />
-        <div class="home-sort">
-          <button class="sort-btn is-active" data-sort="newest" type="button">Newest</button>
-          <button class="sort-btn" data-sort="name" type="button">Name</button>
-          <button class="sort-btn" data-sort="active" type="button">Active</button>
-        </div>
-      </div>
-    </header>
-
-    <main class="home-main">
+    <main class="page">
       @if(signInRequired)
         <div class="empty-state signin-panel">
-          <h2>Sign in to see your rooms</h2>
-          <p>Rooms are private to your groups. Sign in with your Google account.</p>
+          <h2>{{ t('app.continueWithGoogle') }}</h2>
+          <p>{{ t('app.groupPrivateHint') }}</p>
           @if(googleClientId)
             <div id="g_id_onload"
               data-client_id="{{ googleClientId }}"
               data-callback="onGoogleCredential"
               data-auto_prompt="false"></div>
-            <div class="g_id_signin" data-type="standard" data-theme="filled_black" data-text="signin_with" data-shape="pill"></div>
+            <div class="g_id_signin" data-type="standard" data-theme="filled_black" data-text="signin_with" data-shape="pill" data-locale="{{ lang }}"></div>
             <p class="signin-error" id="signinError" hidden></p>
           @else
-            <p class="signin-error">Google sign-in is not configured yet (admin → Settings → Google sign-in).</p>
+            <p class="signin-error">{{ t('app.googleNotConfigured') }}</p>
           @end
         </div>
-      @elseif(rooms.length)
-        <section class="room-grid">
-          @each(room in rooms)
-            <a class="room-card" href="/room/{{ room.slug }}" data-room-name="{{ room.name.toLowerCase() }}" data-room-created="{{ room.createdAt.toMillis() }}" data-room-slug="{{ room.slug }}">
-              <div class="room-thumb">
-                <img
-                  class="room-thumb-img"
-                  src="/thumbnails/{{ room.thumbnailFilename }}"
-                  alt="{{ room.name }}"
-                  loading="lazy"
-                  onerror="this.classList.add('is-broken')"
-                />
-                @if(room.thumbnailFilename === '')
-                  <span class="room-thumb-fallback" aria-hidden="true">🎬</span>
-                @end
-                @if(room.hasPassword)
-                  <span class="lock-badge" title="Password protected">🔒</span>
-                @end
-                <span class="room-card-live" data-slug="{{ room.slug }}"></span>
-                <span class="viewer-badge" data-slug="{{ room.slug }}">
-                  <span class="live-dot"></span>
-                  <span class="viewer-count">0</span>
-                  <span class="viewer-label">watching</span>
-                </span>
-              </div>
-              <div class="room-card-body">
-                <div class="room-card-body-left">
-                  <h2 class="room-card-title">{{ room.name }}</h2>
-                  <span class="room-card-meta">
-                    @if(groupNames[room.groupId])
-                      <span class="room-card-group">{{ groupNames[room.groupId] }}</span><span class="room-card-meta-dot">·</span>
-                    @end
-                    {{ room.createdAgo }}
-                    @if(room.viewCount > 0)
-                      <span class="room-card-meta-dot">·</span>{{ room.viewCountLabel }}
-                    @end
-                  </span>
-                </div>
-                <span class="room-card-cta">Enter ›</span>
-              </div>
-            </a>
-          @end
-        </section>
       @else
-        <div class="empty-state">
-          <h2>No rooms yet</h2>
-          <p>Create the first room to get started.</p>
-          <a class="btn-primary" href="/create">＋ Create a room</a>
+        <div class="page-head">
+          <h1>{{ t('app.groupsTitle') }}</h1>
+          <button class="btn" type="button" id="joinGroupBtn">🔗 {{ t('app.joinGroup') }}</button>
+          <button class="btn btn--primary" type="button" id="newGroupBtn">＋ {{ t('app.newGroup') }}</button>
         </div>
+        <div id="groupList" class="group-list"><div class="spinner"></div></div>
       @end
     </main>
+
+    <dialog class="sheet" id="nameDialog">
+      <form method="dialog" id="nameForm">
+        <div class="sheet-head"><h2 id="nameDialogTitle"></h2></div>
+        <div class="sheet-body">
+          <input class="input" id="nameInput" maxlength="60" required />
+        </div>
+        <div class="sheet-foot">
+          <button class="btn" value="cancel" type="button" data-close>{{ t('app.cancel') }}</button>
+          <button class="btn btn--primary" value="ok" id="nameOk">{{ t('app.create') }}</button>
+        </div>
+      </form>
+    </dialog>
 
     @if(signInRequired && googleClientId)
       <script>
@@ -132,29 +61,16 @@
             .then(function (r) {
               if (r.ok && r.body.redirectTo) return (window.location.href = r.body.redirectTo)
               var el = document.getElementById('signinError')
-              el.textContent = (r.body && r.body.error) || 'Sign-in failed.'
+              el.textContent = (r.body && r.body.error) || T('app.signInFailed')
               el.hidden = false
             })
         }
       </script>
       <script src="https://accounts.google.com/gsi/client" async defer></script>
     @end
-    <script src="/socket.io/socket.io.js"></script>
-    <script>
-      window.WS_TOKEN = "{{ wsToken }}"
-      window.showToast = function (message, type) {
-        var t = document.createElement('div')
-        t.className = 'toast' + (type ? ' toast--' + type : '')
-        t.textContent = message
-        document.body.appendChild(t)
-        t.offsetHeight
-        t.classList.add('is-visible')
-        setTimeout(function () {
-          t.classList.remove('is-visible')
-          setTimeout(function () { t.remove() }, 300)
-        }, 4000)
-      }
-    </script>
-    <script src="/js/home.js"></script>
+    @if(!signInRequired)
+      <script src="/socket.io/socket.io.js"></script>
+      <script src="/js/groups.js?v=1"></script>
+    @end
   </body>
 </html>

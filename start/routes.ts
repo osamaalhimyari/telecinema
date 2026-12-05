@@ -75,6 +75,19 @@ router.get('/', [RoomsController, 'index']).as('home')
  * Website sign-in with Google, sign-out, and group invite links.
  */
 router.post('/auth/google', [WebAuthController, 'google']).as('web.auth.google')
+
+/*
+| Website pages that mirror the app's screens (shells; data comes from /api).
+*/
+const WebPagesController = () => import('#controllers/web_pages_controller')
+router.get('/group/:id', [WebPagesController, 'group']).as('web.group').where('id', router.matchers.number())
+router.get('/browse', [WebPagesController, 'browse']).as('web.browse')
+router.get('/title/:type/:id', [WebPagesController, 'title']).as('web.title')
+router.get('/cinema/title/:type/:id', [WebPagesController, 'cinemaTitle']).as('web.cinemaTitle')
+router.get('/favorites', [WebPagesController, 'favorites']).as('web.favorites')
+router.get('/settings', [WebPagesController, 'settings']).as('web.settings')
+router.get('/downloads', [WebPagesController, 'downloads']).as('web.downloads')
+router.get('/memes', [WebPagesController, 'memes']).as('web.memes')
 router.post('/logout', [WebAuthController, 'logout']).as('web.logout')
 router.get('/join/:code', [WebAuthController, 'join']).as('web.join')
 
@@ -360,5 +373,6 @@ router
 router.get('/browse/start', [BrowseController, 'start']).as('browse.start')
 router.get('/browse/video', [BrowseController, 'video']).as('browse.video')
 router.any('/browse/p/*', [BrowseController, 'proxy']).as('browse.proxy')
+
 
 

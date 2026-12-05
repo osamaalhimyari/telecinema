@@ -73,28 +73,17 @@ async function groupsOf(user: User | null) {
 
 export default class RoomsController {
   /**
-   * Home page — list every available room as a grid of cards.
+   * Home page — the app's Groups screen: my groups (the list itself is loaded
+   * by public/js/groups.js from /api/groups), or the Google sign-in.
    */
   async index({ view, auth }: HttpContext) {
     const user = webUser(auth)
-    const query = Room.query().orderBy('id', 'desc')
-    if (user) {
-      const ids = [...(await userGroupIds(user.id))]
-      query.whereIn('group_id', ids.length ? ids : [-1])
-    } else if (authEnforced()) {
-      query.where('id', -1)
-    }
-    const rooms = await query
-    const groups = user ? await groupsOf(user) : []
-    const groupNames = Object.fromEntries(groups.map((g) => [g.id, g.name]))
-    // The newest published Android build, so the home header can offer a direct
+    // The newest published Android build, so the header can offer a direct
     // APK download. Null when nothing has been published yet (button hidden).
     const latestApp = await AppVersion.latestPublished()
     return view.render('home', {
-      rooms,
       latestApp,
       user,
-      groupNames,
       signInRequired: !user && authEnforced(),
       googleClientId: await getSetting<string>('google', 'web_client_id'),
       wsToken: await webSocketToken(user),

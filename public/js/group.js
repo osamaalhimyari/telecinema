@@ -1,0 +1,452 @@
+/*
+ * Group page — the app's GroupPage: Rooms and Favorites tabs, the members
+ * sheet (invite link + QR, remove, rename, delete, leave).
+ *
+ * Rooms tab like the app's RoomsPage: search, filter chips (All, starred,
+ * Recent, categories present), live viewer counts, star per room. Stars and
+ * recents are kept on this device, per user, like the app.
+ */
+;(function () {
+  'use strict'
+
+  var page = document.getElementById('groupPage')
+  if (!page) return
+  var groupId = Number(page.getAttribute('data-group-id'))
+  var userId = page.getAttribute('data-user-id') || 'anon'
+  var group = null
+  var rooms = []
+  var counts = {}
+  var filter = 'all'
+  var query = ''
+
+  /* ---- Local stars / recents (per user, like the app) ------------------- */
+
+  var STAR_KEY = 'wp_stars_' + userId
+  var RECENT_KEY = 'wp_recent_' + userId
+  function readList(key) {
+    try {
+      return JSON.parse(localStorage.getItem(key) || '[]')
+    } catch (e) {
+      return []
+    }
+  }
+  function writeList(key, list) {
+    try {
+      localStorage.setItem(key, JSON.stringify(list))
+    } catch (e) {}
+  }
+  function isStarred(slug) {
+    return readList(STAR_KEY).indexOf(slug) >= 0
+  }
+  function toggleStar(slug) {
+    var list = readList(STAR_KEY)
+    var i = list.indexOf(slug)
+    if (i >= 0) list.splice(i, 1)
+    else list.push(slug)
+    writeList(STAR_KEY, list)
+  }
+
+  /* ---- Tabs ------------------------------------------------------------- */
+
+  var favLoaded = false
+  document.querySelectorAll('.tab[data-tab]').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      document.querySelectorAll('.tab[data-tab]').forEach(function (t) {
+        t.classList.toggle('is-active', t === tab)
+      })
+      var fav = tab.getAttribute('data-tab') === 'favorites'
+      document.getElementById('roomsPane').hidden = fav
+      document.getElementById('favoritesPane').hidden = !fav
+      if (fav && !favLoaded) loadFavorites()
+    })
+  })
+
+  /* ---- Group + members --------------------------------------------------- */
+
+  function avatar(m) {
+    if (m.avatarUrl) return '<img class="avatar" src="' + esc(m.avatarUrl) + '" alt="" referrerpolicy="no-referrer" />'
+    return '<span class="avatar">' + esc((m.name || '?').charAt(0).toUpperCase()) + '</span>'
+  }
+
+  function noAccess() {
+    page.innerHTML =
+      '<div class="empty"><h2>' + esc(T('app.groupNoAccess')) + '</h2><p>' + esc(T('app.groupNoAccessHint')) +
+      '</p><a class="btn" href="/">' + esc(T('app.goBack')) + '</a></div>'
+  }
+
+  function loadGroup() {
+    return api('GET', '/api/groups/' + groupId)
+      .then(function (d) {
+        group = d.group
+        document.getElementById('groupName').textContent = group.name
+        document.title = 'Watch Party — ' + group.name
+        document.getElementById('memberAvatars').innerHTML = group.members.slice(0, 4).map(avatar).join('')
+        document.getElementById('memberCount').textContent =
+          group.memberCount <= 1 ? T('app.justMe') : group.memberCount + ' ' + T('app.membersCount')
+        if (document.getElementById('membersSheet').open) renderMembers()
+      })
+      .catch(function (err) {
+        if (err.status === 404 || err.status === 403) noAccess()
+        else toast(errText(err), 'error')
+        throw err
+      })
+  }
+
+  /* ---- Rooms ------------------------------------------------------------- */
+
+  var grid = document.getElementById('roomGrid')
+
+  function loadRooms() {
+    return api('GET', '/api/rooms?groupId=' + groupId).then(function (d) {
+      rooms = d.rooms || []
+      rooms.forEach(function (r) {
+        if (counts[r.slug] == null) counts[r.slug] = r.viewerCount || 0
+      })
+      renderFilters()
+      renderRooms()
+    })
+  }
+
+  function renderFilters() {
+    var cats = []
+    rooms.forEach(function (r) {
+      if (r.category && cats.indexOf(r.category) < 0) cats.push(r.category)
+    })
+    var chips = [
+      ['all', T('app.categoryAll')],
+      ['starred', '★ ' + T('app.favorites')],
+      ['recent', '🕘 ' + T('app.recent')],
+    ].concat(
+      cats.map(function (c) {
+        var key = 'app.category' + c.charAt(0).toUpperCase() + c.slice(1)
+        return ['cat:' + c, window.I18N[key] || c]
+      })
+    )
+    document.getElementById('roomFilters').innerHTML = chips
+      .map(function (c) {
+        return '<button class="chip' + (filter === c[0] ? ' is-active' : '') + '" type="button" data-filter="' + esc(c[0]) + '">' + esc(c[1]) + '</button>'
+      })
+      .join('')
+  }
+
+  document.getElementById('roomFilters').addEventListener('click', function (e) {
+    var chip = e.target.closest('[data-filter]')
+    if (!chip) return
+    filter = chip.getAttribute('data-filter')
+    renderFilters()
+    renderRooms()
+  })
+  document.getElementById('roomSearch').addEventListener('input', function (e) {
+    query = e.target.value.trim().toLowerCase()
+    renderRooms()
+  })
+
+  function visibleRooms() {
+    var list = rooms.slice()
+    if (filter === 'starred') {
+      list = list.filter(function (r) {
+        return isStarred(r.slug)
+      })
+    } else if (filter === 'recent') {
+      var recent = readList(RECENT_KEY)
+      list = list
+        .filter(function (r) {
+          return recent.indexOf(r.slug) >= 0
+        })
+        .sort(function (a, b) {
+          return recent.indexOf(a.slug) - recent.indexOf(b.slug)
+        })
+    } else if (filter.indexOf('cat:') === 0) {
+      var cat = filter.slice(4)
+      list = list.filter(function (r) {
+        return r.category === cat
+      })
+    }
+    if (query) {
+      list = list.filter(function (r) {
+        return r.name.toLowerCase().indexOf(query) >= 0
+      })
+    }
+    return list
+  }
+
+  function renderRooms() {
+    if (!rooms.length) {
+      grid.innerHTML =
+        '<div class="empty"><h2>' + esc(T('app.roomsEmpty')) + '</h2><p>' + esc(T('app.roomsEmptyHint')) +
+        '</p><a class="btn btn--primary" href="/create?groupId=' + groupId + '">＋ ' + esc(T('app.createRoom')) + '</a></div>'
+      return
+    }
+    var list = visibleRooms()
+    if (!list.length) {
+      grid.innerHTML = '<div class="empty"><p>' + esc(T('app.roomsNoResults')) + '</p></div>'
+      return
+    }
+    grid.innerHTML = list
+      .map(function (r) {
+        var thumb = r.thumbnailFilename
+          ? '<img class="room-thumb-img" src="/thumbnails/' + esc(r.thumbnailFilename) + '" alt="" loading="lazy" onerror="this.classList.add(\'is-broken\')" />'
+          : '<span class="room-thumb-fallback" aria-hidden="true">🎬</span>'
+        var n = counts[r.slug] || 0
+        return (
+          '<a class="room-card" href="/room/' + esc(r.slug) + '" data-slug="' + esc(r.slug) + '">' +
+          '<div class="room-thumb">' + thumb +
+          (r.hasPassword ? '<span class="lock-badge" title="' + esc(T('app.passwordProtected')) + '">🔒</span>' : '') +
+          (r.roomType === 'external' ? '<span class="room-badge">' + esc(T('app.externalBadge')) + '</span>' : '') +
+          '<button class="star-btn' + (isStarred(r.slug) ? ' is-on' : '') + '" type="button" data-star="' + esc(r.slug) + '" aria-label="★">' +
+          (isStarred(r.slug) ? '★' : '☆') + '</button>' +
+          '<span class="viewer-badge' + (n > 0 ? ' is-live' : '') + '"><span class="live-dot"></span><span class="viewer-count">' + n +
+          '</span> <span class="viewer-label">' + esc(T('app.watching')) + '</span></span>' +
+          '</div>' +
+          '<div class="room-card-body"><div class="room-card-body-left"><h2 class="room-card-title">' + esc(r.name) + '</h2>' +
+          '<span class="room-card-meta">' + esc(timeAgo(r.createdAt) || r.createdAgo || '') + '</span></div></div>' +
+          '</a>'
+        )
+      })
+      .join('')
+  }
+
+  grid.addEventListener('click', function (e) {
+    var star = e.target.closest('[data-star]')
+    if (star) {
+      e.preventDefault()
+      toggleStar(star.getAttribute('data-star'))
+      renderRooms()
+    }
+  })
+
+  // Live viewer counts, like the app's home socket.
+  try {
+    var socket = io({ auth: { token: window.WS_TOKEN || '' } })
+    socket.on('connect', function () {
+      socket.emit('join_home')
+    })
+    socket.on('viewer_counts', function (data) {
+      if (!data || !data.counts) return
+      Object.keys(data.counts).forEach(function (s) {
+        counts[s] = data.counts[s]
+      })
+      renderRooms()
+    })
+    socket.on('viewer_count', function (data) {
+      if (!data || !data.slug) return
+      counts[data.slug] = data.count
+      renderRooms()
+    })
+  } catch (e) {}
+
+  /* ---- Favorites tab ------------------------------------------------------ */
+
+  function titleUrl(f) {
+    var m = f.media || {}
+    var type = encodeURIComponent(m.type || f.mediaType || 'movie')
+    var id = encodeURIComponent(m.id || f.mediaId)
+    return m.source === 'egybest' ? '/cinema/title/' + type + '/' + id : '/title/' + type + '/' + id
+  }
+
+  function loadFavorites() {
+    favLoaded = true
+    var box = document.getElementById('favGrid')
+    api('GET', '/api/favorites?groupId=' + groupId)
+      .then(function (d) {
+        var favs = d.favorites || []
+        if (!favs.length) {
+          box.innerHTML = '<div class="empty"><h2>' + esc(T('app.favoritesEmpty')) + '</h2><p>' + esc(T('app.favoritesEmptyHint')) + '</p></div>'
+          return
+        }
+        box.innerHTML = favs
+          .map(function (f) {
+            var m = f.media || {}
+            return (
+              '<a class="poster-card" href="' + titleUrl(f) + '">' +
+              (m.poster ? '<img src="' + esc(m.poster) + '" alt="" loading="lazy" />' : '<span class="poster-fallback">🎬</span>') +
+              '<button class="poster-heart is-on" type="button" data-unfav="' + esc(f.mediaId) + '" aria-label="♥">♥</button>' +
+              '<span class="poster-name">' + esc(m.name || f.mediaId) + '</span>' +
+              '</a>'
+            )
+          })
+          .join('')
+      })
+      .catch(function (err) {
+        box.innerHTML = '<div class="empty"><p>' + esc(errText(err)) + '</p></div>'
+      })
+  }
+
+  document.getElementById('favGrid').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-unfav]')
+    if (!b) return
+    e.preventDefault()
+    api('DELETE', '/api/favorites/' + encodeURIComponent(b.getAttribute('data-unfav')) + '?groupId=' + groupId)
+      .then(loadFavorites)
+      .catch(function (err) {
+        toast(errText(err), 'error')
+      })
+  })
+
+  /* ---- Prompt / confirm sheet --------------------------------------------- */
+
+  var promptSheet = document.getElementById('promptSheet')
+  var promptInput = document.getElementById('promptInput')
+  var promptOk = document.getElementById('promptOk')
+  var promptAction = null
+  promptSheet.querySelector('[data-close]').onclick = function () {
+    promptSheet.close()
+  }
+  function prompt(opts) {
+    document.getElementById('promptTitle').textContent = opts.title
+    document.getElementById('promptText').textContent = opts.text || ''
+    promptInput.hidden = !opts.input
+    promptInput.value = opts.value || ''
+    promptOk.textContent = opts.ok
+    promptOk.classList.toggle('btn--danger', !!opts.danger)
+    promptAction = opts.action
+    promptSheet.showModal()
+    if (opts.input) promptInput.focus()
+  }
+  document.getElementById('promptForm').addEventListener('submit', function (e) {
+    e.preventDefault()
+    if (!promptAction) return
+    var v = promptInput.value.trim()
+    if (!promptInput.hidden && !v) return
+    promptOk.disabled = true
+    promptAction(v)
+      .then(function () {
+        promptSheet.close()
+      })
+      .catch(function (err) {
+        toast(errText(err), 'error')
+      })
+      .finally(function () {
+        promptOk.disabled = false
+      })
+  })
+
+  /* ---- Members sheet ------------------------------------------------------ */
+
+  var membersSheet = document.getElementById('membersSheet')
+  membersSheet.querySelector('[data-close]').onclick = function () {
+    membersSheet.close()
+  }
+  document.getElementById('membersBtn').onclick = function () {
+    if (!group) return
+    renderMembers()
+    membersSheet.showModal()
+  }
+
+  function renderMembers() {
+    var owner = group.role === 'owner'
+    var html = ''
+    if (owner) {
+      html += '<div class="invite-box card"><div class="list-row-title">' + esc(T('app.inviteMembers')) + '</div>'
+      if (group.invite) {
+        html +=
+          '<p class="muted">' + esc(T('app.inviteHint')) + '</p>' +
+          '<div class="invite-link"><input class="input" readonly value="' + esc(group.invite.url) + '" /></div>' +
+          '<div class="invite-qr" id="inviteQr" title="' + esc(T('app.scanToJoin')) + '"></div>' +
+          '<div class="chips">' +
+          '<button class="btn btn--small" data-act="copy">' + esc(T('app.copyLink')) + '</button>' +
+          (navigator.share ? '<button class="btn btn--small" data-act="share">' + esc(T('app.share')) + '</button>' : '') +
+          '<button class="btn btn--small" data-act="reset">' + esc(T('app.resetInvite')) + '</button>' +
+          '<button class="btn btn--small btn--danger" data-act="disable">' + esc(T('app.disableInvite')) + '</button>' +
+          '</div>'
+      } else {
+        html += '<button class="btn btn--primary" data-act="reset">' + esc(T('app.createInvite')) + '</button>'
+      }
+      html += '</div>'
+    }
+    html += '<div class="list card">'
+    group.members.forEach(function (m) {
+      var you = String(m.id) === String(userId)
+      html +=
+        '<div class="list-row">' + avatar(m) +
+        '<div class="list-row-main"><div class="list-row-title">' + esc(m.name) + (you ? ' <span class="muted">(' + esc(T('app.you')) + ')</span>' : '') + '</div>' +
+        (m.role === 'owner' ? '<div class="list-row-sub">★ ' + esc(T('app.owner')) + '</div>' : '') + '</div>' +
+        (owner && !you ? '<button class="btn btn--small btn--danger" data-remove="' + m.id + '" data-name="' + esc(m.name) + '">' + esc(T('app.remove')) + '</button>' : '') +
+        '</div>'
+    })
+    html += '</div><div class="member-actions">'
+    if (owner) {
+      html +=
+        '<button class="btn" data-act="rename">✎ ' + esc(T('app.renameGroup')) + '</button>' +
+        '<button class="btn btn--danger" data-act="delete" title="' + esc(T('app.deleteGroupHint')) + '">🗑 ' + esc(T('app.deleteGroup')) + '</button>'
+    } else {
+      html += '<button class="btn btn--danger" data-act="leave">⎋ ' + esc(T('app.leaveGroup')) + '</button>'
+    }
+    html += '</div>'
+    document.getElementById('membersBody').innerHTML = html
+    if (group.invite && window.QR) {
+      var box = document.getElementById('inviteQr')
+      if (box) box.innerHTML = window.QR.svg(group.invite.url, 4)
+    }
+  }
+
+  document.getElementById('membersBody').addEventListener('click', function (e) {
+    var rm = e.target.closest('[data-remove]')
+    if (rm) {
+      var uid = rm.getAttribute('data-remove')
+      return prompt({
+        title: T('app.removeMember'),
+        text: rm.getAttribute('data-name') + ' — ' + T('app.removeMemberConfirm'),
+        ok: T('app.remove'),
+        danger: true,
+        action: function () {
+          return api('DELETE', '/api/groups/' + groupId + '/members/' + uid).then(loadGroup)
+        },
+      })
+    }
+    var btn = e.target.closest('[data-act]')
+    if (!btn) return
+    var act = btn.getAttribute('data-act')
+    if (act === 'copy') {
+      navigator.clipboard.writeText(group.invite.url).then(function () {
+        toast(T('common.copied'), 'success')
+      })
+    } else if (act === 'share') {
+      navigator.share({ title: group.name, url: group.invite.url }).catch(function () {})
+    } else if (act === 'reset') {
+      api('POST', '/api/groups/' + groupId + '/invite').then(loadGroup).catch(function (err) {
+        toast(errText(err), 'error')
+      })
+    } else if (act === 'disable') {
+      api('DELETE', '/api/groups/' + groupId + '/invite').then(loadGroup).catch(function (err) {
+        toast(errText(err), 'error')
+      })
+    } else if (act === 'rename') {
+      prompt({
+        title: T('app.renameGroup'),
+        input: true,
+        value: group.name,
+        ok: T('app.save'),
+        action: function (name) {
+          return api('PATCH', '/api/groups/' + groupId, { name: name }).then(loadGroup)
+        },
+      })
+    } else if (act === 'delete') {
+      prompt({
+        title: T('app.deleteGroup'),
+        text: T('app.deleteGroupConfirm') + ' ' + T('app.deleteGroupHint'),
+        ok: T('app.delete'),
+        danger: true,
+        action: function () {
+          return api('DELETE', '/api/groups/' + groupId).then(function () {
+            location.href = '/'
+          })
+        },
+      })
+    } else if (act === 'leave') {
+      prompt({
+        title: T('app.leaveGroup'),
+        text: T('app.leaveGroupConfirm'),
+        ok: T('app.leaveGroup'),
+        danger: true,
+        action: function () {
+          return api('DELETE', '/api/groups/' + groupId + '/members/' + userId).then(function () {
+            location.href = '/'
+          })
+        },
+      })
+    }
+  })
+
+  loadGroup().then(loadRooms).catch(function () {})
+})()
