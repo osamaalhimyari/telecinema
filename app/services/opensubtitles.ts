@@ -14,15 +14,17 @@
 | The legacy API is keyless but insists on a non-empty (X-)User-Agent header.
 */
 
+import { getSettingSync } from '#services/app_settings'
 import { gunzipSync } from 'node:zlib'
 
 /** Base URL of the keyless legacy REST API (same one the mobile app uses). */
-const OPEN_SUBTITLES_BASE = 'https://rest.opensubtitles.org'
+const openSubtitlesBase = () =>
+  getSettingSync<string>('subtitles', 'opensubtitles_base').replace(/\/+$/, '')
 
 /** The legacy API rejects requests without a User-Agent; any token works. */
-const OPEN_SUBTITLES_HEADERS = {
-  'User-Agent': 'TemporaryUserAgent',
-  'X-User-Agent': 'TemporaryUserAgent',
+const openSubtitlesHeaders = () => {
+  const ua = getSettingSync<string>('subtitles', 'user_agent')
+  return { 'User-Agent': ua, 'X-User-Agent': ua }
 }
 
 /** How long to wait on a search/download before giving up. */
@@ -79,7 +81,7 @@ export function buildSearchUrl(params: SubtitleSearchParams): string | null {
     ...(params.episode != null ? [`episode-${params.episode}`] : []),
     `sublanguageid-${params.lang}`,
   ]
-  return `${OPEN_SUBTITLES_BASE}/${parts.join('/')}`
+  return `${openSubtitlesBase()}/${parts.join('/')}`
 }
 
 function asString(value: unknown): string | null {
@@ -136,7 +138,7 @@ export async function searchOpenSubtitles(
   if (!url) return []
 
   const res = await fetch(url, {
-    headers: OPEN_SUBTITLES_HEADERS,
+    headers: openSubtitlesHeaders(),
     redirect: 'follow',
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   })
@@ -206,7 +208,7 @@ export async function downloadOpenSubtitle(downloadLink: string): Promise<Buffer
   }
 
   const res = await fetch(downloadLink, {
-    headers: OPEN_SUBTITLES_HEADERS,
+    headers: openSubtitlesHeaders(),
     redirect: 'follow',
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   })

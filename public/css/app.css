@@ -3292,3 +3292,17 @@ a {
     bottom: 140px;
   }
 }
+
+/* ---- Accounts & groups ------------------------------------------------- */
+.inline-form { display: inline; margin: 0; }
+.user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-dim);
+  font-size: 14px;
+}
+.user-chip-avatar { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; }
+.room-card-group { color: var(--accent); }
+.signin-panel .g_id_signin { display: inline-block; margin-top: 12px; }
+.signin-error { color: var(--danger); margin-top: 12px; }

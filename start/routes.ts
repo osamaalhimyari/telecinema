@@ -9,7 +9,6 @@
 
 import { readFile } from 'node:fs/promises'
 import { middleware } from '#start/kernel'
-import { controllers } from '#generated/controllers'
 import router from '@adonisjs/core/services/router'
 import app from '@adonisjs/core/services/app'
 
@@ -28,6 +27,7 @@ const AdminEmojisController = () => import('#controllers/admin/emojis_controller
 const AdminMemesController = () => import('#controllers/admin/memes_controller')
 const AdminScraperSitesController = () => import('#controllers/admin/scraper_sites_controller')
 const BrowseController = () => import('#controllers/browse_controller')
+const WebAuthController = () => import('#controllers/web_auth_controller')
 const AuthApiController = () => import('#controllers/api/auth_api_controller')
 const GroupsApiController = () => import('#controllers/api/groups_api_controller')
 
@@ -63,9 +63,23 @@ router.get('/.well-known/apple-app-site-association', async ({ response }) => {
 })
 
 /**
- * Home — grid of every available room.
+ * Home — signed out: the Google sign-in page; signed in: the rooms of my groups.
  */
 router.get('/', [RoomsController, 'index']).as('home')
+
+/**
+ * Website sign-in with Google, sign-out, and group invite links.
+ */
+router.post('/auth/google', [WebAuthController, 'google']).as('web.auth.google')
+router.post('/logout', [WebAuthController, 'logout']).as('web.logout')
+router.get('/join/:code', [WebAuthController, 'join']).as('web.join')
+
+/*
+| Everything below on the website needs a signed-in session (webAuth), and
+| every room route checks that the user is a member of the room's group.
+*/
+router
+  .group(() => {
 
 /**
  * Create room — the form for uploading a video and (optionally) a password.
@@ -91,22 +105,6 @@ router.get('/room/:slug', [RoomsController, 'show']).as('rooms.show')
 router.post('/room/:slug/unlock', [RoomsController, 'unlock']).as('rooms.unlock')
 router.post('/room/:slug/delete', [RoomsController, 'destroy']).as('rooms.destroy')
 
-/**
- * Video streaming endpoints with HTTP range-request support — one for files on
- * disk (upload/download rooms), one that streams a torrent room's swarm, and
- * one that proxies a youtube room's resolved googlevideo stream.
- */
-router.get('/video/:filename', [VideosController, 'stream']).as('videos.stream')
-router.get('/stream/:slug', [VideosController, 'streamTorrent']).as('videos.streamTorrent')
-router.get('/youtube/:slug', [VideosController, 'streamYoutube']).as('videos.streamYoutube')
-
-/**
- * Adaptive multi-quality HLS for on-disk file rooms (upload/download). The app
- * opens `/hls/:slug/master.m3u8` and media_kit adapts across the bitrate
- * ladder; segments are served from the same prefix. Additive — the progressive
- * `/video/:filename` route above still serves older app builds unchanged.
- */
-router.get('/hls/:slug/*', [VideosController, 'streamHls']).as('videos.hls')
 
 /**
  * Subtitle endpoints — upload an .srt/.vtt for an external room, and serve
@@ -118,7 +116,20 @@ router
   .post('/room/:slug/subtitle/opensubtitles', [RoomsController, 'attachSubtitle'])
   .as('rooms.subtitle.attach')
 router.put('/room/:slug', [RoomsController, 'update']).as('rooms.update')
+  })
+  .use(middleware.webAuth())
+
 router.get('/subtitles/:filename', [RoomsController, 'streamSubtitle']).as('subtitles.stream')
+
+/**
+ * Media streaming (range requests). Not behind webAuth: the app sends a Bearer
+ * token, the website a session — VideosController checks group membership for
+ * either.
+ */
+router.get('/video/:filename', [VideosController, 'stream']).as('videos.stream')
+router.get('/stream/:slug', [VideosController, 'streamTorrent']).as('videos.streamTorrent')
+router.get('/youtube/:slug', [VideosController, 'streamYoutube']).as('videos.streamYoutube')
+router.get('/hls/:slug/*', [VideosController, 'streamHls']).as('videos.hls')
 
 /*
 |--------------------------------------------------------------------------
@@ -224,28 +235,6 @@ router
 
 /*
 |--------------------------------------------------------------------------
-| Authentication routes (scaffolded — left intact)
-|--------------------------------------------------------------------------
-*/
-
-router
-  .group(() => {
-    router.get('signup', [controllers.NewAccount, 'create'])
-    router.post('signup', [controllers.NewAccount, 'store'])
-
-    router.get('login', [controllers.Session, 'create'])
-    router.post('login', [controllers.Session, 'store'])
-  })
-  .use(middleware.guest())
-
-router
-  .group(() => {
-    router.post('logout', [controllers.Session, 'destroy'])
-  })
-  .use(middleware.auth())
-
-/*
-|--------------------------------------------------------------------------
 | Admin dashboard — in-app version management
 |--------------------------------------------------------------------------
 |
@@ -342,3 +331,4 @@ router
 router.get('/browse/start', [BrowseController, 'start']).as('browse.start')
 router.get('/browse/video', [BrowseController, 'video']).as('browse.video')
 router.any('/browse/p/*', [BrowseController, 'proxy']).as('browse.proxy')
+

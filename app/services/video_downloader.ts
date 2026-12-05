@@ -15,6 +15,7 @@
 |
 */
 
+import { videoExtensionsSync, videoSizeLimitBytes } from '#services/upload_limits'
 import { createWriteStream } from 'node:fs'
 import { mkdir, rename, unlink } from 'node:fs/promises'
 import { Transform } from 'node:stream'
@@ -34,14 +35,14 @@ import Room from '#models/room'
  * Container extensions a downloaded video may end up with — kept in step with
  * `VIDEO_EXTENSIONS` in RoomsController so uploads and links behave alike.
  */
-const VIDEO_EXTENSIONS = ['mp4', 'm4v', 'webm', 'ogv', 'ogg', 'mov']
+const videoExts = () => videoExtensionsSync()
 
 /**
  * Hard ceiling on a downloaded file, matching `MAX_VIDEO_SIZE` in
  * RoomsController. Enforced both from the `Content-Length` header and again
  * from the running byte count, since a server may omit or understate it.
  */
-const MAX_VIDEO_BYTES = 15 * 1024 ** 3
+const maxVideoBytes = () => videoSizeLimitBytes()
 
 /**
  * Maps a response `Content-Type` to a file extension, used when the URL
@@ -367,7 +368,7 @@ async function openVideoStream(
  */
 function resolveExtension(url: URL, contentType: string | null): string {
   const urlExt = extname(url.pathname).replace(/^\./, '').toLowerCase()
-  if (VIDEO_EXTENSIONS.includes(urlExt)) return urlExt
+  if (videoExts().includes(urlExt)) return urlExt
 
   const type = (contentType ?? '').split(';')[0].trim().toLowerCase()
   if (CONTENT_TYPE_EXTENSIONS[type]) return CONTENT_TYPE_EXTENSIONS[type]
@@ -466,7 +467,7 @@ async function runDownload(
     }
 
     if (contentLength != null) {
-      if (contentLength > MAX_VIDEO_BYTES) {
+      if (contentLength > maxVideoBytes()) {
         stream.resume()
         throw new Error('That video is larger than the 15 GB limit.')
       }
@@ -481,7 +482,7 @@ async function runDownload(
     const counter = new Transform({
       transform(chunk: Buffer, _encoding, callback) {
         job.bytesDownloaded += chunk.length
-        if (job.bytesDownloaded > MAX_VIDEO_BYTES) {
+        if (job.bytesDownloaded > maxVideoBytes()) {
           callback(new Error('That video is larger than the 15 GB limit.'))
           return
         }

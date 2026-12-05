@@ -1,7 +1,7 @@
 ;var socketSearch = (function () {
   'use strict'
 
-  var socket = io()
+  var socket = io({ auth: { token: window.WS_TOKEN || '' } })
   var cards = Array.from(document.querySelectorAll('.room-card'))
 
   /* ------------------------------------------------------------------------

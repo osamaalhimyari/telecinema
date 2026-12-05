@@ -26,7 +26,19 @@
               title="Download the Android app (v{{ latestApp.versionName }})"
             >⬇ Get the app <span class="app-version-tag">v{{ latestApp.versionName }}</span></a>
           @end
-          <a class="btn-primary" href="/create">＋ Create a room</a>
+          @if(user)
+            <span class="user-chip" title="{{ user.email }}">
+              @if(user.avatarUrl)
+                <img class="user-chip-avatar" src="{{ user.avatarUrl }}" alt="" referrerpolicy="no-referrer" />
+              @end
+              {{ user.displayName }}
+            </span>
+            <form method="POST" action="/logout" class="inline-form">
+              {{ csrfField() }}
+              <button class="btn-ghost" type="submit">Sign out</button>
+            </form>
+            <a class="btn-primary" href="/create">＋ Create a room</a>
+          @end
         </div>
       </div>
       <p class="brand-tagline">Pick a room and watch in perfect sync with everyone else inside.</p>
@@ -41,7 +53,22 @@
     </header>
 
     <main class="home-main">
-      @if(rooms.length)
+      @if(signInRequired)
+        <div class="empty-state signin-panel">
+          <h2>Sign in to see your rooms</h2>
+          <p>Rooms are private to your groups. Sign in with your Google account.</p>
+          @if(googleClientId)
+            <div id="g_id_onload"
+              data-client_id="{{ googleClientId }}"
+              data-callback="onGoogleCredential"
+              data-auto_prompt="false"></div>
+            <div class="g_id_signin" data-type="standard" data-theme="filled_black" data-text="signin_with" data-shape="pill"></div>
+            <p class="signin-error" id="signinError" hidden></p>
+          @else
+            <p class="signin-error">Google sign-in is not configured yet (admin → Settings → Google sign-in).</p>
+          @end
+        </div>
+      @elseif(rooms.length)
         <section class="room-grid">
           @each(room in rooms)
             <a class="room-card" href="/room/{{ room.slug }}" data-room-name="{{ room.name.toLowerCase() }}" data-room-created="{{ room.createdAt.toMillis() }}" data-room-slug="{{ room.slug }}">
@@ -70,6 +97,9 @@
                 <div class="room-card-body-left">
                   <h2 class="room-card-title">{{ room.name }}</h2>
                   <span class="room-card-meta">
+                    @if(groupNames[room.groupId])
+                      <span class="room-card-group">{{ groupNames[room.groupId] }}</span><span class="room-card-meta-dot">·</span>
+                    @end
                     {{ room.createdAgo }}
                     @if(room.viewCount > 0)
                       <span class="room-card-meta-dot">·</span>{{ room.viewCountLabel }}
@@ -90,8 +120,28 @@
       @end
     </main>
 
+    @if(signInRequired && googleClientId)
+      <script>
+        function onGoogleCredential(res) {
+          fetch('/auth/google', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': '{{ csrfToken }}' },
+            body: JSON.stringify({ credential: res.credential }),
+          })
+            .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b } }) })
+            .then(function (r) {
+              if (r.ok && r.body.redirectTo) return (window.location.href = r.body.redirectTo)
+              var el = document.getElementById('signinError')
+              el.textContent = (r.body && r.body.error) || 'Sign-in failed.'
+              el.hidden = false
+            })
+        }
+      </script>
+      <script src="https://accounts.google.com/gsi/client" async defer></script>
+    @end
     <script src="/socket.io/socket.io.js"></script>
     <script>
+      window.WS_TOKEN = "{{ wsToken }}"
       window.showToast = function (message, type) {
         var t = document.createElement('div')
         t.className = 'toast' + (type ? ' toast--' + type : '')

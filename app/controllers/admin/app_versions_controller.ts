@@ -1,7 +1,7 @@
+import { getSetting } from '#services/app_settings'
 import AppVersion from '#models/app_version'
 import { inspectApk } from '#services/apk_inspector'
 import { io } from '#start/socket'
-import env from '#start/env'
 import app from '@adonisjs/core/services/app'
 import { unlink } from 'node:fs/promises'
 import type { HttpContext } from '@adonisjs/core/http'
@@ -70,7 +70,7 @@ export default class AppVersionsController {
     }
 
     // Guard against publishing a build for the wrong app.
-    const expectedPackage = env.get('APP_ANDROID_PACKAGE')
+    const expectedPackage = await getSetting<string>('app', 'android_package')
     if (expectedPackage && info.packageName !== expectedPackage) {
       return fail(
         `APK package "${info.packageName}" does not match the expected "${expectedPackage}".`

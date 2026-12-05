@@ -1,6 +1,6 @@
+import { getSettingSync } from '#services/app_settings'
 import { Readable } from 'node:stream'
 import type { HttpContext } from '@adonisjs/core/http'
-import env from '#start/env'
 import {
   KEY_COOKIE,
   PROXY_PREFIX,
@@ -60,11 +60,12 @@ const FORWARD_RES = ['content-type', 'content-range', 'accept-ranges', 'cache-co
  * the access key once (it becomes an http-only cookie), then every page and
  * asset is fetched by this server, so sites see the server's IP.
  *
- * Disabled (404) unless BROWSE_PROXY_KEY is set; refused without the key.
+ * Disabled (404) unless the access key is set (admin Settings → In-app
+ * browser, falling back to BROWSE_PROXY_KEY); refused without the key.
  */
 export default class BrowseController {
   private key(): string {
-    return (env.get('BROWSE_PROXY_KEY') ?? '').trim()
+    return (getSettingSync<string>('browser', 'proxy_key') ?? '').trim()
   }
 
   private authorized(request: HttpContext['request']): boolean {

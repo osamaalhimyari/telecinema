@@ -30,6 +30,18 @@
           {{ csrfField() }}
 
           <div class="field">
+            <label class="field-label" for="groupId">Group</label>
+            <select class="field-input" id="groupId" name="groupId" required>
+              @if(groups.length !== 1)
+                <option value="">Choose a group…</option>
+              @end
+              @each(group in groups)
+                <option value="{{ group.id }}">{{ group.name }}</option>
+              @end
+            </select>
+          </div>
+
+          <div class="field">
             <label class="field-label" for="name">Room name</label>
             <input
               class="field-input"
@@ -217,7 +229,8 @@
         input.value = JSON.stringify(selected.length ? selected : ['👍','❤️','😂','😮','🎉','🔥','👏','💯'])
       })()
     </script>
-    <script src="/js/local_media.js?v=1"></script>
+    <script src="/js/local_media.js?v=1"></script>
+
     <script src="/js/create_room.js?v=21"></script>
   </body>
 </html>

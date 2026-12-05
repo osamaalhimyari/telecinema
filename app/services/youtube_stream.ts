@@ -22,6 +22,7 @@
 |
 */
 
+import { ytDlpAccountArgs, ytDlpPathOverride } from '#services/youtube_options'
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -55,8 +56,9 @@ const nodeRequire = createRequire(import.meta.url)
 
 let ytDlpBinCache: string | undefined
 function resolveYtDlpBin(): string {
+  const override = ytDlpPathOverride()
+  if (override) return override
   if (ytDlpBinCache) return ytDlpBinCache
-  if (process.env.YT_DLP_PATH) return (ytDlpBinCache = process.env.YT_DLP_PATH)
   try {
     const pkgDir = dirname(nodeRequire.resolve('youtube-dl-exec/package.json'))
     const names = process.platform === 'win32' ? ['yt-dlp.exe', 'yt-dlp'] : ['yt-dlp']
@@ -88,7 +90,7 @@ function ytDlpGetUrl(watchUrl: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn(
       resolveYtDlpBin(),
-      ['-g', '-f', FORMAT, '--no-playlist', '--no-warnings', watchUrl],
+      ['-g', '-f', FORMAT, '--no-playlist', '--no-warnings', ...ytDlpAccountArgs(), watchUrl],
       { env: { ...process.env, YOUTUBE_DL_SKIP_PYTHON_CHECK: '1' } }
     )
     let out = ''

@@ -24,6 +24,8 @@
 |
 */
 
+import { getSettingSync } from '#services/app_settings'
+import { ytDlpAccountArgs, ytDlpPathOverride, ffmpegPathOverride } from '#services/youtube_options'
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { mkdir, rename, readdir, unlink } from 'node:fs/promises'
@@ -36,10 +38,12 @@ import hash from '@adonisjs/core/services/hash'
 import Room from '#models/room'
 
 /** Hard ceiling on a downloaded file — matches the URL/magnet downloaders. */
-const MAX_VIDEO_SIZE_ARG = '15G'
+/** yt-dlp --max-filesize; admin-editable (Settings → YouTube). */
+const maxFilesizeArg = () => getSettingSync<string>('youtube', 'max_filesize') || '15G'
 
 /** Largest height we ever request when the client did not pick one. */
-const DEFAULT_MAX_HEIGHT = 1080
+/** Default max height; admin-editable (Settings → YouTube). */
+const defaultMaxHeight = () => getSettingSync<number>('youtube', 'max_height')
 
 /**
  * Builds the yt-dlp format selector for a requested max height: prefer an mp4
@@ -49,7 +53,7 @@ const DEFAULT_MAX_HEIGHT = 1080
  * rejected outright; the client picks the height, yt-dlp picks the best ≤ it.
  */
 function buildFormat(maxHeight: number | null): string {
-  const h = maxHeight && maxHeight > 0 ? Math.floor(maxHeight) : DEFAULT_MAX_HEIGHT
+  const h = maxHeight && maxHeight > 0 ? Math.floor(maxHeight) : defaultMaxHeight()
   return `bv*[ext=mp4][height<=?${h}]+ba[ext=m4a]/bv*[height<=?${h}]+ba/b[height<=?${h}]/b`
 }
 
@@ -84,8 +88,9 @@ const nodeRequire = createRequire(import.meta.url)
 
 let ytDlpBinCache: string | undefined
 function resolveYtDlpBin(): string {
+  const override = ytDlpPathOverride()
+  if (override) return override
   if (ytDlpBinCache) return ytDlpBinCache
-  if (process.env.YT_DLP_PATH) return (ytDlpBinCache = process.env.YT_DLP_PATH)
   try {
     const pkgDir = dirname(nodeRequire.resolve('youtube-dl-exec/package.json'))
     const names = process.platform === 'win32' ? ['yt-dlp.exe', 'yt-dlp'] : ['yt-dlp']
@@ -101,8 +106,9 @@ function resolveYtDlpBin(): string {
 
 let ffmpegBinCache: string | null | undefined
 function resolveFfmpegBin(): string | null {
+  const override = ffmpegPathOverride()
+  if (override) return override
   if (ffmpegBinCache !== undefined) return ffmpegBinCache
-  if (process.env.FFMPEG_PATH) return (ffmpegBinCache = process.env.FFMPEG_PATH)
   try {
     // ffmpeg-static's module export is the absolute path to its bundled binary.
     const p = nodeRequire('ffmpeg-static') as string | null
@@ -292,7 +298,8 @@ function runYtDlp(
       '--merge-output-format',
       'mp4',
       '--max-filesize',
-      MAX_VIDEO_SIZE_ARG,
+      maxFilesizeArg(),
+      ...ytDlpAccountArgs(),
       '--newline',
       '--progress-template',
       'download:YTPROG %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s',

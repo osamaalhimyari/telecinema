@@ -804,6 +804,7 @@
     @end
     <script src="/socket.io/socket.io.js"></script>
     <script>
+      window.WS_TOKEN = "{{ wsToken }}"
       window.ROOM_SLUG = "{{ room.slug }}"
       window.ROOM_TYPE = "{{ room.roomType }}"
       window.ROOM_SUBTITLE = "{{ room.subtitleFilename || '' }}"

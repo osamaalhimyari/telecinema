@@ -5,21 +5,24 @@ type ParamValue = string | number | bigint | boolean
 export type ScannedRoutes = {
   ALL: {
     'home': { paramsTuple?: []; params?: {} }
+    'web.auth.google': { paramsTuple?: []; params?: {} }
+    'web.logout': { paramsTuple?: []; params?: {} }
+    'web.join': { paramsTuple: [ParamValue]; params: {'code': ParamValue} }
     'rooms.create': { paramsTuple?: []; params?: {} }
     'rooms.store': { paramsTuple?: []; params?: {} }
     'rooms.downloadProgress': { paramsTuple: [ParamValue]; params: {'jobId': ParamValue} }
     'rooms.show': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'rooms.unlock': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'rooms.destroy': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
-    'videos.stream': { paramsTuple: [ParamValue]; params: {'filename': ParamValue} }
-    'videos.streamTorrent': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
-    'videos.streamYoutube': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
-    'videos.hls': { paramsTuple: [ParamValue,...ParamValue[]]; params: {'slug': ParamValue,'*': ParamValue[]} }
     'rooms.subtitle': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'rooms.subtitles.search': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'rooms.subtitle.attach': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'rooms.update': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'subtitles.stream': { paramsTuple: [ParamValue]; params: {'filename': ParamValue} }
+    'videos.stream': { paramsTuple: [ParamValue]; params: {'filename': ParamValue} }
+    'videos.streamTorrent': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'videos.streamYoutube': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'videos.hls': { paramsTuple: [ParamValue,...ParamValue[]]; params: {'slug': ParamValue,'*': ParamValue[]} }
     'api.auth.google': { paramsTuple?: []; params?: {} }
     'api.app.version': { paramsTuple?: []; params?: {} }
     'api.app.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -55,11 +58,6 @@ export type ScannedRoutes = {
     'api.memes.index': { paramsTuple?: []; params?: {} }
     'api.memes.store': { paramsTuple?: []; params?: {} }
     'api.memes.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
-    'new_account.create': { paramsTuple?: []; params?: {} }
-    'new_account.store': { paramsTuple?: []; params?: {} }
-    'session.create': { paramsTuple?: []; params?: {} }
-    'session.store': { paramsTuple?: []; params?: {} }
-    'session.destroy': { paramsTuple?: []; params?: {} }
     'admin.login': { paramsTuple?: []; params?: {} }
     'admin.login.store': { paramsTuple?: []; params?: {} }
     'admin.logout': { paramsTuple?: []; params?: {} }
@@ -94,15 +92,16 @@ export type ScannedRoutes = {
   }
   GET: {
     'home': { paramsTuple?: []; params?: {} }
+    'web.join': { paramsTuple: [ParamValue]; params: {'code': ParamValue} }
     'rooms.create': { paramsTuple?: []; params?: {} }
     'rooms.downloadProgress': { paramsTuple: [ParamValue]; params: {'jobId': ParamValue} }
     'rooms.show': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'rooms.subtitles.search': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'subtitles.stream': { paramsTuple: [ParamValue]; params: {'filename': ParamValue} }
     'videos.stream': { paramsTuple: [ParamValue]; params: {'filename': ParamValue} }
     'videos.streamTorrent': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'videos.streamYoutube': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'videos.hls': { paramsTuple: [ParamValue,...ParamValue[]]; params: {'slug': ParamValue,'*': ParamValue[]} }
-    'rooms.subtitles.search': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
-    'subtitles.stream': { paramsTuple: [ParamValue]; params: {'filename': ParamValue} }
     'api.app.version': { paramsTuple?: []; params?: {} }
     'api.app.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'api.auth.me': { paramsTuple?: []; params?: {} }
@@ -119,8 +118,6 @@ export type ScannedRoutes = {
     'api.emojis.index': { paramsTuple?: []; params?: {} }
     'api.memes.index': { paramsTuple?: []; params?: {} }
     'api.memes.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
-    'new_account.create': { paramsTuple?: []; params?: {} }
-    'session.create': { paramsTuple?: []; params?: {} }
     'admin.login': { paramsTuple?: []; params?: {} }
     'admin.versions.index': { paramsTuple?: []; params?: {} }
     'admin.versions.create': { paramsTuple?: []; params?: {} }
@@ -135,15 +132,16 @@ export type ScannedRoutes = {
   }
   HEAD: {
     'home': { paramsTuple?: []; params?: {} }
+    'web.join': { paramsTuple: [ParamValue]; params: {'code': ParamValue} }
     'rooms.create': { paramsTuple?: []; params?: {} }
     'rooms.downloadProgress': { paramsTuple: [ParamValue]; params: {'jobId': ParamValue} }
     'rooms.show': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'rooms.subtitles.search': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'subtitles.stream': { paramsTuple: [ParamValue]; params: {'filename': ParamValue} }
     'videos.stream': { paramsTuple: [ParamValue]; params: {'filename': ParamValue} }
     'videos.streamTorrent': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'videos.streamYoutube': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'videos.hls': { paramsTuple: [ParamValue,...ParamValue[]]; params: {'slug': ParamValue,'*': ParamValue[]} }
-    'rooms.subtitles.search': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
-    'subtitles.stream': { paramsTuple: [ParamValue]; params: {'filename': ParamValue} }
     'api.app.version': { paramsTuple?: []; params?: {} }
     'api.app.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'api.auth.me': { paramsTuple?: []; params?: {} }
@@ -160,8 +158,6 @@ export type ScannedRoutes = {
     'api.emojis.index': { paramsTuple?: []; params?: {} }
     'api.memes.index': { paramsTuple?: []; params?: {} }
     'api.memes.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
-    'new_account.create': { paramsTuple?: []; params?: {} }
-    'session.create': { paramsTuple?: []; params?: {} }
     'admin.login': { paramsTuple?: []; params?: {} }
     'admin.versions.index': { paramsTuple?: []; params?: {} }
     'admin.versions.create': { paramsTuple?: []; params?: {} }
@@ -175,6 +171,8 @@ export type ScannedRoutes = {
     'browse.proxy': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
   }
   POST: {
+    'web.auth.google': { paramsTuple?: []; params?: {} }
+    'web.logout': { paramsTuple?: []; params?: {} }
     'rooms.store': { paramsTuple?: []; params?: {} }
     'rooms.unlock': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'rooms.destroy': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
@@ -192,9 +190,6 @@ export type ScannedRoutes = {
     'api.rooms.voice': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.favorites.store': { paramsTuple?: []; params?: {} }
     'api.memes.store': { paramsTuple?: []; params?: {} }
-    'new_account.store': { paramsTuple?: []; params?: {} }
-    'session.store': { paramsTuple?: []; params?: {} }
-    'session.destroy': { paramsTuple?: []; params?: {} }
     'admin.login.store': { paramsTuple?: []; params?: {} }
     'admin.logout': { paramsTuple?: []; params?: {} }
     'admin.versions.store': { paramsTuple?: []; params?: {} }

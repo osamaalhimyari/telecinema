@@ -12,15 +12,12 @@
     <main class="error-stage">
       <div class="error-card">
         <div class="error-code">404</div>
-        <h1 class="error-title">That room doesn't exist</h1>
+        <h1 class="error-title">Room not available</h1>
         <p class="error-text">
-          @if(slug)
-            No room with the slug <code>{{ slug }}</code> was found.
-          @else
-            The room you're looking for could not be found.
-          @end
+          This room doesn't exist, or it belongs to a group you are not in.
+          Rooms are private — ask the group owner for an invite link.
         </p>
-        <a class="error-link" href="/">‹ Back to all rooms</a>
+        <a class="error-link" href="/">‹ Back to my rooms</a>
       </div>
     </main>
   </body>

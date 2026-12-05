@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    @include('partials/head_icons')
+    <title>Join group — Watch Party</title>
+    <link rel="stylesheet" href="/css/app.css?v=22" />
+  </head>
+  <body class="page-error">
+    <main class="error-stage">
+      <div class="error-card">
+        @if(valid)
+          <h1 class="error-title">Join “{{ groupName }}”</h1>
+          <p class="error-text">
+            You were invited to a private watch group. Open this link on a phone with the
+            TeleCinema app installed, or sign in here with Google to join on the website.
+          </p>
+          @if(googleClientId)
+            <div id="g_id_onload"
+              data-client_id="{{ googleClientId }}"
+              data-callback="onGoogleCredential"
+              data-auto_prompt="false"></div>
+            <div class="g_id_signin" data-type="standard" data-theme="filled_black" data-text="signin_with" data-shape="pill"></div>
+            <p class="signin-error" id="signinError" hidden></p>
+            <script>
+              function onGoogleCredential(res) {
+                fetch('/auth/google', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': '{{ csrfToken }}' },
+                  body: JSON.stringify({ credential: res.credential, next: "/join/{{ code }}" }),
+                })
+                  .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b } }) })
+                  .then(function (r) {
+                    if (r.ok && r.body.redirectTo) return (window.location.href = r.body.redirectTo)
+                    var el = document.getElementById('signinError')
+                    el.textContent = (r.body && r.body.error) || 'Sign-in failed.'
+                    el.hidden = false
+                  })
+              }
+            </script>
+            <script src="https://accounts.google.com/gsi/client" async defer></script>
+          @end
+        @else
+          <h1 class="error-title">Invite not valid</h1>
+          <p class="error-text">This invite link is wrong or was turned off. Ask the group owner for a new one.</p>
+        @end
+        <a class="error-link" href="/">‹ Home</a>
+      </div>
+    </main>
+  </body>
+</html>

@@ -17,6 +17,7 @@
 |
 */
 
+import { videoSizeLimitBytes } from '#services/upload_limits'
 import { createWriteStream } from 'node:fs'
 import { mkdir, rename, rm, unlink } from 'node:fs/promises'
 import { Transform } from 'node:stream'
@@ -39,7 +40,8 @@ const VIDEO_EXTENSIONS = ['.mp4', '.m4v', '.webm', '.mkv', '.ogv', '.ogg', '.mov
 const METADATA_TIMEOUT_MS = 90 * 1000
 
 /** Hard ceiling on a fully-downloaded magnet file — matches the URL downloader. */
-const MAX_VIDEO_BYTES = 15 * 1024 ** 3
+/** Max downloaded size; admin-editable (Settings → Uploads & downloads). */
+const maxVideoBytes = () => videoSizeLimitBytes()
 
 /** Finished jobs linger this long so the client's final poll can read them. */
 const JOB_TTL_MS = 5 * 60 * 1000
@@ -485,7 +487,7 @@ async function runMagnetDownload(
     if (job.canceled) throw new Error('operation_canceled')
     const file = pickVideoFile(torrent)
     if (!file) throw new Error(ERR_NO_VIDEO)
-    if (file.length > MAX_VIDEO_BYTES) throw new Error(ERR_FAILED)
+    if (file.length > maxVideoBytes()) throw new Error(ERR_FAILED)
 
     job.totalBytes = file.length
 

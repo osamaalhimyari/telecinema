@@ -9,7 +9,7 @@
 ;(function () {
   'use strict'
 
-  var socket = io()
+  var socket = io({ auth: { token: window.WS_TOKEN || '' } })
   var slug = window.ROOM_SLUG
   /**
    * `external` rooms render an iframe instead of our own `<video>`: there is

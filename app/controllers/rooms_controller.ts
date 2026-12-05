@@ -1,9 +1,17 @@
+import { randomUUID } from 'node:crypto'
 import { unlink, writeFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import Room from '#models/room'
+import User from '#models/user'
+import Group from '#models/group'
+import { authEnforced, canManageRoom, findRoomForUser, isMember, userGroupIds } from '#services/access'
+import { removeRoom } from '#services/room_remover'
+import { webSocketToken } from '#services/web_socket_token'
+import { getSetting } from '#services/app_settings'
+import { videoSizeLimit, videoExtensions, subtitleSizeLimit } from '#services/upload_limits'
 import AppVersion from '#models/app_version'
 import { createRoomValidator } from '#validators/room'
-import { getViewerCount, dropRoom, io } from '#start/socket'
+import { getViewerCount, io } from '#start/socket'
 import { startUrlDownload, getJob } from '#services/video_downloader'
 import { isYoutubeUrl } from '#services/youtube_downloader'
 import { resolveYoutubeStream } from '#services/youtube_stream'
@@ -12,9 +20,7 @@ import {
   startTorrentRoom,
   startMagnetDownload,
   getTorrentJob,
-  removeRoomTorrent,
 } from '#services/torrent_streamer'
-import { removeHls } from '#services/hls_transcoder'
 import app from '@adonisjs/core/services/app'
 import hash from '@adonisjs/core/services/hash'
 import type { HttpContext } from '@adonisjs/core/http'
@@ -22,18 +28,15 @@ import type { HttpContext } from '@adonisjs/core/http'
 /** Accepted extensions for subtitle uploads. */
 const SUBTITLE_EXTENSIONS = ['srt', 'vtt']
 /** 2 MB is generous for a subtitle file — feature-length tracks are ~80 KB. */
-const MAX_SUBTITLE_SIZE = '2mb'
 
 /**
  * Accepted video container extensions for uploaded room videos.
  */
-const VIDEO_EXTENSIONS = ['mp4', 'm4v', 'webm', 'ogv', 'ogg', 'mov']
 
 /**
  * Per-file upload ceiling — comfortably covers a full-length movie. Kept in
  * step with the `multipart.limit` in `config/bodyparser.ts`.
  */
-const MAX_VIDEO_SIZE = '15gb'
 
 /**
  * Builds a URL-safe slug from a free-text room name. Dependency-free so the
@@ -55,16 +58,46 @@ function slugify(value: string): string {
  * optional password), gating entry behind that password, and deleting the
  * room together with its video file once everyone has finished watching.
  */
+/** The signed-in website user (session), or null. */
+function webUser(auth: HttpContext['auth']): User | null {
+  return (auth.use('web').user as User | undefined) ?? null
+}
+
+/** The caller's groups, for the create form's group picker. */
+async function groupsOf(user: User | null) {
+  if (!user) return []
+  const ids = [...(await userGroupIds(user.id))]
+  return ids.length ? Group.query().whereIn('id', ids).orderBy('name', 'asc') : []
+}
+
 export default class RoomsController {
   /**
    * Home page — list every available room as a grid of cards.
    */
-  async index({ view }: HttpContext) {
-    const rooms = await Room.query().orderBy('id', 'desc')
+  async index({ view, auth }: HttpContext) {
+    const user = webUser(auth)
+    const query = Room.query().orderBy('id', 'desc')
+    if (user) {
+      const ids = [...(await userGroupIds(user.id))]
+      query.whereIn('group_id', ids.length ? ids : [-1])
+    } else if (authEnforced()) {
+      query.where('id', -1)
+    }
+    const rooms = await query
+    const groups = user ? await groupsOf(user) : []
+    const groupNames = Object.fromEntries(groups.map((g) => [g.id, g.name]))
     // The newest published Android build, so the home header can offer a direct
     // APK download. Null when nothing has been published yet (button hidden).
     const latestApp = await AppVersion.latestPublished()
-    return view.render('home', { rooms, latestApp })
+    return view.render('home', {
+      rooms,
+      latestApp,
+      user,
+      groupNames,
+      signInRequired: !user && authEnforced(),
+      googleClientId: await getSetting<string>('google', 'web_client_id'),
+      wsToken: await webSocketToken(user),
+    })
   }
 
   /**
@@ -89,8 +122,9 @@ export default class RoomsController {
    * The room page always loads; password-protected rooms handle the
    * unlock through a client-side overlay instead of a separate page.
    */
-  async show({ params, view, response, session }: HttpContext) {
-    const room = await Room.findBy('slug', params.slug)
+  async show({ params, view, response, session, auth }: HttpContext) {
+    const user = webUser(auth)
+    const room = await findRoomForUser(params.slug, user)
 
     if (!room) {
       response.status(404)
@@ -117,15 +151,15 @@ export default class RoomsController {
       }
     }
 
-    return view.render('room', { room, roomUnlocked })
+    return view.render('room', { room, roomUnlocked, wsToken: await webSocketToken(user) })
   }
 
   /**
    * Create-room page — the form for naming a room, uploading its video and
    * optionally protecting it with a password.
    */
-  create({ view }: HttpContext) {
-    return view.render('pages/create_room')
+  async create({ view, auth }: HttpContext) {
+    return view.render('pages/create_room', { groups: await groupsOf(webUser(auth)) })
   }
 
   /**
@@ -140,9 +174,11 @@ export default class RoomsController {
    * The create page submits over XHR, so failures are returned as JSON when
    * the request is an AJAX request and as a flash + redirect otherwise.
    */
-  async store({ request, response, session }: HttpContext) {
-    const { name, password, roomType, videoUrl, magnet, reactions, category } =
+  async store({ request, response, session, auth }: HttpContext) {
+    const { groupId: requestedGroupId, name, password, roomType, videoUrl, magnet, reactions, category } =
       await request.validateUsing(createRoomValidator)
+    const MAX_VIDEO_SIZE = await videoSizeLimit()
+    const VIDEO_EXTENSIONS = await videoExtensions()
     const wantsJson = request.ajax()
 
     /** Reports a failure through whichever channel the client expects. */
@@ -151,6 +187,19 @@ export default class RoomsController {
       session.flash('error', message)
       return response.redirect().back()
     }
+
+    // Every room lives in one of the creator's groups (legacy open mode: the
+    // Legacy group, as before accounts existed).
+    const user = webUser(auth)
+    let groupId: number | null
+    if (user) {
+      if (!requestedGroupId) return fail('Please choose a group.')
+      if (!(await isMember(user.id, requestedGroupId))) return fail('That group was not found.')
+      groupId = requestedGroupId
+    } else {
+      groupId = (await Group.query().where('is_legacy', true).first())?.id ?? null
+    }
+    const owner = { groupId, createdBy: user?.id ?? null }
 
     /**
      * YouTube flow — a YouTube link is *streamed*, never downloaded. The watch
@@ -163,6 +212,7 @@ export default class RoomsController {
      * that can't be resolved never leaves a dead room behind.
      */
     if (roomType === 'youtube' || (roomType === 'download' && videoUrl && isYoutubeUrl(videoUrl))) {
+      if (!(await getSetting<boolean>('youtube', 'enabled'))) return fail('YouTube rooms are turned off.')
       if (!videoUrl || !isYoutubeUrl(videoUrl)) return fail('Please paste a YouTube link.')
 
       const base = slugify(name) || 'room'
@@ -179,6 +229,7 @@ export default class RoomsController {
         thumbnailFilename: '',
         roomType: 'youtube',
         isUserCreated: true,
+        ...owner,
         passwordHash: password ? await hash.make(password) : null,
         reactions: reactions ?? null,
         category: category ?? null,
@@ -211,7 +262,7 @@ export default class RoomsController {
       let jobId: string
       if (magnet) {
         try {
-          jobId = startMagnetDownload({ name, password: password ?? null, magnet, reactions: reactions ?? null, category: category ?? null })
+          jobId = startMagnetDownload({ name, password: password ?? null, magnet, reactions: reactions ?? null, category: category ?? null, ...owner })
         } catch (error) {
           return fail(error instanceof Error ? error.message : 'That magnet link could not be used.')
         }
@@ -220,7 +271,7 @@ export default class RoomsController {
           return fail('Please paste a link or a magnet.')
         }
         try {
-          jobId = startUrlDownload({ name, password: password ?? null, url: videoUrl, reactions: reactions ?? null, category: category ?? null })
+          jobId = startUrlDownload({ name, password: password ?? null, url: videoUrl, reactions: reactions ?? null, category: category ?? null, ...owner })
         } catch (error) {
           return fail(error instanceof Error ? error.message : 'That link could not be used.')
         }
@@ -244,7 +295,7 @@ export default class RoomsController {
       }
       let jobId: string
       try {
-        jobId = startTorrentRoom({ name, password: password ?? null, magnet, reactions: reactions ?? null, category: category ?? null })
+        jobId = startTorrentRoom({ name, password: password ?? null, magnet, reactions: reactions ?? null, category: category ?? null, ...owner })
       } catch (error) {
         return fail(error instanceof Error ? error.message : 'That magnet link could not be used.')
       }
@@ -286,6 +337,7 @@ export default class RoomsController {
         thumbnailFilename: '',
         roomType: 'local',
         isUserCreated: true,
+        ...owner,
         passwordHash: password ? await hash.make(password) : null,
         reactions: reactions ?? null,
         category: category ?? null,
@@ -338,6 +390,7 @@ export default class RoomsController {
       thumbnailFilename: '',
       roomType: 'upload',
       isUserCreated: true,
+      ...owner,
       passwordHash: password ? await hash.make(password) : null,
       reactions: reactions ?? null,
       category: category ?? null,
@@ -423,8 +476,8 @@ export default class RoomsController {
    * session so the visitor can enter the room. Supports both form POST
    * (redirect) and XHR (JSON) requests.
    */
-  async unlock({ params, request, response, session }: HttpContext) {
-    const room = await Room.findBy('slug', params.slug)
+  async unlock({ params, request, response, session, auth }: HttpContext) {
+    const room = await findRoomForUser(params.slug, webUser(auth))
     if (!room) {
       if (request.ajax()) {
         return response.status(404).json({ error: 'Room not found.' })
@@ -452,8 +505,8 @@ export default class RoomsController {
    * Updates a room's name and/or password. Protected rooms require the
    * current password. Returns JSON since this is an XHR endpoint.
    */
-  async update({ params, request, response }: HttpContext) {
-    const room = await Room.findBy('slug', params.slug)
+  async update({ params, request, response, auth }: HttpContext) {
+    const room = await findRoomForUser(params.slug, webUser(auth))
     if (!room) {
       return response.status(404).json({ error: 'That room no longer exists.' })
     }
@@ -517,8 +570,8 @@ export default class RoomsController {
    * Deletes a room and its video file. Protected rooms require the correct
    * password, and any room can only be deleted once nobody else is watching.
    */
-  async destroy({ params, request, response, session }: HttpContext) {
-    const room = await Room.findBy('slug', params.slug)
+  async destroy({ params, request, response, session, auth }: HttpContext) {
+    const room = await findRoomForUser(params.slug, webUser(auth))
     if (!room) {
       session.flash('error', 'That room no longer exists.')
       return response.redirect('/')
@@ -528,6 +581,13 @@ export default class RoomsController {
      * A protected room can only be torn down by someone who knows its
      * password.
      */
+    /* Only the room's creator or its group owner may delete it. */
+    const user = webUser(auth)
+    if (user && !(await canManageRoom(user, room))) {
+      session.flash('error', 'Only the room creator or the group owner can delete this room.')
+      return response.redirect().back()
+    }
+
     if (room.passwordHash) {
       const password = String(request.input('password') ?? '')
       if (!(await hash.verify(room.passwordHash, password))) {
@@ -546,36 +606,8 @@ export default class RoomsController {
       return response.redirect().back()
     }
 
-    /**
-     * Remove the video file. A missing file is not an error: the goal is
-     * simply that it no longer exists afterwards. External rooms own no
-     * video file at all, so that unlink is skipped — but they may still
-     * own a subtitle file that needs the same treatment.
-     */
-    if (room.roomType === 'torrent') {
-      /* Tear down the swarm and delete its cached pieces under storage/torrents. */
-      await removeRoomTorrent(room)
-    } else if (room.videoFilename) {
-      try {
-        await unlink(app.makePath('storage/videos', basename(room.videoFilename)))
-      } catch {
-        /* file already gone — nothing to clean up */
-      }
-    }
-    if (room.subtitleFilename) {
-      try {
-        await unlink(app.makePath('storage/subtitles', basename(room.subtitleFilename)))
-      } catch {
-        /* file already gone — nothing to clean up */
-      }
-    }
-
-    /* Drop any cached adaptive-HLS renditions for this room. */
-    await removeHls(room.slug)
-
-    dropRoom(room.slug)
     session.forget(this.unlockKey(room.id))
-    await room.delete()
+    await removeRoom(room)
 
     session.flash('success', `Room "${room.name}" and its video were deleted.`)
     return response.redirect('/')
@@ -588,14 +620,14 @@ export default class RoomsController {
    * overlay on the iframe (cross-origin embeds cannot host their own
    * `<track>`). Replaces any previous subtitle.
    */
-  async uploadSubtitle({ params, request, response }: HttpContext) {
-    const room = await Room.findBy('slug', params.slug)
+  async uploadSubtitle({ params, request, response, auth }: HttpContext) {
+    const room = await findRoomForUser(params.slug, webUser(auth))
     if (!room) {
       return response.status(404).json({ error: 'That room no longer exists.' })
     }
 
     const subtitle = request.file('subtitle', {
-      size: MAX_SUBTITLE_SIZE,
+      size: await subtitleSizeLimit(),
       extnames: SUBTITLE_EXTENSIONS,
     })
     if (!subtitle) {
@@ -621,7 +653,8 @@ export default class RoomsController {
     }
 
     const ext = (subtitle.extname || 'srt').toLowerCase()
-    const filename = `${room.slug}.${ext}`
+    // Random part: /subtitles is public, so names must not be guessable.
+    const filename = `${room.slug}-${randomUUID().slice(0, 12)}.${ext}`
     try {
       await subtitle.move(app.makePath('storage/subtitles'), {
         name: filename,
@@ -676,8 +709,8 @@ export default class RoomsController {
    * a trimmed list of candidates the room client renders. Pure read — no room
    * state changes, so any viewer may search.
    */
-  async searchSubtitles({ params, request, response }: HttpContext) {
-    const room = await Room.findBy('slug', params.slug)
+  async searchSubtitles({ params, request, response, auth }: HttpContext) {
+    const room = await findRoomForUser(params.slug, webUser(auth))
     if (!room) {
       return response.status(404).json({ error: 'That room no longer exists.' })
     }
@@ -711,8 +744,8 @@ export default class RoomsController {
    * and broadcasts `subtitle_changed` so every viewer fetches it — mirroring
    * the manual upload path.
    */
-  async attachSubtitle({ params, request, response }: HttpContext) {
-    const room = await Room.findBy('slug', params.slug)
+  async attachSubtitle({ params, request, response, auth }: HttpContext) {
+    const room = await findRoomForUser(params.slug, webUser(auth))
     if (!room) {
       return response.status(404).json({ error: 'That room no longer exists.' })
     }
@@ -742,7 +775,8 @@ export default class RoomsController {
       }
     }
 
-    const filename = `${room.slug}.${ext}`
+    // Random part: /subtitles is public, so names must not be guessable.
+    const filename = `${room.slug}-${randomUUID().slice(0, 12)}.${ext}`
     try {
       await writeFile(app.makePath('storage/subtitles', filename), bytes)
     } catch {

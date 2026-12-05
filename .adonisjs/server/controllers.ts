@@ -23,8 +23,7 @@ export const controllers = {
     TopcinemaApi: () => import('#controllers/api/topcinema_api_controller'),
   },
   Browse: () => import('#controllers/browse_controller'),
-  NewAccount: () => import('#controllers/new_account_controller'),
   Rooms: () => import('#controllers/rooms_controller'),
-  Session: () => import('#controllers/session_controller'),
   Videos: () => import('#controllers/videos_controller'),
+  WebAuth: () => import('#controllers/web_auth_controller'),
 }
