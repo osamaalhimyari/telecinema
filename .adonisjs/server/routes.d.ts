@@ -4,6 +4,15 @@ type ParamValue = string | number | bigint | boolean
 
 export type ScannedRoutes = {
   ALL: {
+    'catalog.torrents': { paramsTuple?: []; params?: {} }
+    'catalog.imdbEpisodes': { paramsTuple?: []; params?: {} }
+    'catalog.cinemaList': { paramsTuple?: []; params?: {} }
+    'catalog.cinemaSearch': { paramsTuple?: []; params?: {} }
+    'catalog.cinemaTitle': { paramsTuple: [ParamValue,ParamValue]; params: {'type': ParamValue,'id': ParamValue} }
+    'catalog.cinemaSeason': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'catalog.cinemaResolve': { paramsTuple?: []; params?: {} }
+    'catalog.topcinemaSeries': { paramsTuple?: []; params?: {} }
+    'catalog.topcinemaMoviePages': { paramsTuple?: []; params?: {} }
     'home': { paramsTuple?: []; params?: {} }
     'web.auth.google': { paramsTuple?: []; params?: {} }
     'web.group': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -119,6 +128,15 @@ export type ScannedRoutes = {
     'browse.proxy': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
   }
   GET: {
+    'catalog.torrents': { paramsTuple?: []; params?: {} }
+    'catalog.imdbEpisodes': { paramsTuple?: []; params?: {} }
+    'catalog.cinemaList': { paramsTuple?: []; params?: {} }
+    'catalog.cinemaSearch': { paramsTuple?: []; params?: {} }
+    'catalog.cinemaTitle': { paramsTuple: [ParamValue,ParamValue]; params: {'type': ParamValue,'id': ParamValue} }
+    'catalog.cinemaSeason': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'catalog.cinemaResolve': { paramsTuple?: []; params?: {} }
+    'catalog.topcinemaSeries': { paramsTuple?: []; params?: {} }
+    'catalog.topcinemaMoviePages': { paramsTuple?: []; params?: {} }
     'home': { paramsTuple?: []; params?: {} }
     'web.group': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'web.browse': { paramsTuple?: []; params?: {} }
@@ -173,6 +191,15 @@ export type ScannedRoutes = {
     'browse.proxy': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
   }
   HEAD: {
+    'catalog.torrents': { paramsTuple?: []; params?: {} }
+    'catalog.imdbEpisodes': { paramsTuple?: []; params?: {} }
+    'catalog.cinemaList': { paramsTuple?: []; params?: {} }
+    'catalog.cinemaSearch': { paramsTuple?: []; params?: {} }
+    'catalog.cinemaTitle': { paramsTuple: [ParamValue,ParamValue]; params: {'type': ParamValue,'id': ParamValue} }
+    'catalog.cinemaSeason': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'catalog.cinemaResolve': { paramsTuple?: []; params?: {} }
+    'catalog.topcinemaSeries': { paramsTuple?: []; params?: {} }
+    'catalog.topcinemaMoviePages': { paramsTuple?: []; params?: {} }
     'home': { paramsTuple?: []; params?: {} }
     'web.group': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'web.browse': { paramsTuple?: []; params?: {} }

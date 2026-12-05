@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}" dir="{{ dir }}" data-theme="{{ theme }}">
+  <head>
+    @include('partials/page_head')
+    <title>Watch Party — {{ t('app.browseTitle') }}</title>
+    <link rel="stylesheet" href="/css/browse.css?v=1" />
+  </head>
+  <body class="page-browse">
+    @let(active = 'browse')
+    @include('partials/topnav')
+
+    <main class="page" id="browsePage">
+      <div class="page-head"><h1>{{ t('app.browseTitle') }}</h1></div>
+
+      <div class="browse-toolbar">
+        <div class="browse-search-row">
+          <div class="browse-search">
+            <span class="browse-search-icon">⌕</span>
+            <input class="input" id="browseSearch" type="search" placeholder="{{ t('app.browseSearchHint') }}" autocomplete="off" dir="auto" />
+            <button class="browse-search-clear" type="button" id="browseClear" hidden aria-label="{{ t('browse.clearSearch') }}">✕</button>
+          </div>
+          <div class="sort-wrap">
+            <button class="btn sort-btn" type="button" id="sortBtn" title="{{ t('app.browseSort') }}" aria-haspopup="true">⇅<span id="sortArrow"></span></button>
+            <div class="sort-menu" id="sortMenu" hidden></div>
+          </div>
+        </div>
+        <div class="seg" role="tablist" id="categorySeg">
+          <button class="seg-btn is-active" type="button" data-category="all">{{ t('app.categoryAll') }}</button>
+          <button class="seg-btn" type="button" data-category="movies">🎬 {{ t('app.categoryMovies') }}</button>
+          <button class="seg-btn" type="button" data-category="series">📺 {{ t('app.categorySeries') }}</button>
+        </div>
+        <div class="chips genre-chips" id="genreChips"></div>
+      </div>
+
+      <div id="browseGrid" class="pc-grid"></div>
+      <div id="browseStatus"></div>
+      <div class="load-more" id="loadMoreBox" hidden>
+        <button class="btn" type="button" id="loadMoreBtn">⌄ {{ t('app.loadMore') }}</button>
+      </div>
+    </main>
+
+    <script src="/js/catalog.js?v=1"></script>
+    <script src="/js/browse.js?v=1"></script>
+  </body>
+</html>

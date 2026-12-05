@@ -67,6 +67,7 @@ export default defineConfig({
   */
   preloads: [
     () => import('#start/routes'),
+    () => import('#start/routes_catalog'),
     () => import('#start/kernel'),
     () => import('#start/validator'),
     { file: () => import('#start/settings'), environment: ['web'] },

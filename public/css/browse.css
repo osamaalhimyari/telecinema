@@ -1,0 +1,665 @@
+/* ==========================================================================
+   Browse, title pages, Cinema title, Favorites and the source pickers —
+   the app's discover / browse / cinema / favorites screens.
+   Colours come from the theme variables (app.css / ui.css); the few fixed
+   badge colours are variables here too.
+   ========================================================================== */
+
+:root {
+  --cat-imdb: #f5c518;
+  --cat-imdb-text: #000;
+  --cat-star: #ffc107;
+  --cat-heart: #ff5252;
+  --cat-cinema: #64ffda;
+  --cat-overlay: rgba(0, 0, 0, 0.62);
+  --cat-overlay-text: #fff;
+  --cat-on-accent: #06201d;
+}
+
+/* ---- Browse toolbar ------------------------------------------------------- */
+
+.browse-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.browse-search-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.browse-search {
+  position: relative;
+  flex: 1;
+}
+.browse-search .input {
+  padding-inline-start: 34px;
+  padding-inline-end: 34px;
+}
+.browse-search-icon {
+  position: absolute;
+  inset-inline-start: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-dim);
+  pointer-events: none;
+}
+.browse-search-clear {
+  position: absolute;
+  inset-inline-end: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: 1rem;
+  padding: 4px 6px;
+}
+
+.seg {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.seg-btn {
+  flex: 1;
+  padding: 8px 12px;
+  border: 0;
+  border-inline-end: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.seg-btn:last-child {
+  border-inline-end: 0;
+}
+.seg-btn.is-active {
+  background: var(--accent);
+  color: var(--cat-on-accent);
+}
+
+.genre-chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+.genre-chips .chip {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Sort menu */
+.sort-wrap {
+  position: relative;
+}
+.sort-btn {
+  min-width: 46px;
+  height: 40px;
+}
+.sort-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  inset-inline-end: 0;
+  z-index: 30;
+  min-width: 190px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+.sort-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.sort-item:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.sort-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.sort-check {
+  width: 16px;
+  color: var(--accent);
+}
+.sort-sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--border);
+}
+
+/* ---- Poster grid ----------------------------------------------------------- */
+
+.pc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px;
+}
+.pc-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.pc {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  color: var(--text);
+  transition: transform var(--ease), border-color var(--ease);
+}
+.pc:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+}
+.pc-img {
+  position: relative;
+  display: block;
+  aspect-ratio: 2 / 3;
+  background: var(--surface-2);
+}
+.pc-img img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 1;
+}
+.pc-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.2rem;
+  opacity: 0.4;
+}
+/* Overlays keep the app's physical placement in both directions. */
+.pc-rating {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--cat-overlay);
+  color: var(--cat-overlay-text);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.pc-rating::first-letter {
+  color: var(--cat-star);
+}
+.pc-heart {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  z-index: 2;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--cat-overlay);
+  color: var(--cat-overlay-text);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.pc-heart.is-on {
+  color: var(--cat-heart);
+}
+.pc-src {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  z-index: 2;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 0.66rem;
+  font-weight: 900;
+  line-height: 1.4;
+}
+.pc-src--imdb {
+  background: var(--cat-imdb);
+  color: var(--cat-imdb-text);
+}
+.pc-src--cinema {
+  background: var(--cat-overlay);
+  color: var(--cat-overlay-text);
+}
+.pc-src--cinema::first-letter {
+  color: var(--cat-cinema);
+}
+.pc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px 10px;
+  min-width: 0;
+}
+.pc-name {
+  font-weight: 600;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pc-year {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pc-groups {
+  display: flex;
+  gap: 4px;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Loading skeleton (BrowseShimmer). */
+.pc-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pc-skel span,
+.pc-skel i {
+  display: block;
+  border-radius: 10px;
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface) 50%, var(--surface-2) 75%);
+  background-size: 200% 100%;
+  animation: catShimmer 1.2s linear infinite;
+}
+.pc-skel span {
+  aspect-ratio: 2 / 3;
+}
+.pc-skel i {
+  height: 10px;
+  width: 80%;
+}
+.pc-skel i + i {
+  width: 45%;
+}
+@keyframes catShimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.load-more {
+  display: flex;
+  justify-content: center;
+  padding: 20px 0 8px;
+}
+
+/* ---- Title pages ------------------------------------------------------------ */
+
+.title-hero {
+  position: relative;
+  height: 280px;
+  background: var(--surface-2) center / cover no-repeat;
+}
+.title-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.35), transparent 50%, var(--bg));
+}
+.title-back {
+  position: absolute;
+  top: 14px;
+  inset-inline-start: 14px;
+  z-index: 2;
+}
+.title-main {
+  max-width: 1000px;
+  margin: -90px auto 0;
+  padding: 0 20px 120px;
+  position: relative;
+  z-index: 2;
+}
+.title-head {
+  display: flex;
+  gap: 18px;
+  align-items: flex-end;
+}
+.title-poster {
+  width: 150px;
+  aspect-ratio: 2 / 3;
+  border-radius: 10px;
+  object-fit: cover;
+  background: var(--surface-2);
+  flex-shrink: 0;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.title-info {
+  min-width: 0;
+  padding-bottom: 6px;
+}
+.title-info h1 {
+  font-size: 1.6rem;
+  margin-bottom: 8px;
+}
+.title-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: center;
+  color: var(--text-dim);
+}
+.title-rating {
+  color: var(--text);
+  font-weight: 700;
+}
+.title-rating b {
+  color: var(--cat-star);
+}
+.title-genres {
+  margin-top: 16px;
+}
+.title-genres .chip {
+  cursor: default;
+}
+.title-desc {
+  margin-top: 14px;
+  line-height: 1.7;
+}
+.title-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 0 16px;
+  margin-top: 20px;
+  background: linear-gradient(to bottom, transparent, var(--bg) 30%);
+}
+.title-actions .btn {
+  flex: 1 1 200px;
+  min-height: 48px;
+}
+.title-error {
+  max-width: 600px;
+  margin: 60px auto;
+}
+
+/* IMDb episode ratings */
+.imdb-section {
+  margin-top: 26px;
+}
+.imdb-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.imdb-head h2 {
+  flex: 1;
+  font-size: 1.2rem;
+}
+.imdb-head b {
+  color: var(--cat-star);
+}
+.imdb-seasons {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  margin-bottom: 12px;
+}
+.imdb-seasons .chip {
+  flex-shrink: 0;
+}
+.imdb-row {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  min-height: 80px;
+}
+.imdb-ep {
+  flex: 0 0 200px;
+  min-width: 0;
+}
+.imdb-thumb {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.imdb-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.imdb-ep-name {
+  margin-top: 8px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.imdb-ep-rating {
+  margin-top: 2px;
+  font-size: 0.9rem;
+}
+.imdb-ep-rating b {
+  color: var(--cat-star);
+}
+
+/* ---- Favorites ---------------------------------------------------------------- */
+
+.fav-filter {
+  margin-bottom: 14px;
+}
+
+/* ---- Pickers (sheets) ----------------------------------------------------------- */
+
+.cat-sheet .sheet-head {
+  align-items: flex-start;
+}
+.cat-sheet-titles {
+  flex: 1;
+  min-width: 0;
+}
+.cat-sheet-sub {
+  font-size: 0.85rem;
+  margin-top: 2px;
+}
+.cat-group {
+  margin: 14px 0 8px;
+  font-size: 0.9rem;
+  color: var(--accent);
+}
+.cat-group:first-child {
+  margin-top: 0;
+}
+.cat-tile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.cat-tile:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.cat-tile:disabled {
+  cursor: default;
+}
+.cat-badge {
+  flex: 0 0 56px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  overflow: hidden;
+}
+.cat-tile-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cat-tile-title {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+}
+.cat-tile-sub {
+  font-size: 0.82rem;
+  color: var(--text-dim);
+}
+.cat-tile-icon {
+  color: var(--text-dim);
+  display: flex;
+}
+.cat-eps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.cat-ep {
+  width: 72px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cat-ep:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.cat-ep:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.cat-mini-spin {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--surface-2);
+  border-top-color: var(--accent);
+  animation: uiSpin 0.8s linear infinite;
+}
+.cat-row {
+  width: 100%;
+  border-width: 0 0 1px;
+  border-style: solid;
+  border-color: var(--border);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.cat-row:hover {
+  background: var(--surface-2);
+}
+.cat-check {
+  cursor: pointer;
+}
+.cat-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.cat-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cat-ask-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+dialog.cat-loading {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+dialog.cat-loading::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+@media (max-width: 600px) {
+  .pc-grid {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 10px;
+  }
+  .title-hero {
+    height: 220px;
+  }
+  .title-poster {
+    width: 104px;
+  }
+  .title-info h1 {
+    font-size: 1.25rem;
+  }
+}
+
+/* `hidden` must win over .btn / .load-more display rules. */
+.cat-back[hidden],
+.load-more[hidden],
+.browse-search-clear[hidden],
+.seg[hidden],
+.sort-menu[hidden] {
+  display: none;
+}
