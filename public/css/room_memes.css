@@ -1,0 +1,275 @@
+/* ==========================================================================
+   Soundboard — in-room board (over the video), "Add sound" dialog and the
+   /memes library page. The board sits over the video, so it keeps a dark
+   translucent surface with white text in both themes.
+   ========================================================================== */
+
+.meme-board {
+  position: absolute;
+  right: 12px;
+  bottom: 96px;
+  z-index: 30;
+  width: min(340px, calc(100% - 24px));
+  max-height: calc(100% - 130px);
+  display: flex;
+  flex-direction: column;
+  background: rgba(14, 16, 22, 0.88);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px);
+  overflow: hidden;
+}
+.meme-board[hidden] {
+  display: none;
+}
+html[dir='rtl'] .meme-board {
+  direction: rtl;
+  right: auto;
+  left: 12px;
+}
+.meme-board-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 10px 8px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.meme-board-title {
+  flex: 1;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.meme-board-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 1.05rem;
+  cursor: pointer;
+}
+.meme-board-icon:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+.meme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+  padding: 10px;
+  overflow-y: auto;
+}
+.meme-pad {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 70px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  text-align: start;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.meme-pad:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.meme-pad:active {
+  transform: scale(0.96);
+}
+.meme-pad.is-firing {
+  animation: memeFire 0.45s ease-out;
+}
+@keyframes memeFire {
+  0% {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  100% {
+    background: rgba(255, 255, 255, 0.08);
+  }
+}
+.meme-pad-name {
+  font-weight: 600;
+  font-size: 0.85rem;
+  line-height: 1.25;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+}
+.meme-pad-by {
+  font-size: 0.7rem;
+  color: rgba(255, 255, 255, 0.75);
+  min-height: 0.9em;
+}
+.meme-pad-dur {
+  font-size: 0.7rem;
+  color: rgba(255, 255, 255, 0.6);
+}
+.meme-board-empty {
+  grid-column: 1 / -1;
+  padding: 18px 8px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 0.88rem;
+}
+.meme-board-addbtn {
+  margin-top: 12px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+.meme-board-spinner {
+  grid-column: 1 / -1;
+  width: 24px;
+  height: 24px;
+  margin: 18px auto;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.2);
+  border-top-color: #fff;
+  animation: memeSpin 0.8s linear infinite;
+}
+@keyframes memeSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+#memesBtn.is-active {
+  color: var(--accent);
+}
+
+/* ---- "Add sound" dialog (top layer; themed) ------------------------------ */
+
+.meme-add [hidden] {
+  display: none !important;
+}
+.meme-add .sheet-body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+.meme-rec {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.meme-rec-btn {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  border: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.meme-rec-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.meme-rec-ring circle {
+  fill: none;
+  stroke: var(--surface-2);
+  stroke-width: 4;
+}
+.meme-rec-ring .meme-rec-progress {
+  stroke: var(--accent);
+  stroke-dasharray: 289;
+  stroke-dashoffset: 289;
+  transition: stroke-dashoffset 0.05s linear;
+}
+.meme-rec-icon {
+  position: absolute;
+  inset: 15px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  color: var(--text);
+  font-size: 1.7rem;
+  transition: inset 0.14s ease, background 0.14s ease;
+}
+.meme-add.is-recording .meme-rec-icon {
+  inset: 11px;
+  background: var(--danger);
+  color: #fff;
+}
+.meme-add.has-clip .meme-rec-icon {
+  background: var(--accent);
+  color: #fff;
+}
+.meme-error {
+  color: var(--danger);
+  text-align: center;
+  font-size: 0.88rem;
+}
+.meme-pick {
+  display: flex;
+  justify-content: center;
+}
+.meme-name-label {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  margin-bottom: 6px;
+}
+.meme-name .input {
+  width: 100%;
+}
+
+/* ---- /memes library page ------------------------------------------------- */
+
+.memes-head-actions {
+  display: flex;
+  gap: 8px;
+}
+.memes-hint {
+  margin: -6px 0 12px;
+}
+.memes-list .list-row {
+  cursor: pointer;
+}
+.memes-list .list-row:hover {
+  background: var(--surface-2);
+}
+.memes-play {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font-size: 0.9rem;
+}
+html[dir='rtl'] .memes-play {
+  transform: scaleX(-1);
+}
+.memes-list .list-row.is-playing .memes-play {
+  background: var(--accent);
+  color: #fff;
+}

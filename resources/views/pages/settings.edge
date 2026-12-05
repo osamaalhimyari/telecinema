@@ -57,6 +57,11 @@
           <div class="list-row-main"><div class="list-row-title">{{ t('app.soundboard') }}</div></div>
           <span class="settings-chevron" aria-hidden="true">{{ dir === 'rtl' ? '‹' : '›' }}</span>
         </a>
+        <a class="list-row" href="/downloads">
+          <span class="settings-icon" aria-hidden="true">⬇</span>
+          <div class="list-row-main"><div class="list-row-title">{{ t('app.cachedVideos') }}</div></div>
+          <span class="settings-chevron" aria-hidden="true">{{ dir === 'rtl' ? '‹' : '›' }}</span>
+        </a>
         @if(latestApp)
           <div class="list-row">
             <span class="settings-icon" aria-hidden="true">ⓘ</span>

@@ -1,0 +1,364 @@
+/* ==========================================================================
+   Room page additions (loaded after app.css + ui.css):
+   viewers tab, typing line, chat delivery marks, "X joined / left" pills,
+   share (QR) + move sheets, touch lock, light theme and Arabic (RTL).
+   ========================================================================== */
+
+/* ---- Light theme ----------------------------------------------------------
+   The video area keeps its dark look in both themes (white controls over a
+   black picture), so the dark palette is scoped onto the player. The side
+   panel (chat / viewers) follows the page theme again. */
+html[data-theme='light'] .player {
+  --bg: #0d0d0d;
+  --surface: #1a1a1a;
+  --surface-2: #232323;
+  --border: #2e2e2e;
+  --text: #ededed;
+  --text-dim: #8a8a8a;
+  --accent: #2dd4bf;
+  --accent-dim: #16a394;
+  color: var(--text);
+}
+html[data-theme='light'] .player .chat-panel {
+  --bg: #f2f4f9;
+  --surface: #ffffff;
+  --surface-2: #eef1f6;
+  --border: #dde2ea;
+  --text: #1b2230;
+  --text-dim: #5d6676;
+  --accent: #0f9e8e;
+  --accent-dim: #0b7f72;
+  color: var(--text);
+  box-shadow: -8px 0 24px rgba(16, 24, 40, 0.12);
+}
+html[data-theme='light'] .page-room {
+  background: var(--bg);
+}
+
+/* ---- Arabic ---------------------------------------------------------------
+   ui.css keeps the player left-to-right (the timeline runs LTR like the app);
+   text panels inside it read right-to-left again. */
+html[dir='rtl'] .player .chat-panel,
+html[dir='rtl'] .player .overlay-card,
+html[dir='rtl'] .player .wait-banner,
+html[dir='rtl'] .player .presence-notices,
+html[dir='rtl'] .player .chat-flyovers,
+html[dir='rtl'] .player .player-notice,
+html[dir='rtl'] .player .sync-offset-head {
+  direction: rtl;
+}
+html[dir='rtl'] .player .chat-flyovers {
+  left: auto;
+  right: 16px;
+}
+html[dir='rtl'] .player .chat-panel {
+  right: auto;
+  left: 0;
+  border-left: 0;
+  border-right: 1px solid var(--border);
+  transform: translateX(-100%);
+}
+html[dir='rtl'] .player .chat-panel.is-open {
+  transform: translateX(0);
+}
+html[dir='rtl'] .chat-send {
+  transform: scaleX(-1);
+}
+
+/* ---- Top bar extras ------------------------------------------------------- */
+.room-icon-btn {
+  min-width: 36px;
+  padding-inline: 8px;
+}
+
+/* ---- Seek bar wrapper (for bookmark ticks) -------------------------------- */
+.seek-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.seek-wrap .seek-bar {
+  width: 100%;
+}
+
+/* ---- Side panel tabs: Chat | Viewers -------------------------------------- */
+.chat-header {
+  gap: 8px;
+  padding: 10px 12px;
+}
+.chat-tabs {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+.chat-tab {
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.chat-tab:hover {
+  color: var(--text);
+}
+.chat-tab.is-active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.chat-tab-count {
+  font-size: 0.72rem;
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-dim);
+}
+.chat-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.chat-pane[hidden],
+.viewers-pane[hidden] {
+  display: none;
+}
+.viewers-pane {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* ---- Viewers list ---------------------------------------------------------- */
+.viewers-list {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 0;
+}
+.viewer-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.viewer-row:last-child {
+  border-bottom: 0;
+}
+.viewer-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+.viewer-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.viewer-mark {
+  font-size: 1rem;
+}
+.viewer-mark--talking {
+  animation: viewerTalk 1s ease-in-out infinite;
+}
+@keyframes viewerTalk {
+  50% {
+    opacity: 0.45;
+  }
+}
+.viewers-empty {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--text-dim);
+}
+
+/* ---- "X is writing…" -------------------------------------------------------- */
+.chat-typing {
+  padding: 0 14px 4px;
+  font-size: 0.78rem;
+  font-style: italic;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-typing[hidden] {
+  display: none;
+}
+
+/* ---- Chat delivery marks ---------------------------------------------------- */
+.chat-msg-status {
+  display: inline-block;
+  margin-top: 2px;
+  font-size: 0.7rem;
+  line-height: 1.2;
+  color: var(--accent);
+}
+.chat-msg--sending .chat-msg-body {
+  opacity: 0.6;
+}
+.chat-msg--sending .chat-msg-status {
+  color: var(--text-dim);
+}
+.chat-msg--failed {
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+.chat-msg--failed .chat-msg-status {
+  color: var(--danger);
+}
+
+/* ---- "X joined / left" pills ------------------------------------------------- */
+.presence-notices {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.presence-notice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  animation: noticeIn 0.25s ease;
+  transition: opacity 0.45s ease;
+}
+html[dir='rtl'] .presence-notice {
+  padding: 5px 6px 5px 12px;
+}
+.presence-notice.is-leaving {
+  opacity: 0;
+}
+.presence-notice b {
+  font-weight: 700;
+}
+.presence-notice-avatar {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #fff;
+}
+@keyframes noticeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+/* ---- Touch lock -------------------------------------------------------------- */
+.player.is-touch-locked #playPause,
+.player.is-touch-locked #back10,
+.player.is-touch-locked #fwd10,
+.player.is-touch-locked #speedBtn,
+.player.is-touch-locked .controls-row--seek {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.player.is-touch-locked .player-video {
+  cursor: default;
+}
+#lockBtn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #062b27;
+}
+
+/* ---- Share + move sheets ------------------------------------------------------- */
+.room-sheet .sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.share-qr {
+  align-self: center;
+  background: #fff;
+  padding: 10px;
+  border-radius: 10px;
+  line-height: 0;
+}
+.share-qr svg {
+  width: 220px;
+  height: 220px;
+  max-width: 60vw;
+  max-height: 60vw;
+}
+.share-qr-hint {
+  text-align: center;
+  margin: 0;
+}
+.move-row {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.move-row:hover {
+  background: var(--surface-2);
+}
+.move-row:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* ---- Subtitle search hint ------------------------------------------------------ */
+.sub-search-hint {
+  margin: 2px 0 8px;
+  font-size: 0.78rem;
+}
+
+/* `hidden` must win over the display rules of .btn/.list etc. */
+.page-room [hidden] {
+  display: none !important;
+}
+
+
+/* Share sheet: room link | share a copy */
+.share-modes {
+  justify-content: center;
+}
+.share-copy-hint {
+  margin: 0;
+  text-align: center;
+  font-size: 0.85rem;
+}
+.share-qr .spinner {
+  margin: 40px;
+}

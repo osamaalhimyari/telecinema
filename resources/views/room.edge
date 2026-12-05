@@ -1,21 +1,22 @@
+@let(user = auth && auth.user ? auth.user : null)
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ lang }}" dir="{{ dir }}" data-theme="{{ theme }}">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    @include('partials/head_icons')
+    @include('partials/page_head')
     <title>{{ room.name }} — Watch Party</title>
-    <link rel="stylesheet" href="/css/app.css?v=26" />
-    <script src="/js/guard.js?v=21"></script>
+    <link rel="stylesheet" href="/css/room.css?v=6" />
+    <link rel="stylesheet" href="/css/room_memes.css?v=2" />
+    <link rel="stylesheet" href="/css/room_downloads.css?v=2" />
+    <link rel="stylesheet" href="/css/room_extras.css?v=2" />
   </head>
   <body class="page-room">
     @include('partials/flash')
 
     <div class="room-topbar">
-      <a class="room-back" href="/">‹ Rooms</a>
+      <a class="room-back" href="{{ room.groupId ? '/group/' + room.groupId : '/' }}">{{ dir === 'rtl' ? '›' : '‹' }} {{ t('app.roomsTab') }}</a>
       <h1 class="room-title" id="roomTitle">{{ room.name }}</h1>
       <div class="presence-area" id="presenceArea">
-        <button class="room-presence-btn" id="presenceBtn" type="button" title="Who's watching">
+        <button class="room-presence-btn" id="presenceBtn" type="button" title="{{ t('app.viewersTab') }}">
           <span class="presence-avatars" id="presenceAvatars"></span>
           <span class="presence-count" id="presenceCount">0</span>
         </button>
@@ -26,9 +27,9 @@
       <span class="viewer-badge">
         <span class="live-dot"></span>
         <span class="viewer-count" id="viewerCount">0</span>
-        <span class="viewer-label">watching</span>
+        <span class="viewer-label">{{ t('app.watching') }}</span>
       </span>
-      <button class="room-share-btn" id="chatToggle" type="button" title="Toggle chat (C)">
+      <button class="room-share-btn" id="chatToggle" type="button" title="{{ t('room.toggleChat') }} (C)">
         💬<span class="chat-toggle-badge" id="chatToggleBadge" hidden>0</span>
       </button>
 
@@ -37,7 +38,7 @@
         class="topbar-menu-toggle"
         id="topbarMenuToggle"
         type="button"
-        aria-label="More actions"
+        aria-label="{{ t('room.moreActions') }}"
         aria-haspopup="true"
         aria-expanded="false"
       >☰</button>
@@ -46,15 +47,18 @@
            wrapper becomes an absolutely-positioned dropdown opened by
            the hamburger trigger. --}}
       <div class="topbar-actions" id="topbarActions">
-        <button class="room-share-btn" id="shareBtn" type="button" title="Copy room link">
+        <button class="room-share-btn" id="shareBtn" type="button" title="{{ t('app.shareRoom') }}">
           <span class="topbar-action-icon">⤴</span>
-          <span class="topbar-action-label">Share</span>
+          <span class="topbar-action-label">{{ t('app.share') }}</span>
         </button>
+        <button class="room-delete-btn" id="moveBtn" type="button" hidden>{{ t('app.moveToGroup') }}</button>
         @if(room.roomType === 'local')
-          <button class="room-delete-btn" id="replaceLocalBtn" type="button" title="Pick a different file on this device">Replace local file</button>
+          <button class="room-delete-btn" id="replaceLocalBtn" type="button" title="{{ t('room.replaceLocalHint') }}">{{ t('app.replaceLocalFile') }}</button>
         @end
-        <button class="room-delete-btn" id="editBtn" type="button">Edit</button>
-        <button class="room-delete-btn" id="deleteBtn" type="button">Delete</button>
+        <button class="room-delete-btn" id="editBtn" type="button">{{ t('room.edit') }}</button>
+        <button class="room-delete-btn" id="deleteBtn" type="button">{{ t('app.delete') }}</button>
+        <button class="room-delete-btn room-icon-btn" type="button" data-set-lang="{{ lang === 'ar' ? 'en' : 'ar' }}" title="{{ t('app.language') }}">{{ lang === 'ar' ? 'EN' : 'ع' }}</button>
+        <button class="room-delete-btn room-icon-btn" type="button" data-toggle-theme title="{{ t('app.theme') }}">{{ theme === 'light' ? '☾' : '☀' }}</button>
       </div>
     </div>
 
@@ -84,8 +88,8 @@
             <div class="player-overlay external-paused" id="externalPausedOverlay">
               <div class="overlay-card">
                 <div class="overlay-icon">⏸</div>
-                <div class="overlay-title">Paused for the room</div>
-                <div class="overlay-sub">Press play to resume — everyone restarts together.</div>
+                <div class="overlay-title">{{ t('room.pausedForRoom') }}</div>
+                <div class="overlay-sub">{{ t('room.resumeHint') }}</div>
               </div>
             </div>
 
@@ -96,8 +100,7 @@
                  If no web peers are reachable, room.js falls back to the
                  server's /stream/:slug (the full TCP/UDP swarm). The magnet and
                  that fallback URL ride on data-* attributes; room.js sets the
-                 actual `src`. The raw magnet is otherwise never sent to clients,
-                 but the web player needs it to join the swarm itself. --}}
+                 actual `src`. --}}
             <video
               id="video"
               class="player-video"
@@ -107,11 +110,7 @@
               playsinline
             ></video>
           @elseif(room.roomType === 'youtube')
-            {{-- youtube rooms STREAM from the server — they are never downloaded.
-                 yt-dlp resolves the watch URL to a direct googlevideo stream,
-                 which the server proxies (range-supported) over /youtube/:slug,
-                 so the browser plays it as an ordinary synced <video> — no
-                 third-party iframe and no file on disk. --}}
+            {{-- youtube rooms STREAM from the server over /youtube/:slug. --}}
             <video
               id="video"
               class="player-video"
@@ -123,14 +122,12 @@
             {{-- Live TV rooms are made and played in the app only. --}}
             <video id="video" class="player-video" preload="none" playsinline></video>
             <div class="player-notice">
-              <strong>Live TV room</strong>
-              <span>Live TV plays in the teleCinema app. Chat, reactions and voice still work here.</span>
+              <strong>{{ t('room.tvTitle') }}</strong>
+              <span>{{ t('room.tvText') }}</span>
             </div>
           @elseif(room.roomType === 'local')
             {{-- "Play locally" rooms: each viewer plays their own copy of the
-                 file (picked on this device, never uploaded). room.js sets the
-                 `src` from that file, or from the creator's optional online
-                 upload (`data-online`) when the viewer chooses to stream it. --}}
+                 file (picked on this device, never uploaded). --}}
             <video
               id="video"
               class="player-video"
@@ -139,8 +136,7 @@
               playsinline
             ></video>
           @else
-            {{-- upload/download rooms serve a file on disk from /video/:filename,
-                 a range-supported <video> source. --}}
+            {{-- upload/download rooms serve a file on disk from /video/:filename. --}}
             <video
               id="video"
               class="player-video"
@@ -150,22 +146,15 @@
             ></video>
           @end
 
-          {{-- Subtitle overlay — JS writes the current cue text into the inner
-               span and applies the room's shared weight/size. Empty by default;
-               rendered in front of the video/iframe so it stays readable on
-               every room type. --}}
+          {{-- Subtitle overlay — JS writes the current cue text. --}}
           <div class="subtitle-overlay" id="subtitleOverlay">
             <span class="subtitle-text" id="subtitleText"></span>
           </div>
 
-          {{-- Collaborative drawing surface — renders every viewer's ephemeral
-               strokes over the video (local echo + relayed `draw` events), each
-               fading on its own. Pointer-transparent until draw mode is engaged
-               (room.js toggles `.is-drawing` on the player to capture touches). --}}
+          {{-- Collaborative drawing surface. --}}
           <canvas class="draw-canvas" id="drawCanvas"></canvas>
 
-          {{-- Top controls: speaking indicator + viewer count (the action
-               buttons live bottom-left, under the seek bar) --}}
+          {{-- Top controls: speaking indicator + viewer count --}}
           <div class="top-controls" id="topControls">
             <span class="voice-indicator" id="voiceIndicator" aria-live="polite">
               <span class="voice-wave"></span>
@@ -176,19 +165,17 @@
             <span class="viewer-badge viewer-badge--player" id="viewerBadgeFs">
               <span class="live-dot"></span>
               <span class="viewer-count" id="viewerCountFs">0</span>
-              <span class="viewer-label">watching</span>
+              <span class="viewer-label">{{ t('app.watching') }}</span>
             </span>
-
           </div>
 
           @if(room.roomType === 'local')
-            {{-- Per-viewer sync nudge: shifts THIS viewer's timeline only, never
-                 sent to the room (same steps as the app). --}}
+            {{-- Per-viewer sync nudge: shifts THIS viewer's timeline only. --}}
             <div class="sync-offset-panel" id="syncOffsetPanel" hidden>
               <div class="sync-offset-head">
-                <span class="sync-offset-title">Sync offset</span>
+                <span class="sync-offset-title">{{ t('app.syncOffset') }}</span>
                 <span class="sync-offset-value" id="syncOffsetValue">0s</span>
-                <button class="sync-offset-reset" id="syncOffsetReset" type="button">Reset</button>
+                <button class="sync-offset-reset" id="syncOffsetReset" type="button">{{ t('app.resetOffset') }}</button>
               </div>
               <div class="sync-offset-steps">
                 <button type="button" data-step="-60">-60s</button>
@@ -208,362 +195,257 @@
           @end
 
           <div class="controls" id="controls">
-            {{-- Seek row sits above the buttons — same shape YouTube uses.
-                 External rooms get the same synced timeline; we just don't
-                 know the duration up front, so the right-hand label shows
-                 the room's "live" elapsed time instead. --}}
             <div class="controls-row controls-row--seek">
               <span class="time-label" id="curTime">0:00</span>
-              <input
-                class="seek-bar"
-                id="seek"
-                type="range"
-                min="0"
-                max="100"
-                step="0.1"
-                value="0"
-                aria-label="Seek"
-              />
-              <span class="time-label" id="durTime">{{ room.roomType === 'external' ? 'LIVE' : '0:00' }}</span>
+              <div class="seek-wrap" id="seekWrap">
+                <input
+                  class="seek-bar"
+                  id="seek"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  value="0"
+                  aria-label="{{ t('room.seek') }}"
+                />
+                {{-- Bookmark tick marks (room_bookmarks.js) --}}
+                <div class="seek-ticks" id="seekTicks" aria-hidden="true"></div>
+              </div>
+              <span class="time-label" id="durTime">{{ room.roomType === 'external' ? t('app.live') : '0:00' }}</span>
             </div>
 
             <div class="controls-row controls-row--buttons">
               <div class="controls-side controls-side--left" id="actionButtons">
                 {{-- Room actions, in Shift+number order (Shift+1 = mic,
-                     Shift+9 = share). Emojis stay on their own toggle. --}}
-                <button
-                  class="ctrl-btn"
-                  id="subtitleBtn"
-                  type="button"
-                  aria-label="Subtitles"
-                  title="Subtitles — search online or upload (.srt or .vtt) (Shift+2)"
-                >CC</button>
-                <button
-                  class="ctrl-btn"
-                  id="subtitleSettingsBtn"
-                  type="button"
-                  aria-label="Subtitle settings"
-                  title="Subtitle settings — timing, thickness, size (Shift+3)"
-                >⚙</button>
+                     Shift+9 = share). --}}
+                <button class="ctrl-btn" id="subtitleBtn" type="button" aria-label="{{ t('room.subtitles') }}" title="{{ t('room.subtitles') }} (Shift+2)">CC</button>
+                <button class="ctrl-btn" id="subtitleSettingsBtn" type="button" aria-label="{{ t('app.subtitleSettings') }}" title="{{ t('app.subtitleSettings') }} (Shift+3)">⚙</button>
                 @if(room.roomType === 'external')
-                  <button
-                    class="ctrl-btn"
-                    id="sourceBtn"
-                    type="button"
-                    aria-label="Change the embed source URL"
-                    title="Change source — next episode, different server (Shift+4)"
-                  >🎞</button>
+                  <button class="ctrl-btn" id="sourceBtn" type="button" aria-label="{{ t('app.changeSource') }}" title="{{ t('app.changeSource') }} (Shift+4)">🎞</button>
                 @else
-                  <button
-                    class="ctrl-btn"
-                    id="speedBtn"
-                    type="button"
-                    aria-label="Playback speed (synced)"
-                    title="Playback speed — synced across the room (Shift+4)"
-                  >1×</button>
+                  <button class="ctrl-btn" id="speedBtn" type="button" aria-label="{{ t('app.playbackSpeed') }}" title="{{ t('app.playbackSpeed') }} (Shift+4)">1×</button>
                 @end
-                <button
-                  class="ctrl-btn"
-                  id="drawToggle"
-                  type="button"
-                  aria-label="Toggle drawing"
-                  title="Draw on the video (D or Shift+5)"
-                >✏️</button>
+                <button class="ctrl-btn" id="drawToggle" type="button" aria-label="{{ t('app.draw') }}" title="{{ t('app.draw') }} (D / Shift+5)">✏️</button>
                 @if(room.roomType === 'external')
-                  <button
-                    class="ctrl-btn"
-                    id="resyncBtn"
-                    type="button"
-                    aria-label="Resync everyone to the room time"
-                    title="Resync everyone — reloads each iframe at the room time (Shift+6)"
-                  >↻</button>
+                  <button class="ctrl-btn" id="resyncBtn" type="button" aria-label="{{ t('app.resync') }}" title="{{ t('room.resyncHint') }} (Shift+6)">↻</button>
                 @else
-                  <button
-                    class="ctrl-btn"
-                    id="pipBtn"
-                    type="button"
-                    aria-label="Picture in Picture"
-                    title="Picture-in-Picture (Shift+6)"
-                  >⧉</button>
+                  <button class="ctrl-btn" id="pipBtn" type="button" aria-label="{{ t('app.pictureInPicture') }}" title="{{ t('app.pictureInPicture') }} (Shift+6)">⧉</button>
                 @end
                 @if(room.roomType === 'local')
-                  <button
-                    class="ctrl-btn"
-                    id="syncOffsetBtn"
-                    type="button"
-                    aria-label="Sync offset"
-                    title="Sync offset — shift only your own timeline (Shift+7)"
-                  >⇆</button>
+                  <button class="ctrl-btn" id="syncOffsetBtn" type="button" aria-label="{{ t('app.syncOffset') }}" title="{{ t('app.syncOffset') }} (Shift+7)">⇆</button>
                 @end
-                <button class="ctrl-btn" id="fullscreen" type="button" aria-label="Toggle fullscreen" title="Fullscreen (F or Shift+8)">⛶</button>
+                <button class="ctrl-btn" id="fullscreen" type="button" aria-label="{{ t('app.fullscreen') }}" title="{{ t('app.fullscreen') }} (F / Shift+8)">⛶</button>
               </div>
               <div class="controls-center">
-                <button class="ctrl-btn" id="back10" type="button" aria-label="Back 10 seconds">« 10s</button>
-                <button class="ctrl-btn" id="playPause" type="button" aria-label="Play or pause">▶</button>
-                <button
-                  class="ctrl-btn mic-btn"
-                  id="micBtn"
-                  type="button"
-                  aria-label="Hold to talk"
-                  title="Hold to talk (Shift+1 to start / stop)"
-                >🎙</button>
-                <button class="ctrl-btn" id="fwd10" type="button" aria-label="Forward 10 seconds">10s »</button>
+                <button class="ctrl-btn" id="back10" type="button" aria-label="{{ t('room.back10') }}">« 10s</button>
+                <button class="ctrl-btn" id="playPause" type="button" aria-label="{{ t('room.playPause') }}">▶</button>
+                <button class="ctrl-btn mic-btn" id="micBtn" type="button" aria-label="{{ t('app.holdToTalk') }}" title="{{ t('app.holdToTalk') }} (Shift+1)">🎙</button>
+                <button class="ctrl-btn" id="fwd10" type="button" aria-label="{{ t('room.fwd10') }}">10s »</button>
               </div>
-              <div class="controls-side controls-side--right"></div>
+              <div class="controls-side controls-side--right" id="extraButtons">
+                @if(room.roomType !== 'external' && room.roomType !== 'tv')
+                  <button class="ctrl-btn" id="bookmarksBtn" type="button" aria-label="{{ t('app.bookmarks') }}" title="{{ t('app.bookmarks') }}">🔖</button>
+                @end
+                <button class="ctrl-btn" id="memesBtn" type="button" aria-label="{{ t('app.soundboard') }}" title="{{ t('app.soundboard') }}">🔊</button>
+                @if(room.roomType !== 'external' && room.roomType !== 'youtube' && room.roomType !== 'tv')
+                  <span class="download-slot" id="downloadSlot"></span>
+                @end
+                <button class="ctrl-btn" id="lockBtn" type="button" aria-label="{{ t('app.lockControls') }}" title="{{ t('app.lockControls') }}">🔒</button>
+              </div>
             </div>
           </div>
         </div>
 
-        {{-- "Wait for slow viewers" banner — top-center pill that names
-             whoever is currently buffering. Shown by the wait_state
-             socket event; hidden when the list is empty. --}}
+        {{-- "Wait for slow viewers" banner. --}}
         <div class="wait-banner" id="waitBanner" aria-live="polite">
           <span class="wait-banner-spinner" aria-hidden="true"></span>
           <span class="wait-banner-label" id="waitBannerLabel"></span>
         </div>
 
-        {{-- Chat flyovers — incoming chat messages briefly appear over the
-             player in the bottom-left corner so every viewer sees them
-             without opening the side panel. Pointer events are disabled so
-             the overlay never blocks the video controls. --}}
+        {{-- "X joined / left" pills, top-center over the video. --}}
+        <div class="presence-notices" id="presenceNotices" aria-live="polite"></div>
+
+        {{-- Chat flyovers over the player. --}}
         <div class="chat-flyovers" id="chatFlyovers" aria-live="polite" aria-atomic="false"></div>
 
-        {{-- Reaction toggle button (top-left corner) — opens/closes the floating emoji tray --}}
-        <button class="reaction-toggle" id="reactionToggle" type="button" title="Reactions" aria-label="Toggle reaction tray">😊</button>
+        {{-- Reaction toggle button — opens/closes the floating emoji tray --}}
+        <button class="reaction-toggle" id="reactionToggle" type="button" title="{{ t('app.reactions') }}" aria-label="{{ t('app.reactions') }}">😊</button>
 
-        {{-- Floating reaction tray — appears when toggle is pressed, stays open until dismissed --}}
+        {{-- Floating reaction tray: the room's palette (+ session emojis and
+             the "+" button, added by room_reactions.js). --}}
         <div class="reaction-tray" id="reactionTray">
           @each(emoji in room.reactionsList)
             <button class="reaction-btn" data-reaction="{{ emoji }}" type="button">{{ emoji }}</button>
           @end
         </div>
 
-
-        {{-- Pen palette — pick a color, or close. Shown only while drawing. The
-             swatch colors match the mobile app's palette exactly. --}}
+        {{-- Pen palette — shown only while drawing. --}}
         <div class="draw-palette" id="drawPalette" hidden>
-          <button class="draw-swatch is-selected" type="button" data-color="#FF5252" style="--swatch: #FF5252" aria-label="Red pen"></button>
-          <button class="draw-swatch" type="button" data-color="#FF9800" style="--swatch: #FF9800" aria-label="Orange pen"></button>
-          <button class="draw-swatch" type="button" data-color="#FFEB3B" style="--swatch: #FFEB3B" aria-label="Yellow pen"></button>
-          <button class="draw-swatch" type="button" data-color="#69F0AE" style="--swatch: #69F0AE" aria-label="Green pen"></button>
-          <button class="draw-swatch" type="button" data-color="#40C4FF" style="--swatch: #40C4FF" aria-label="Blue pen"></button>
-          <button class="draw-swatch" type="button" data-color="#E040FB" style="--swatch: #E040FB" aria-label="Purple pen"></button>
-          <button class="draw-swatch" type="button" data-color="#FFFFFF" style="--swatch: #FFFFFF" aria-label="White pen"></button>
-          <button class="draw-swatch" type="button" data-color="#000000" style="--swatch: #000000" aria-label="Black pen"></button>
+          <button class="draw-swatch is-selected" type="button" data-color="#FF5252" style="--swatch: #FF5252" aria-label="Red"></button>
+          <button class="draw-swatch" type="button" data-color="#FF9800" style="--swatch: #FF9800" aria-label="Orange"></button>
+          <button class="draw-swatch" type="button" data-color="#FFEB3B" style="--swatch: #FFEB3B" aria-label="Yellow"></button>
+          <button class="draw-swatch" type="button" data-color="#69F0AE" style="--swatch: #69F0AE" aria-label="Green"></button>
+          <button class="draw-swatch" type="button" data-color="#40C4FF" style="--swatch: #40C4FF" aria-label="Blue"></button>
+          <button class="draw-swatch" type="button" data-color="#E040FB" style="--swatch: #E040FB" aria-label="Purple"></button>
+          <button class="draw-swatch" type="button" data-color="#FFFFFF" style="--swatch: #FFFFFF" aria-label="White"></button>
+          <button class="draw-swatch" type="button" data-color="#000000" style="--swatch: #000000" aria-label="Black"></button>
           <span class="draw-palette-divider" aria-hidden="true"></span>
-          <button class="draw-palette-close" id="drawPaletteClose" type="button" aria-label="Stop drawing">×</button>
+          <button class="draw-palette-close" id="drawPaletteClose" type="button" aria-label="{{ t('app.close') }}">×</button>
         </div>
 
-        {{-- Overlays sit outside the rotor so messages stay upright --}}
-
-        {{-- Join overlay — shown on page load to collect display name (and
-             password for locked rooms). Replaces the old `prompt()` dialog
-             and the separate room_locked page. --}}
+        {{-- Join overlay — collects the display name (and password for locked rooms). --}}
         <div class="player-overlay join-overlay" id="joinOverlay">
           <div class="overlay-card join-card">
             <div class="overlay-icon">🎬</div>
-            <div class="overlay-title" id="joinTitle">Join "{{ room.name }}"</div>
-            <div class="overlay-sub">Enter a display name to join the watch party.</div>
+            <div class="overlay-title" id="joinTitle">{{ t('room.joinTitle', { name: room.name }) }}</div>
+            <div class="overlay-sub">{{ t('app.enterName') }}</div>
 
             <div class="field">
-              <label class="field-label" for="joinName">Your display name</label>
-              <input
-                class="field-input"
-                id="joinName"
-                type="text"
-                maxlength="30"
-                placeholder="e.g. MovieFan42"
-                autocomplete="off"
-              />
+              <label class="field-label" for="joinName">{{ t('app.yourName') }}</label>
+              <input class="field-input" id="joinName" type="text" maxlength="30" placeholder="{{ t('app.yourName') }}" autocomplete="off" data-default="{{ user && user.displayName ? user.displayName.slice(0, 30) : '' }}" />
             </div>
 
             @if(room.hasPassword && !roomUnlocked)
               <div class="field" id="joinPasswordField" hidden>
-                <label class="field-label" for="joinPassword">Room password</label>
-                <input
-                  class="field-input"
-                  id="joinPassword"
-                  type="password"
-                  placeholder="Enter room password"
-                  autocomplete="current-password"
-                />
+                <label class="field-label" for="joinPassword">{{ t('app.password') }}</label>
+                <input class="field-input" id="joinPassword" type="password" placeholder="{{ t('app.enterPassword') }}" autocomplete="current-password" />
               </div>
             @end
 
             <p class="form-error" id="joinError" hidden></p>
 
-            <button class="btn-primary btn-block" id="joinBtn" type="button">Join</button>
+            <button class="btn-primary btn-block" id="joinBtn" type="button">{{ t('app.join') }}</button>
           </div>
         </div>
 
         @if(room.roomType !== 'external')
-          {{-- Shown when unmuted autoplay is blocked after the join overlay
-               is dismissed — browser gesture context may have expired. --}}
+          {{-- Shown when unmuted autoplay is blocked. --}}
           <div class="player-overlay player-gate" id="playGate">
             <div class="overlay-card">
               <div class="overlay-icon">▶</div>
-              <div class="overlay-title">Tap to play</div>
-              <div class="overlay-sub">Press play to resume — everyone restarts together.</div>
+              <div class="overlay-title">{{ t('room.tapToPlay') }}</div>
+              <div class="overlay-sub">{{ t('room.resumeHint') }}</div>
             </div>
           </div>
 
           @if(room.roomType === 'torrent')
-            {{-- Torrent bytes come from the swarm via the server. While it warms
-                 up (finding seeders / fetching metadata) we show this and retry
-                 the stream, instead of flashing the error overlay. Mirrors the
-                 mobile app's "preparing torrent" state. --}}
             <div class="player-overlay player-error" id="videoPreparing">
               <div class="overlay-card">
                 <div class="overlay-icon">⏳</div>
-                <div class="overlay-title">Preparing stream…</div>
-                <div class="overlay-sub">
-                  Finding sources in the swarm — this can take a moment.
-                </div>
+                <div class="overlay-title">{{ t('app.preparingTorrent') }}</div>
+                <div class="overlay-sub">{{ t('room.preparingSub') }}</div>
               </div>
             </div>
           @end
 
           @if(room.roomType === 'local')
-            {{-- "This room plays a local file" — shown until this viewer
-                 supplies their copy (or picks the online upload). --}}
             <div class="player-overlay local-gate" id="localGate">
               <div class="overlay-card">
                 <div id="localGateBody">
                   <div class="overlay-icon">💻</div>
-                  <div class="overlay-title">This room plays a local file</div>
-                  <div class="overlay-sub">
-                    Pick a video from this device to watch in sync. Only playback controls are
-                    shared — your file is never uploaded, and you can nudge the timing to line up.
-                  </div>
-                  <p class="form-error" id="localGateError" hidden>Couldn't load that file. Try another.</p>
+                  <div class="overlay-title">{{ t('app.localRoomTitle') }}</div>
+                  <div class="overlay-sub">{{ t('app.localRoomInstruction') }}</div>
+                  <p class="form-error" id="localGateError" hidden>{{ t('app.localFileError') }}</p>
                   <div class="local-gate-actions">
-                    <button class="btn-primary" id="localChooseBtn" type="button">Choose file</button>
+                    <button class="btn-primary" id="localChooseBtn" type="button">{{ t('app.chooseFile') }}</button>
                     @if(room.videoFilename)
-                      <button class="btn-ghost" id="localOnlineBtn" type="button">Watch online instead</button>
+                      <button class="btn-ghost" id="localOnlineBtn" type="button">{{ t('app.watchOnlineInstead') }}</button>
                     @end
                   </div>
                 </div>
                 <div id="localGateBusy" hidden>
                   <div class="local-gate-spinner"></div>
-                  <div class="overlay-sub">Preparing your file…</div>
+                  <div class="overlay-sub">{{ t('app.preparingLocalFile') }}</div>
                 </div>
               </div>
             </div>
           @end
 
-          {{-- Shown when the source can't be played: a missing file for
-               upload/download rooms, or a torrent with no reachable peers. --}}
           <div class="player-overlay player-error" id="videoError">
             <div class="overlay-card">
               <div class="overlay-icon">⚠</div>
               @if(room.roomType === 'torrent')
-                <div class="overlay-title">Stream unavailable</div>
-                <div class="overlay-sub">
-                  Couldn't reach the torrent swarm. It may have no seeders right now — try again shortly.
-                </div>
+                <div class="overlay-title">{{ t('room.streamUnavailable') }}</div>
+                <div class="overlay-sub">{{ t('room.streamUnavailableSub') }}</div>
               @else
-                <div class="overlay-title">Video file not found</div>
-                <div class="overlay-sub">
-                  Add <code>{{ room.videoFilename }}</code> to <code>storage/videos/</code>.
-                </div>
+                <div class="overlay-title">{{ t('app.videoUnavailable') }}</div>
+                <div class="overlay-sub" dir="ltr"><code>{{ room.videoFilename }}</code></div>
               @end
             </div>
           </div>
         @end
 
-        {{-- Chat toggle for fullscreen — the top bar's 💬 sits outside the
-             player, so it vanishes in native fullscreen; this in-player button
-             (shown only while fullscreen) opens the same chat panel. --}}
-        <button class="player-chat-toggle" id="fsChatToggle" type="button" title="Toggle chat" aria-label="Toggle chat">
+        {{-- Chat toggle for fullscreen. --}}
+        <button class="player-chat-toggle" id="fsChatToggle" type="button" title="{{ t('room.toggleChat') }}" aria-label="{{ t('room.toggleChat') }}">
           💬<span class="chat-toggle-badge" id="fsChatToggleBadge" hidden>0</span>
         </button>
 
-        {{-- Chat sidebar — a slide-over panel. Kept INSIDE the player so it
-             still renders when the player is in native fullscreen (only the
-             fullscreened element's subtree is shown). Driven by Socket.io: each
-             message is broadcast to the room, including the sender, so every
-             client renders through the same DOM path. --}}
-        <aside class="chat-panel" id="chatPanel" aria-label="Room chat">
-        <header class="chat-header">
-          <span class="chat-title">Chat</span>
-          <button class="chat-close" id="chatClose" type="button" aria-label="Close chat">×</button>
-        </header>
-        <div class="chat-messages" id="chatMessages" aria-live="polite">
-          <p class="chat-empty" id="chatEmpty">No messages yet — say hi 👋</p>
-        </div>
-        <form class="chat-form" id="chatForm" autocomplete="off">
-          <input
-            class="chat-input"
-            id="chatInput"
-            type="text"
-            maxlength="500"
-            placeholder="Send a message…"
-            aria-label="Message"
-          />
-          <button class="chat-rec" id="chatRec" type="button" aria-label="Record a voice message" title="Record a voice message">🎙</button>
-          <button class="chat-send" id="chatSend" type="submit" aria-label="Send message">➤</button>
-        </form>
-        <div class="chat-recording" id="chatRecording" hidden>
-          <span class="chat-recording-dot"></span>
-          <span id="chatRecTime">0:00</span>
-          <button class="chat-rec-cancel" id="chatRecCancel" type="button">Cancel</button>
-          <button class="chat-rec-send" id="chatRecSend" type="button">Send</button>
-        </div>
-      </aside>
+        {{-- Side panel (Chat | Viewers) — kept INSIDE the player so it still
+             renders in native fullscreen. --}}
+        <aside class="chat-panel" id="chatPanel" aria-label="{{ t('app.chatTab') }}">
+          <header class="chat-header">
+            <div class="chat-tabs" role="tablist">
+              <button class="chat-tab is-active" type="button" role="tab" data-pane="chat">{{ t('app.chatTab') }}</button>
+              <button class="chat-tab" type="button" role="tab" data-pane="viewers">{{ t('app.viewersTab') }} <span class="chat-tab-count" id="viewersTabCount">0</span></button>
+            </div>
+            <button class="chat-close" id="chatClose" type="button" aria-label="{{ t('app.close') }}">×</button>
+          </header>
+          <div class="chat-pane" id="chatPane">
+            <div class="chat-messages" id="chatMessages" aria-live="polite">
+              <p class="chat-empty" id="chatEmpty">{{ t('app.chatEmpty') }}</p>
+            </div>
+            <div class="chat-typing" id="chatTyping" hidden></div>
+            <form class="chat-form" id="chatForm" autocomplete="off">
+              <input class="chat-input" id="chatInput" type="text" maxlength="500" placeholder="{{ t('app.chatHint') }}" aria-label="{{ t('app.messages') }}" />
+              <button class="chat-rec" id="chatRec" type="button" aria-label="{{ t('app.voiceHoldToRecord') }}" title="{{ t('app.voiceHoldToRecord') }}">🎙</button>
+              <button class="chat-send" id="chatSend" type="submit" aria-label="{{ t('room.send') }}">➤</button>
+            </form>
+            <div class="chat-recording" id="chatRecording" hidden>
+              <span class="chat-recording-dot"></span>
+              <span id="chatRecTime">0:00</span>
+              <button class="chat-rec-cancel" id="chatRecCancel" type="button">{{ t('app.cancel') }}</button>
+              <button class="chat-rec-send" id="chatRecSend" type="button">{{ t('room.send') }}</button>
+            </div>
+          </div>
+          <div class="viewers-pane" id="viewersPane" hidden>
+            <div class="viewers-list" id="viewersList"></div>
+          </div>
+        </aside>
       </div>
     </main>
 
     {{-- Edit room modal --}}
     <div class="modal" id="editModal" aria-hidden="true">
       <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
-        <h2 class="modal-title" id="editModalTitle">Edit room settings</h2>
+        <h2 class="modal-title" id="editModalTitle">{{ t('room.editTitle') }}</h2>
         <div class="field">
-          <label class="field-label" for="editName">Room name</label>
+          <label class="field-label" for="editName">{{ t('app.roomName') }}</label>
           <input class="field-input" id="editName" type="text" maxlength="80" value="{{ room.name }}" />
         </div>
         <div class="field">
-          <label class="field-label" for="editPassword">New password <span class="field-hint">leave blank to keep current</span></label>
+          <label class="field-label" for="editPassword">{{ t('room.newPassword') }} <span class="field-hint">{{ t('room.keepPasswordHint') }}</span></label>
           <input class="field-input" id="editPassword" type="password" autocomplete="new-password" />
         </div>
         @if(room.hasPassword)
           <div class="field">
-            <label class="field-label" for="editCurrentPassword">Current password <span class="field-hint">required</span></label>
+            <label class="field-label" for="editCurrentPassword">{{ t('room.currentPassword') }} <span class="field-hint">{{ t('room.required') }}</span></label>
             <input class="field-input" id="editCurrentPassword" type="password" autocomplete="current-password" required />
           </div>
         @end
         <div class="field">
-          <label class="field-label">Reactions <span class="field-hint">pick up to 8</span></label>
+          <label class="field-label">{{ t('app.reactions') }} <span class="field-hint">{{ t('room.pickUpTo8') }}</span></label>
           <div class="emoji-picker" id="editEmojiPicker">
             <input type="hidden" id="editReactionsInput" value='{{ JSON.stringify(room.reactionsList) }}' />
             <div class="emoji-selected" id="editEmojiSelected"></div>
+            {{-- Filled from the admin emoji catalogue by room_reactions.js. --}}
             <div class="emoji-grid" id="editEmojiGrid"></div>
-            <button class="emoji-toggle" id="editEmojiToggle" type="button">Show all emojis</button>
+            <button class="emoji-toggle" id="editEmojiToggle" type="button">{{ t('room.showAllEmojis') }}</button>
           </div>
         </div>
-        <script>
-          var EMOJI_LIST = '👍,👎,❤️,😂,🤣,😊,😍,😎,🥰,🥳,🤩,👏,🙌,🙏,✨,🔥,🎉,💯,🤯,😮,😱,😭,😢,😅,😌,😴,😈,🤔,🤫,🙈,👀,💀,🥶,🍿,🎬,🎊,🎵,💥,🤝,🤘,🎧,🌈,💙,💛,🧡,💜,🥺,😡,😤,😮‍💨,✅,❌,💖,🥱,🥵'.split(',')
-          ;(function () {
-            var picker = document.getElementById('editEmojiPicker')
-            var input = document.getElementById('editReactionsInput')
-            var grid = document.getElementById('editEmojiGrid')
-            if (!picker || !input || !grid) return
-            var selected = []
-            try { selected = JSON.parse(input.value || '[]') } catch (e) {}
-            EMOJI_LIST.forEach(function (emoji) {
-              var btn = document.createElement('button')
-              btn.className = 'emoji-opt'
-              btn.type = 'button'
-              btn.setAttribute('data-emoji', emoji)
-              btn.textContent = emoji
-              grid.appendChild(btn)
-            })
-            input.value = JSON.stringify(selected.length ? selected : ['👍','❤️','😂','😮','🎉','🔥','👏','💯'])
-          })()
-        </script>
         <p class="form-error" id="editModalError" hidden></p>
         <div class="modal-actions">
-          <button class="btn-ghost" id="cancelEdit" type="button">Cancel</button>
-          <button class="btn-primary" id="confirmEdit" type="button">Save</button>
+          <button class="btn-ghost" id="cancelEdit" type="button">{{ t('app.cancel') }}</button>
+          <button class="btn-primary" id="confirmEdit" type="button">{{ t('app.save') }}</button>
         </div>
       </div>
     </div>
@@ -571,32 +453,32 @@
     {{-- Keyboard shortcuts help overlay --}}
     <div class="modal" id="shortcutsModal" aria-hidden="true">
       <div class="modal-card modal-card--narrow" role="dialog" aria-modal="true" aria-labelledby="shortcutsModalTitle">
-        <h2 class="modal-title" id="shortcutsModalTitle">Keyboard shortcuts</h2>
+        <h2 class="modal-title" id="shortcutsModalTitle">{{ t('room.shortcuts') }}</h2>
         <div class="shortcuts-grid">
-          <span class="shortcut-key">Space</span><span class="shortcut-desc">Play / Pause</span>
-          <span class="shortcut-key">←</span><span class="shortcut-desc">Back 10s</span>
-          <span class="shortcut-key">→</span><span class="shortcut-desc">Forward 10s</span>
-          <span class="shortcut-key">↑</span><span class="shortcut-desc">Forward 60s</span>
-          <span class="shortcut-key">↓</span><span class="shortcut-desc">Back 60s</span>
-          <span class="shortcut-key">F</span><span class="shortcut-desc">Fullscreen</span>
-          <span class="shortcut-key">M</span><span class="shortcut-desc">Mic (hold to talk)</span>
-          <span class="shortcut-key">D</span><span class="shortcut-desc">Draw on video</span>
-          <span class="shortcut-key">C</span><span class="shortcut-desc">Toggle chat</span>
-          <span class="shortcut-key">Enter</span><span class="shortcut-desc">Open chat &amp; type (Enter again sends)</span>
-          <span class="shortcut-key">1 – 9</span><span class="shortcut-desc">Send reaction emoji 1 to 9</span>
-          <span class="shortcut-key">Shift+1</span><span class="shortcut-desc">Mic on / off</span>
-          <span class="shortcut-key">Shift+2</span><span class="shortcut-desc">Subtitles (CC)</span>
-          <span class="shortcut-key">Shift+3</span><span class="shortcut-desc">Subtitle settings</span>
-          <span class="shortcut-key">Shift+4</span><span class="shortcut-desc">Speed / change source</span>
-          <span class="shortcut-key">Shift+5</span><span class="shortcut-desc">Draw on video</span>
-          <span class="shortcut-key">Shift+6</span><span class="shortcut-desc">Picture-in-picture / resync</span>
-          <span class="shortcut-key">Shift+7</span><span class="shortcut-desc">Sync offset (local rooms)</span>
-          <span class="shortcut-key">Shift+8</span><span class="shortcut-desc">Fullscreen</span>
-          <span class="shortcut-key">Shift+9</span><span class="shortcut-desc">Copy room link</span>
-          <span class="shortcut-key">?</span><span class="shortcut-desc">Show shortcuts</span>
+          <span class="shortcut-key">Space</span><span class="shortcut-desc">{{ t('room.scPlayPause') }}</span>
+          <span class="shortcut-key">←</span><span class="shortcut-desc">{{ t('room.scBack10') }}</span>
+          <span class="shortcut-key">→</span><span class="shortcut-desc">{{ t('room.scFwd10') }}</span>
+          <span class="shortcut-key">↑</span><span class="shortcut-desc">{{ t('room.scFwd60') }}</span>
+          <span class="shortcut-key">↓</span><span class="shortcut-desc">{{ t('room.scBack60') }}</span>
+          <span class="shortcut-key">F</span><span class="shortcut-desc">{{ t('app.fullscreen') }}</span>
+          <span class="shortcut-key">M</span><span class="shortcut-desc">{{ t('app.holdToTalk') }}</span>
+          <span class="shortcut-key">D</span><span class="shortcut-desc">{{ t('app.draw') }}</span>
+          <span class="shortcut-key">C</span><span class="shortcut-desc">{{ t('room.toggleChat') }}</span>
+          <span class="shortcut-key">Enter</span><span class="shortcut-desc">{{ t('room.scEnter') }}</span>
+          <span class="shortcut-key">1 – 9</span><span class="shortcut-desc">{{ t('room.scReactions') }}</span>
+          <span class="shortcut-key">Shift+1</span><span class="shortcut-desc">{{ t('room.scMicToggle') }}</span>
+          <span class="shortcut-key">Shift+2</span><span class="shortcut-desc">{{ t('room.subtitles') }}</span>
+          <span class="shortcut-key">Shift+3</span><span class="shortcut-desc">{{ t('app.subtitleSettings') }}</span>
+          <span class="shortcut-key">Shift+4</span><span class="shortcut-desc">{{ t('app.playbackSpeed') }} / {{ t('app.changeSource') }}</span>
+          <span class="shortcut-key">Shift+5</span><span class="shortcut-desc">{{ t('app.draw') }}</span>
+          <span class="shortcut-key">Shift+6</span><span class="shortcut-desc">{{ t('app.pictureInPicture') }} / {{ t('app.resync') }}</span>
+          <span class="shortcut-key">Shift+7</span><span class="shortcut-desc">{{ t('app.syncOffset') }}</span>
+          <span class="shortcut-key">Shift+8</span><span class="shortcut-desc">{{ t('app.fullscreen') }}</span>
+          <span class="shortcut-key">Shift+9</span><span class="shortcut-desc">{{ t('app.shareRoom') }}</span>
+          <span class="shortcut-key">?</span><span class="shortcut-desc">{{ t('room.shortcuts') }}</span>
         </div>
         <div class="modal-actions">
-          <button class="btn-primary" id="closeShortcutsBtn" type="button">Got it</button>
+          <button class="btn-primary" id="closeShortcutsBtn" type="button">{{ t('app.ok') }}</button>
         </div>
       </div>
     </div>
@@ -604,10 +486,9 @@
     {{-- Delete confirmation modal --}}
     <div class="modal" id="deleteModal" aria-hidden="true">
       <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
-        <h2 class="modal-title" id="deleteModalTitle">Delete this room?</h2>
+        <h2 class="modal-title" id="deleteModalTitle">{{ t('app.deleteRoom') }}</h2>
         <p class="modal-text">
-          This permanently removes <strong>{{ room.name }}</strong>@if(room.roomType !== 'external') and its video file@end. The room
-          can only be deleted while nobody else is watching.
+          <strong>{{ room.name }}</strong> — {{ t('app.deleteRoomConfirm') }} {{ t('room.deleteEmptyHint') }}
         </p>
 
         <form method="POST" action="/room/{{ room.slug }}/delete">
@@ -615,230 +496,185 @@
 
           @if(room.hasPassword)
             <div class="field">
-              <label class="field-label" for="deletePassword">Room password</label>
-              <input
-                class="field-input"
-                id="deletePassword"
-                name="password"
-                type="password"
-                placeholder="Enter the room password"
-                autocomplete="current-password"
-                required
-              />
+              <label class="field-label" for="deletePassword">{{ t('app.password') }}</label>
+              <input class="field-input" id="deletePassword" name="password" type="password" placeholder="{{ t('app.enterPassword') }}" autocomplete="current-password" required />
             </div>
           @end
 
           <div class="modal-actions">
-            <button class="btn-ghost" id="cancelDelete" type="button">Cancel</button>
-            <button class="btn-danger" type="submit">Delete room</button>
+            <button class="btn-ghost" id="cancelDelete" type="button">{{ t('app.cancel') }}</button>
+            <button class="btn-danger" type="submit">{{ t('app.deleteRoom') }}</button>
           </div>
         </form>
       </div>
     </div>
 
     @if(room.roomType === 'external')
-      {{-- Change-source modal: paste a new embed URL (e.g. next episode)
-           and broadcast it to every viewer. The new source resets the room
-           clock to 0 and clears the previous subtitle. --}}
+      {{-- Change-source modal. --}}
       <div class="modal" id="sourceModal" aria-hidden="true">
         <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="sourceModalTitle">
-          <h2 class="modal-title" id="sourceModalTitle">Change source URL</h2>
-          <p class="modal-text">
-            Everyone in the room will reload to this URL and the room clock will reset to 0.
-          </p>
+          <h2 class="modal-title" id="sourceModalTitle">{{ t('app.changeSource') }}</h2>
+          <p class="modal-text">{{ t('room.changeSourceText') }}</p>
 
           <div class="field">
-            <label class="field-label" for="newSourceUrl">New embed URL</label>
-            <input
-              class="field-input"
-              id="newSourceUrl"
-              type="url"
-              maxlength="2048"
-              placeholder="https://example.com/embed/..."
-            />
+            <label class="field-label" for="newSourceUrl">{{ t('app.externalUrl') }}</label>
+            <input class="field-input" id="newSourceUrl" type="url" maxlength="2048" dir="ltr" placeholder="{{ t('app.changeSourceUrlHint') }}" />
           </div>
 
           <p class="form-error" id="sourceModalError" hidden></p>
 
           <div class="modal-actions">
-            <button class="btn-ghost" id="cancelSource" type="button">Cancel</button>
-            <button class="btn-primary" id="confirmSource" type="button">Change source</button>
+            <button class="btn-ghost" id="cancelSource" type="button">{{ t('app.cancel') }}</button>
+            <button class="btn-primary" id="confirmSource" type="button">{{ t('app.changeSource') }}</button>
           </div>
         </div>
       </div>
-
     @end
 
-    {{-- Subtitle modal — available on every room type. Two ways to get a
-         subtitle onto the room: search OpenSubtitles (proxied by the server to
-         dodge CORS) or upload an .srt/.vtt. Either path stores the file on the
-         room and broadcasts it to everyone. --}}
+    {{-- Subtitle modal — search OpenSubtitles by IMDb id (season/episode
+         parsed from the room name or the magnet) or by name, or upload an
+         .srt/.vtt. Either path stores the file on the room for everyone. --}}
     <div class="modal" id="subtitleModal" aria-hidden="true">
       <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="subtitleModalTitle">
-        <h2 class="modal-title" id="subtitleModalTitle">Subtitles</h2>
+        <h2 class="modal-title" id="subtitleModalTitle">{{ t('room.subtitles') }}</h2>
 
         <div class="sub-section">
-          <div class="sub-section-title">Search online</div>
+          <div class="sub-section-title">{{ t('app.downloadSubtitle') }}</div>
           <div class="sub-search-row">
-            <input
-              class="field-input"
-              id="subtitleQuery"
-              type="text"
-              maxlength="120"
-              placeholder="Movie or show name…"
-            />
-            <select class="field-input sub-lang" id="subtitleLang" aria-label="Subtitle language"></select>
+            <input class="field-input" id="subtitleImdb" type="text" maxlength="60" dir="ltr" placeholder="{{ t('app.subtitleImdbHint') }}" aria-label="{{ t('app.subtitleImdbHint') }}" value="{{ room.imdbId || '' }}" />
           </div>
           <div class="sub-search-row">
-            <input
-              class="field-input sub-se"
-              id="subtitleSeason"
-              type="number"
-              min="1"
-              max="99"
-              placeholder="Season"
-              aria-label="Season (optional)"
-            />
-            <input
-              class="field-input sub-se"
-              id="subtitleEpisode"
-              type="number"
-              min="1"
-              max="999"
-              placeholder="Episode"
-              aria-label="Episode (optional)"
-            />
-            <button class="btn-primary sub-search-btn" id="subtitleSearchBtn" type="button">Search</button>
+            <input class="field-input" id="subtitleQuery" type="text" maxlength="120" placeholder="{{ t('room.titleQueryHint') }}" aria-label="{{ t('room.titleQueryHint') }}" />
           </div>
+          <div class="sub-search-row">
+            <input class="field-input sub-se" id="subtitleSeason" type="number" min="1" max="99" placeholder="{{ t('app.subtitleSeasonHint') }}" aria-label="{{ t('app.subtitleSeasonHint') }}" />
+            <input class="field-input sub-se" id="subtitleEpisode" type="number" min="1" max="999" placeholder="{{ t('app.subtitleEpisodeHint') }}" aria-label="{{ t('app.subtitleEpisodeHint') }}" />
+            <select class="field-input sub-lang" id="subtitleLang" aria-label="{{ t('app.subtitleLanguage') }}"></select>
+            <button class="btn-primary sub-search-btn" id="subtitleSearchBtn" type="button">{{ t('room.search') }}</button>
+          </div>
+          <p class="field-hint sub-search-hint">{{ t('room.subSearchHint') }}</p>
           <div class="sub-results" id="subtitleResults" aria-live="polite"></div>
         </div>
 
-        <div class="sub-divider"><span>or</span></div>
+        <div class="sub-divider"><span>{{ t('room.or') }}</span></div>
 
         <div class="sub-section">
-          <div class="sub-section-title">Upload a file</div>
+          <div class="sub-section-title">{{ t('room.uploadFile') }}</div>
           <div class="field">
-            <input
-              class="field-input"
-              id="subtitleFile"
-              type="file"
-              accept=".srt,.vtt,text/vtt,application/x-subrip"
-            />
+            <input class="field-input" id="subtitleFile" type="file" accept=".srt,.vtt,text/vtt,application/x-subrip" />
           </div>
           <div class="modal-actions modal-actions--tight">
-            <button class="btn-ghost" id="confirmSubtitle" type="button">Upload file</button>
+            <button class="btn-ghost" id="confirmSubtitle" type="button">{{ t('room.uploadFile') }}</button>
           </div>
         </div>
 
         <p class="form-error" id="subtitleModalError" hidden></p>
 
         <div class="modal-actions">
-          <button class="btn-ghost" id="cancelSubtitle" type="button">Close</button>
+          <button class="btn-ghost" id="cancelSubtitle" type="button">{{ t('app.close') }}</button>
         </div>
       </div>
     </div>
 
-    {{-- Subtitle settings modal — the room's shared timing offset, text
-         thickness and size. Mirrors the mobile app's settings sheet and is
-         wired to the same set_subtitle_settings socket event, so dragging a
-         slider updates the look for everyone in the room. --}}
+    {{-- Subtitle settings modal — shared timing offset, weight and size. --}}
     <div class="modal" id="subtitleSettingsModal" aria-hidden="true">
       <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="subtitleSettingsTitle">
-        <h2 class="modal-title" id="subtitleSettingsTitle">Subtitle settings</h2>
-        <p class="modal-text">These apply for everyone in the room.</p>
+        <h2 class="modal-title" id="subtitleSettingsTitle">{{ t('app.subtitleSettings') }}</h2>
+        <p class="modal-text">{{ t('room.appliesToAll') }}</p>
 
         <div class="sub-preview"><span class="subtitle-text" id="subtitlePreviewText">AaBb — أبجد</span></div>
 
         <div class="sub-setting">
           <div class="sub-setting-head">
-            <span class="field-label">Timing</span>
-            <span class="sub-setting-value" id="subtitleTimingLabel">In sync</span>
+            <span class="field-label">{{ t('app.subtitleTiming') }}</span>
+            <span class="sub-setting-value" id="subtitleTimingLabel">{{ t('app.subtitleInSync') }}</span>
           </div>
-          <input
-            class="sub-range"
-            id="subtitleTimingRange"
-            type="range"
-            min="-60"
-            max="60"
-            step="0.1"
-            value="0"
-            aria-label="Subtitle timing offset"
-          />
+          <input class="sub-range" id="subtitleTimingRange" type="range" min="-60" max="60" step="0.1" value="0" aria-label="{{ t('app.subtitleTiming') }}" />
           <div class="sub-setting-foot">
-            <span class="field-hint">Negative = earlier, positive = later</span>
-            <button class="btn-ghost sub-reset" id="subtitleTimingReset" type="button">Reset</button>
+            <span class="field-hint">{{ t('app.subtitleTimingHint') }}</span>
+            <button class="btn-ghost sub-reset" id="subtitleTimingReset" type="button">{{ t('app.reset') }}</button>
           </div>
         </div>
 
         <div class="sub-setting">
           <div class="sub-setting-head">
-            <span class="field-label">Thickness</span>
+            <span class="field-label">{{ t('app.subtitleThickness') }}</span>
             <span class="sub-setting-value" id="subtitleWeightLabel">500</span>
           </div>
-          <input
-            class="sub-range"
-            id="subtitleWeightRange"
-            type="range"
-            min="100"
-            max="900"
-            step="100"
-            value="500"
-            aria-label="Subtitle thickness"
-          />
+          <input class="sub-range" id="subtitleWeightRange" type="range" min="100" max="900" step="100" value="500" aria-label="{{ t('app.subtitleThickness') }}" />
         </div>
 
         <div class="sub-setting">
           <div class="sub-setting-head">
-            <span class="field-label">Size</span>
+            <span class="field-label">{{ t('app.subtitleSize') }}</span>
             <span class="sub-setting-value" id="subtitleSizeLabel">28</span>
           </div>
-          <input
-            class="sub-range"
-            id="subtitleSizeRange"
-            type="range"
-            min="14"
-            max="44"
-            step="1"
-            value="28"
-            aria-label="Subtitle size"
-          />
+          <input class="sub-range" id="subtitleSizeRange" type="range" min="14" max="44" step="1" value="28" aria-label="{{ t('app.subtitleSize') }}" />
         </div>
 
         <div class="modal-actions">
-          <button class="btn-primary" id="closeSubtitleSettings" type="button">Done</button>
+          <button class="btn-primary" id="closeSubtitleSettings" type="button">{{ t('room.done') }}</button>
         </div>
       </div>
     </div>
 
+    {{-- Share room: QR code + copy link / native share. --}}
+    <dialog class="sheet room-sheet" id="shareSheet">
+      <div class="sheet-head">
+        <h2>{{ t('app.shareRoom') }}</h2>
+        <button class="btn btn--small" type="button" data-close aria-label="{{ t('app.close') }}">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="chips share-modes" role="tablist">
+          <button class="chip is-active" type="button" data-share-mode="link">{{ t('app.copyLink') }}</button>
+          <button class="chip" type="button" data-share-mode="copy">{{ t('room.shareCopy') }}</button>
+        </div>
+        <p class="muted share-copy-hint" id="shareCopyHint" hidden>{{ t('room.shareCopyHint') }}</p>
+        <div class="share-qr" id="shareQr"></div>
+        <p class="muted share-qr-hint" id="shareQrHint">{{ t('app.scanToJoin') }}</p>
+        <input class="input" id="shareUrl" type="text" readonly dir="ltr" />
+      </div>
+      <div class="sheet-foot">
+        <button class="btn" type="button" id="shareNativeBtn" hidden>{{ t('app.share') }}</button>
+        <button class="btn btn--primary" type="button" id="shareCopyBtn">{{ t('app.copyLink') }}</button>
+      </div>
+    </dialog>
+
+    {{-- Move room to another group (creator or group owner). --}}
+    <dialog class="sheet room-sheet" id="moveSheet">
+      <div class="sheet-head">
+        <h2>{{ t('app.moveToGroup') }}</h2>
+        <button class="btn btn--small" type="button" data-close aria-label="{{ t('app.close') }}">✕</button>
+      </div>
+      <div class="sheet-body">
+        <p class="muted">{{ t('app.chooseGroup') }}</p>
+        <div class="list" id="moveList"></div>
+      </div>
+    </dialog>
+
     @if(room.roomType === 'torrent')
-      {{-- Browser BitTorrent engine — only loaded for torrent rooms, which
-           stream peer-to-peer in the browser before falling back to the
-           server. ~240 KB, so kept off every other room type. --}}
       <script src="/js/webtorrent.min.js?v=22"></script>
     @end
     <script src="/socket.io/socket.io.js"></script>
     <script>
-      window.WS_TOKEN = "{{ wsToken }}"
       window.ROOM_SLUG = "{{ room.slug }}"
       window.ROOM_TYPE = "{{ room.roomType }}"
       window.ROOM_SUBTITLE = "{{ room.subtitleFilename || '' }}"
-      window.ROOM_NAME = "{{ room.name }}"
+      window.ROOM_NAME = {{{ JSON.stringify(room.name).replace(/</g, '\\u003c') }}}
+      window.ROOM_IMDB = "{{ room.imdbId || '' }}"
+      window.ROOM_RELEASE = {{{ JSON.stringify(room.videoFilename || '').replace(/</g, '\\u003c') }}}
+      window.ROOM_GROUP_ID = {{ room.groupId || 'null' }}
+      window.ROOM_CREATED_BY = {{ room.createdBy || 'null' }}
       window.ROOM_HAS_PASSWORD = {{ room.hasPassword ? 'true' : 'false' }}
       window.ROOM_UNLOCKED = {{ roomUnlocked ? 'true' : 'false' }}
-      window.showToast = function (message, type) {
-        var t = document.createElement('div')
-        t.className = 'toast' + (type ? ' toast--' + type : '')
-        t.textContent = message
-        document.body.appendChild(t)
-        t.offsetHeight
-        t.classList.add('is-visible')
-        setTimeout(function () {
-          t.classList.remove('is-visible')
-          setTimeout(function () { t.remove() }, 300)
-        }, 4000)
-      }
     </script>
+    <script src="/js/qr.js?v=1"></script>
     <script src="/js/local_media.js?v=1"></script>
-    <script src="/js/room.js?v=33"></script>
+    <script src="/js/room.js?v=37"></script>
+    <script src="/js/room_reactions.js?v=2"></script>
+    <script src="/js/room_bookmarks.js?v=2"></script>
+    <script src="/js/room_memes.js?v=2"></script>
+    <script src="/js/room_downloads.js?v=2"></script>
+    <script src="/js/room_pip.js?v=2"></script>
   </body>
 </html>

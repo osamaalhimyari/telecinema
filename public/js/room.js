@@ -40,6 +40,41 @@
   var deleteModal = document.getElementById('deleteModal')
   var cancelDelete = document.getElementById('cancelDelete')
 
+  /* ------------------------------------------------------------------------
+     window.Room — the bridge the room_*.js feature files use (soundboard,
+     bookmarks, reactions, downloads, picture-in-picture). They load after
+     this file, so every member below is filled in by the time they run.
+
+       Room.on(event, fn) / Room.emit(event, data) — a tiny event bus:
+         'chat'      a delivered or optimistic chat message {id, name, text, ts, mine, ...}
+         'reaction'  {emoji, name, mine}  (sent and received)
+         'presence'  [{id, name, userId, avatarUrl}]
+         'notice'    {name, joined}  ("X joined / left")
+         'speakers'  [socketId]  (who is talking right now)
+     ------------------------------------------------------------------------ */
+  var bus = {}
+  var Room = (window.Room = {
+    socket: socket,
+    slug: slug,
+    type: window.ROOM_TYPE,
+    isExternal: isExternal,
+    video: video,
+    player: player,
+    userId: window.USER_ID || '',
+    on: function (evt, fn) {
+      ;(bus[evt] = bus[evt] || []).push(fn)
+    },
+    emit: function (evt, data) {
+      ;(bus[evt] || []).slice().forEach(function (fn) {
+        try {
+          fn(data)
+        } catch (e) {
+          if (window.console) console.error(e)
+        }
+      })
+    },
+  })
+
   /** True while this client is holding the push-to-talk button. */
   var isTalking = false
 
@@ -243,16 +278,21 @@
     window.location.href = '/'
   }
   socket.on('room_access_revoked', function () {
-    leaveWith('You no longer have access to this room.')
+    leaveWith(T('room.accessRevoked'))
   })
   socket.on('room_access_denied', function () {
-    leaveWith('You do not have access to this room.')
+    leaveWith(T('app.noAccessMessage'))
   })
   socket.on('account_blocked', function () {
-    leaveWith('Your account is blocked.')
+    leaveWith(T('app.accountBlocked'))
   })
-  socket.on('room_moved', function () {
-    if (window.showToast) showToast('This room was moved to another group.', 'success')
+  socket.on('room_moved', function (data) {
+    if (data && typeof data.groupId === 'number') {
+      window.ROOM_GROUP_ID = data.groupId
+      var back = document.querySelector('.room-back')
+      if (back) back.setAttribute('href', '/group/' + data.groupId)
+    }
+    if (window.showToast) showToast(T('app.roomMoved'), 'success')
   })
   // Free the viewer slot at once when the page closes (the app does the same).
   window.addEventListener('pagehide', function () {
@@ -269,6 +309,7 @@
   socket.on('wait_state', function (data) {
     var users = data && Array.isArray(data.users) ? data.users : []
     renderWaitBanner(users)
+    Room.emit('waiting', users)
   })
 
   function renderWaitBanner(users) {
@@ -281,25 +322,18 @@
       return
     }
 
-    var myName = null
-    try {
-      myName = localStorage.getItem('wp_display_name_' + slug)
-    } catch (e) {
-      /* localStorage unavailable */
-    }
-
     var imSlow = false
     for (var i = 0; i < users.length; i++) {
-      if (users[i].name === myName) { imSlow = true; break }
+      if (users[i].id === socket.id) { imSlow = true; break }
     }
 
     if (imSlow && users.length === 1) {
-      label.textContent = 'Your connection is slow — the room is waiting for you…'
+      label.textContent = T('room.youSlow')
     } else if (users.length === 1) {
-      label.textContent = users[0].name + ' has connection issues with loading…'
+      label.textContent = T('room.oneSlow', { name: users[0].name })
     } else {
       var names = users.map(function (u) { return u.name }).join(', ')
-      label.textContent = names + ' have connection issues with loading…'
+      label.textContent = T('room.manySlow', { names: names })
     }
     banner.classList.add('is-visible')
   }
@@ -311,6 +345,8 @@
     if (dn) socket.emit('set_name', { name: dn })
     if (hasStoredName && !needsPassword) {
       socket.emit('join_room', { roomSlug: slug })
+      // Re-send chat messages still waiting for delivery (server dedupes by clientId).
+      Room.emit('joined')
     }
   })
 
@@ -692,6 +728,63 @@
     // Kick off hybrid streaming for torrent rooms (no `src` was set in the
     // template — we choose the source here).
     if (isTorrentRoom) startWebTorrent()
+
+    /* ----------------------------------------------------------------------
+       Saved copy (offline downloads, room_downloads.js): play a video file
+       stored on this device instead of streaming, while staying in sync.
+       The swap runs under the sync guard so the src change never echoes a
+       play/pause/seek to the room; the latest room state is re-applied once
+       the new source can seek.
+       ---------------------------------------------------------------------- */
+
+    var initialSrc = video.getAttribute('src') || ''
+    /** The server URL of this room's video (what a download saves), or ''. */
+    Room.streamUrl = function () {
+      if (window.ROOM_TYPE === 'torrent') return video.getAttribute('data-fallback') || '/stream/' + slug
+      if (window.ROOM_TYPE === 'local') return video.getAttribute('data-online') || ''
+      if (window.ROOM_TYPE === 'upload' || window.ROOM_TYPE === 'download') return initialSrc
+      return ''
+    }
+    Room.usingSavedCopy = false
+    function swapSource(src) {
+      isSyncing = true
+      video.addEventListener('loadedmetadata', function onMeta() {
+        video.removeEventListener('loadedmetadata', onMeta)
+        if (lastSync) applySync(lastSync)
+        else setTimeout(function () { isSyncing = false }, 120)
+      })
+      video.src = src
+      video.load()
+      // Never leave the guard stuck up if the new source fails to load.
+      setTimeout(function () { isSyncing = false }, 5000)
+    }
+    Room.useLocalSource = function (url) {
+      Room.usingSavedCopy = true
+      if (isTorrentRoom) {
+        torrentSource = 'saved'
+        destroyWtClient()
+        hidePreparing()
+      }
+      videoError.classList.remove('is-visible')
+      var gate = document.getElementById('localGate')
+      if (gate) gate.classList.remove('is-visible')
+      swapSource(url)
+    }
+    Room.useStreamSource = function () {
+      if (!Room.usingSavedCopy) return
+      Room.usingSavedCopy = false
+      if (isTorrentRoom) {
+        torrentSource = null
+        useServerFallback()
+        return
+      }
+      if (window.ROOM_TYPE === 'local') {
+        var online = video.getAttribute('data-online')
+        if (online) swapSource(online)
+        return
+      }
+      swapSource(initialSrc)
+    }
 
     /* ----------------------------------------------------------------------
        Play locally — the web twin of the app's local rooms. Each viewer
@@ -1582,7 +1675,7 @@
       confirmSource.addEventListener('click', function () {
         var raw = String(newSourceUrl.value || '').trim()
         if (!raw) {
-          sourceModalError.textContent = 'Paste an embed URL first.'
+          sourceModalError.textContent = T('room.pasteEmbedFirst')
           sourceModalError.hidden = false
           return
         }
@@ -1592,7 +1685,7 @@
             throw new Error('protocol')
           }
         } catch (err) {
-          sourceModalError.textContent = 'That does not look like a valid http(s) URL.'
+          sourceModalError.textContent = T('app.serverInvalid')
           sourceModalError.hidden = false
           return
         }
@@ -1668,6 +1761,7 @@
 
   // Search controls
   var subtitleQuery = document.getElementById('subtitleQuery')
+  var subtitleImdb = document.getElementById('subtitleImdb')
   var subtitleLang = document.getElementById('subtitleLang')
   var subtitleSeason = document.getElementById('subtitleSeason')
   var subtitleEpisode = document.getElementById('subtitleEpisode')
@@ -1732,15 +1826,75 @@
     { id: 'fas', label: 'Persian' }
   ]
 
+  /** OpenSubtitles id → BCP 47 tag, for language names in the page language. */
+  var SUBTITLE_LANG_TAGS = {
+    eng: 'en', ara: 'ar', spa: 'es', fre: 'fr', ger: 'de', ita: 'it', por: 'pt', pob: 'pt-BR',
+    rus: 'ru', dut: 'nl', pol: 'pl', swe: 'sv', tur: 'tr', hin: 'hi', heb: 'he', gre: 'el',
+    rum: 'ro', cze: 'cs', dan: 'da', fin: 'fi', nor: 'no', kor: 'ko', jpn: 'ja', chi: 'zh',
+    ind: 'id', vie: 'vi', tha: 'th', ukr: 'uk', fas: 'fa',
+  }
+
   function populateLanguages() {
     if (!subtitleLang || subtitleLang.options.length > 0) return
+    var names = null
+    try {
+      names = new Intl.DisplayNames([window.LANG || 'en'], { type: 'language' })
+    } catch (e) {}
     for (var i = 0; i < SUBTITLE_LANGS.length; i++) {
       var opt = document.createElement('option')
       opt.value = SUBTITLE_LANGS[i].id
-      opt.textContent = SUBTITLE_LANGS[i].label
+      var tag = SUBTITLE_LANG_TAGS[SUBTITLE_LANGS[i].id]
+      var label = SUBTITLE_LANGS[i].label
+      try {
+        if (names && tag) label = names.of(tag) || label
+      } catch (e) {}
+      opt.textContent = label
       subtitleLang.appendChild(opt)
     }
-    subtitleLang.value = 'eng'
+    // Same default as the app: Arabic for an Arabic UI, English otherwise.
+    subtitleLang.value = window.LANG === 'ar' ? 'ara' : 'eng'
+  }
+
+  /* ---- Season / episode from the release name (like the app) ------------- */
+
+  /** `S05E06`, `s5e6`, `S05.E06`, `S05xE06`; else a season-only `S04` / `Season 4`. */
+  function parseSeasonEpisode(name) {
+    name = String(name || '')
+    var ep = /s(\d{1,2})[ ._-]?[ex](\d{1,2})/i.exec(name)
+    if (ep) return { season: parseInt(ep[1], 10), episode: parseInt(ep[2], 10) }
+    var s = /\bs(\d{1,2})\b/i.exec(name) || /season[ ._-]?(\d{1,2})/i.exec(name)
+    if (s) return { season: parseInt(s[1], 10), episode: null }
+    return { season: null, episode: null }
+  }
+
+  /** The magnet's `dn=` display name, if any. */
+  function magnetDisplayName() {
+    var magnet = (video && video.getAttribute('data-magnet')) || ''
+    var m = /[?&]dn=([^&]+)/i.exec(magnet)
+    if (!m) return ''
+    try {
+      return decodeURIComponent(m[1].replace(/\+/g, ' ')).trim()
+    } catch (e) {
+      return m[1]
+    }
+  }
+
+  /** Richest name first: the file name, then the magnet's name, then the room name. */
+  function releaseName() {
+    var file = String(window.ROOM_RELEASE || '').trim()
+    // Uploaded files are stored under generated names; only use a file name
+    // that actually carries an episode/season tag.
+    if (file && parseSeasonEpisode(file).season) return file
+    return magnetDisplayName() || window.ROOM_NAME || ''
+  }
+
+  var seSeeded = false
+  function seedSeasonEpisode() {
+    if (seSeeded) return
+    seSeeded = true
+    var se = parseSeasonEpisode(releaseName())
+    if (subtitleSeason && se.season && !subtitleSeason.value) subtitleSeason.value = String(se.season)
+    if (subtitleEpisode && se.episode && !subtitleEpisode.value) subtitleEpisode.value = String(se.episode)
   }
 
   /** Current playhead time in seconds, whichever player this room uses. */
@@ -1883,9 +2037,9 @@
   /* ---- Shared settings: labels, sync, broadcast --------------------------- */
 
   function timingLabel(offset) {
-    if (Math.abs(offset) < 0.05) return 'In sync'
+    if (Math.abs(offset) < 0.05) return T('app.subtitleInSync')
     var secs = Math.abs(offset).toFixed(1)
-    var dir = offset > 0 ? 'later' : 'earlier'
+    var dir = offset > 0 ? T('app.subtitleLater') : T('app.subtitleEarlier')
     var sign = offset > 0 ? '+' : '−'
     return sign + secs + ' s · ' + dir
   }
@@ -1938,7 +2092,11 @@
     if (subtitleModalError) subtitleModalError.hidden = true
     if (subtitleFile) subtitleFile.value = ''
     if (subtitleQuery && !subtitleQuery.value) subtitleQuery.value = window.ROOM_NAME || ''
+    var firstOpen = !seSeeded
+    seedSeasonEpisode()
     openModalEl(subtitleModal)
+    // Like the app: with an IMDb id, the first open searches straight away.
+    if (firstOpen && subtitleImdb && subtitleImdb.value.trim()) runSearch()
   }
 
   function escapeHtml(s) {
@@ -1954,7 +2112,7 @@
     subtitleResults.innerHTML = ''
     if (!results || results.length === 0) {
       subtitleResults.innerHTML =
-        '<p class="sub-results-empty">No subtitles found — try a different name or language.</p>'
+        '<p class="sub-results-empty">' + escapeHtml(T('app.subtitlesNoResults')) + '</p>'
       return
     }
     var max = Math.min(results.length, 30)
@@ -1969,10 +2127,10 @@
       row.innerHTML =
         '<span class="sub-result-lang">' + escapeHtml((r.langId || '').toUpperCase()) + '</span>' +
         '<span class="sub-result-main">' +
-        '<span class="sub-result-title">' + escapeHtml(r.releaseName || r.fileName || 'Subtitle') + '</span>' +
+        '<span class="sub-result-title">' + escapeHtml(r.releaseName || r.fileName || T('room.subtitle')) + '</span>' +
         '<span class="sub-result-meta">' + escapeHtml(meta) + '</span>' +
         '</span>' +
-        '<button class="btn-primary sub-result-add" type="button">Add</button>'
+        '<button class="btn-primary sub-result-add" type="button">' + escapeHtml(T('room.add')) + '</button>'
       ;(function (result, button) {
         button.addEventListener('click', function () {
           attachSubtitle(result, button)
@@ -1985,19 +2143,23 @@
   function runSearch() {
     if (!subtitleResults) return
     var query = ((subtitleQuery && subtitleQuery.value) || '').trim()
-    if (!query) {
-      subtitleResults.innerHTML = '<p class="sub-results-empty">Type a movie or show name to search.</p>'
+    // IMDb id first (accepts tt1190634, bare digits or an IMDb URL), like the app.
+    var imdbRaw = ((subtitleImdb && subtitleImdb.value) || '').trim()
+    var imdbDigits = (/(?:tt)?(\d{5,10})/i.exec(imdbRaw) || [])[1] || ''
+    if (!query && !imdbDigits) {
+      subtitleResults.innerHTML = '<p class="sub-results-empty">' + escapeHtml(T('room.typeToSearch')) + '</p>'
       return
     }
     var params = new URLSearchParams()
-    params.set('query', query)
+    if (imdbDigits) params.set('imdbId', 'tt' + imdbDigits)
+    else params.set('query', query)
     params.set('lang', (subtitleLang && subtitleLang.value) || 'eng')
     var s = parseInt(subtitleSeason && subtitleSeason.value, 10)
     var e = parseInt(subtitleEpisode && subtitleEpisode.value, 10)
     if (isFinite(s) && s > 0) params.set('season', String(s))
     if (isFinite(e) && e > 0) params.set('episode', String(e))
 
-    subtitleResults.innerHTML = '<p class="sub-results-empty">Searching…</p>'
+    subtitleResults.innerHTML = '<p class="sub-results-empty">' + escapeHtml(T('app.subtitlesSearching')) + '</p>'
     if (subtitleSearchBtn) subtitleSearchBtn.disabled = true
 
     fetch('/room/' + encodeURIComponent(slug) + '/subtitles/search?' + params.toString(), {
@@ -2014,7 +2176,7 @@
         if (!r.ok) {
           subtitleResults.innerHTML =
             '<p class="sub-results-empty">' +
-            escapeHtml((r.body && r.body.error) || 'Search failed — try again.') +
+            escapeHtml((r.body && r.body.error) || T('room.searchFailed')) +
             '</p>'
           return
         }
@@ -2023,7 +2185,7 @@
       .catch(function () {
         if (subtitleSearchBtn) subtitleSearchBtn.disabled = false
         subtitleResults.innerHTML =
-          '<p class="sub-results-empty">Search failed — check your connection.</p>'
+          '<p class="sub-results-empty">' + escapeHtml(T('room.networkError')) + '</p>'
       })
   }
 
@@ -2031,7 +2193,7 @@
     if (!result || !result.downloadLink) return
     if (button) {
       button.disabled = true
-      button.textContent = 'Adding…'
+      button.textContent = T('room.adding')
     }
     fetch('/room/' + encodeURIComponent(slug) + '/subtitle/opensubtitles', {
       method: 'POST',
@@ -2047,22 +2209,22 @@
       .then(function (r) {
         if (button) {
           button.disabled = false
-          button.textContent = 'Add'
+          button.textContent = T('room.add')
         }
         if (r.ok && r.body && r.body.filename) {
           // Server broadcasts `subtitle_changed`; our handler loads it.
           closeModalEl(subtitleModal)
-          if (window.showToast) showToast('Subtitle added', 'success')
+          if (window.showToast) showToast(T('app.subtitleAdded'), 'success')
         } else if (window.showToast) {
-          showToast((r.body && r.body.error) || 'Could not add subtitle.', 'error')
+          showToast((r.body && r.body.error) || T('app.subtitleApplyFailed'), 'error')
         }
       })
       .catch(function () {
         if (button) {
           button.disabled = false
-          button.textContent = 'Add'
+          button.textContent = T('room.add')
         }
-        if (window.showToast) showToast('Could not add subtitle — check your connection.', 'error')
+        if (window.showToast) showToast(T('room.networkError'), 'error')
       })
   }
 
@@ -2072,7 +2234,7 @@
     var file = subtitleFile && subtitleFile.files && subtitleFile.files[0]
     if (!file) {
       if (subtitleModalError) {
-        subtitleModalError.textContent = 'Choose an .srt or .vtt file first.'
+        subtitleModalError.textContent = T('room.chooseSubFile')
         subtitleModalError.hidden = false
       }
       return
@@ -2086,11 +2248,11 @@
     xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest')
     xhr.setRequestHeader('Accept', 'application/json')
     confirmSubtitle.disabled = true
-    confirmSubtitle.textContent = 'Uploading…'
+    confirmSubtitle.textContent = T('app.uploadingVideo')
 
     xhr.addEventListener('load', function () {
       confirmSubtitle.disabled = false
-      confirmSubtitle.textContent = 'Upload file'
+      confirmSubtitle.textContent = T('room.uploadFile')
       var body = {}
       try {
         body = JSON.parse(xhr.responseText)
@@ -2099,16 +2261,16 @@
       if (xhr.status >= 200 && xhr.status < 300 && body.filename) {
         // The server already broadcast `subtitle_changed` — our handler loads it.
         closeModalEl(subtitleModal)
-        if (window.showToast) showToast('Subtitle added', 'success')
+        if (window.showToast) showToast(T('app.subtitleAdded'), 'success')
       } else {
-        subtitleModalError.textContent = body.error || 'Upload failed (HTTP ' + xhr.status + ').'
+        subtitleModalError.textContent = body.error || T('room.uploadFailed', { status: xhr.status })
         subtitleModalError.hidden = false
       }
     })
     xhr.addEventListener('error', function () {
       confirmSubtitle.disabled = false
-      confirmSubtitle.textContent = 'Upload file'
-      subtitleModalError.textContent = 'The upload failed — check your connection.'
+      confirmSubtitle.textContent = T('room.uploadFile')
+      subtitleModalError.textContent = T('room.networkError')
       subtitleModalError.hidden = false
     })
     xhr.send(form)
@@ -2126,12 +2288,19 @@
       if (e.target === subtitleModal) closeModalEl(subtitleModal)
     })
   if (subtitleSearchBtn) subtitleSearchBtn.addEventListener('click', runSearch)
-  if (subtitleQuery)
-    subtitleQuery.addEventListener('keydown', function (e) {
+  ;[subtitleImdb, subtitleQuery, subtitleSeason, subtitleEpisode].forEach(function (input) {
+    if (!input) return
+    input.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') {
         e.preventDefault()
         runSearch()
       }
+    })
+  })
+  // Changing the language re-runs the search, like the app.
+  if (subtitleLang)
+    subtitleLang.addEventListener('change', function () {
+      if ((subtitleImdb && subtitleImdb.value.trim()) || (subtitleQuery && subtitleQuery.value.trim())) runSearch()
     })
   if (confirmSubtitle) confirmSubtitle.addEventListener('click', uploadSubtitleFile)
 
@@ -2229,15 +2398,97 @@
      Share link — copy the room URL to the clipboard
      ------------------------------------------------------------------------ */
 
+  /** Opens a top-layer sheet; its [data-close] buttons and the backdrop close it. */
+  function openSheet(dlg) {
+    if (!dlg) return
+    if (!dlg._wired) {
+      dlg._wired = true
+      dlg.addEventListener('click', function (e) {
+        if (e.target === dlg || e.target.closest('[data-close]')) dlg.close()
+      })
+    }
+    if (!dlg.open) dlg.showModal()
+  }
+
+  /* ---- Share: QR code + copy link / native share ------------------------- */
+
   var shareBtn = document.getElementById('shareBtn')
-  if (shareBtn) {
+  var shareSheet = document.getElementById('shareSheet')
+  var roomUrl = location.origin + '/room/' + encodeURIComponent(slug)
+  if (shareBtn && shareSheet) {
+    var shareQr = document.getElementById('shareQr')
+    var shareUrl = document.getElementById('shareUrl')
+    var shareNative = document.getElementById('shareNativeBtn')
+    var shareCopy = document.getElementById('shareCopyBtn')
+    var shareCopyHint = document.getElementById('shareCopyHint')
+    var shareQrHint = document.getElementById('shareQrHint')
+    /* Two modes: the room link (members only), or "Share a copy" — a link
+       that gives anyone their own copy of this room in one of their groups
+       (POST /api/rooms/:slug/share-link → { url, token }). */
+    var shareMode = 'link'
+    var copyLinkUrl = ''
+    var copyLinkBusy = false
+    function currentShareUrl() {
+      return shareMode === 'copy' ? copyLinkUrl : roomUrl
+    }
+    function showShareUrl(url) {
+      if (shareQr) shareQr.innerHTML = url && window.QR ? window.QR.svg(url, 4) : ''
+      if (shareUrl) shareUrl.value = url || ''
+      if (shareCopy) shareCopy.disabled = !url
+      if (shareNative) shareNative.disabled = !url
+    }
+    function setShareMode(mode) {
+      shareMode = mode
+      shareSheet.querySelectorAll('[data-share-mode]').forEach(function (b) {
+        b.classList.toggle('is-active', b.getAttribute('data-share-mode') === mode)
+      })
+      if (shareCopyHint) shareCopyHint.hidden = mode !== 'copy'
+      if (shareQrHint) shareQrHint.hidden = mode === 'copy'
+      if (mode === 'link' || copyLinkUrl) return showShareUrl(currentShareUrl())
+      showShareUrl('')
+      if (copyLinkBusy) return
+      copyLinkBusy = true
+      if (shareQr) shareQr.innerHTML = '<div class="spinner"></div>'
+      api('POST', '/api/rooms/' + encodeURIComponent(slug) + '/share-link', {})
+        .then(function (d) {
+          copyLinkUrl = (d && d.url) || ''
+          if (shareMode === 'copy') showShareUrl(copyLinkUrl)
+        })
+        .catch(function (err) {
+          if (shareMode === 'copy') showShareUrl('')
+          toast(errText(err), 'error')
+        })
+        .then(function () {
+          copyLinkBusy = false
+        })
+    }
+    shareSheet.querySelectorAll('[data-share-mode]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        setShareMode(b.getAttribute('data-share-mode'))
+      })
+    })
     shareBtn.addEventListener('click', function () {
-      var url = window.location.href
+      setShareMode('link')
+      openSheet(shareSheet)
+    })
+    if (shareNative && navigator.share) {
+      shareNative.hidden = false
+      shareNative.addEventListener('click', function () {
+        var url = currentShareUrl()
+        if (url) navigator.share({ title: document.getElementById('roomTitle').textContent, url: url }).catch(function () {})
+      })
+    }
+    if (shareCopy) shareCopy.addEventListener('click', function () { if (currentShareUrl()) copyText(currentShareUrl()) })
+    if (shareUrl) shareUrl.addEventListener('focus', function () { shareUrl.select() })
+  }
+
+  function copyText(url) {
+    {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(url).then(function () {
-          showToast('Link copied!')
+          showToast(T('app.linkCopied'))
         }).catch(function () {
-          showToast('Could not copy link.', 'error')
+          showToast(T('room.copyFailed'), 'error')
         })
       } else {
         // Fallback for non-HTTPS contexts.
@@ -2249,12 +2500,79 @@
         ta.select()
         try {
           document.execCommand('copy')
-          showToast('Link copied!')
+          showToast(T('app.linkCopied'))
         } catch (e) {
-          showToast('Could not copy link.', 'error')
+          showToast(T('room.copyFailed'), 'error')
         }
         document.body.removeChild(ta)
       }
+    }
+  }
+
+  /* ---- Move room to another group (creator or group owner only) ---------- */
+
+  var moveBtn = document.getElementById('moveBtn')
+  var moveSheet = document.getElementById('moveSheet')
+  var moveList = document.getElementById('moveList')
+  var myGroups = []
+  function canManage() {
+    var uid = Number(window.USER_ID)
+    if (!uid) return false
+    if (window.ROOM_CREATED_BY === uid) return true
+    return myGroups.some(function (g) {
+      return g.id === window.ROOM_GROUP_ID && g.role === 'owner'
+    })
+  }
+  function loadGroups() {
+    return api('GET', '/api/groups').then(function (d) {
+      myGroups = (d && d.groups) || []
+      if (moveBtn) moveBtn.hidden = !canManage()
+      return myGroups
+    })
+  }
+  function renderMoveList() {
+    moveList.innerHTML = ''
+    var others = myGroups.filter(function (g) { return g.id !== window.ROOM_GROUP_ID })
+    if (!others.length) {
+      moveList.innerHTML = '<p class="empty">' + esc(T('app.noOtherGroups')) + '</p>'
+      return
+    }
+    others.forEach(function (g) {
+      var row = document.createElement('button')
+      row.type = 'button'
+      row.className = 'list-row move-row'
+      row.innerHTML =
+        '<span class="avatar">' + esc((g.name || '?').charAt(0).toUpperCase()) + '</span>' +
+        '<span class="list-row-main"><span class="list-row-title">' + esc(g.name) + '</span>' +
+        '<span class="list-row-sub">' + esc(g.memberCount + ' ' + T('app.membersCount')) + '</span></span>'
+      row.addEventListener('click', function () {
+        row.disabled = true
+        api('PATCH', '/api/rooms/' + encodeURIComponent(slug), { groupId: g.id })
+          .then(function () {
+            window.ROOM_GROUP_ID = g.id
+            var back = document.querySelector('.room-back')
+            if (back) back.setAttribute('href', '/group/' + g.id)
+            moveSheet.close()
+            toast(T('room.moveDone', { name: g.name }), 'success')
+            if (moveBtn) moveBtn.hidden = !canManage()
+          })
+          .catch(function (err) {
+            row.disabled = false
+            toast(err && err.message === 'not_room_manager' ? T('room.notRoomManager') : errText(err), 'error')
+          })
+      })
+      moveList.appendChild(row)
+    })
+  }
+  if (moveBtn && moveSheet && window.USER_ID) {
+    loadGroups().catch(function () {})
+    moveBtn.addEventListener('click', function () {
+      loadGroups()
+        .then(function () {
+          renderMoveList()
+          openSheet(moveSheet)
+        })
+        .catch(function (err) { toast(errText(err), 'error') })
     })
   }
 
@@ -2264,13 +2582,31 @@
 
   var DISPLAY_NAME_KEY = 'wp_display_name_' + slug
 
+  /** Per-room name, else the global default saved on the Settings page. */
   function getDisplayName() {
     try {
-      return localStorage.getItem(DISPLAY_NAME_KEY)
+      return localStorage.getItem(DISPLAY_NAME_KEY) || localStorage.getItem('wp_display_name')
     } catch (e) {
       return null
     }
   }
+
+  /** Puts this room first in the group page's "Recent" list (max 30). */
+  function rememberRecent() {
+    var uid = window.USER_ID
+    if (!uid) return
+    try {
+      var key = 'wp_recent_' + uid
+      var list = JSON.parse(localStorage.getItem(key) || '[]')
+      if (!Array.isArray(list)) list = []
+      list = list.filter(function (s) {
+        return s !== slug
+      })
+      list.unshift(slug)
+      localStorage.setItem(key, JSON.stringify(list.slice(0, 30)))
+    } catch (e) {}
+  }
+  Room.on('joined', rememberRecent)
 
   function setDisplayName(name) {
     try {
@@ -2297,6 +2633,12 @@
     joinOverlay.classList.add('is-visible')
   }
 
+  /* First visit without any saved name: suggest the account name. */
+  if (!hasStoredName && joinName && joinName.getAttribute('data-default')) {
+    joinName.value = joinName.getAttribute('data-default')
+    if (joinPasswordField) joinPasswordField.hidden = !needsPassword
+  }
+
   /* Pre-fill the name if returning. */
   if (hasStoredName && joinName) {
     joinName.value = getDisplayName()
@@ -2317,7 +2659,7 @@
     var name = joinName ? joinName.value.trim() : ''
     if (!name) {
       if (joinError) {
-        joinError.textContent = 'Please enter a display name.'
+        joinError.textContent = T('room.enterNameError')
         joinError.hidden = false
       }
       return
@@ -2325,7 +2667,7 @@
 
     if (joinBtn) {
       joinBtn.disabled = true
-      joinBtn.textContent = 'Joining…'
+      joinBtn.textContent = T('room.joining')
     }
 
     function enterRoom() {
@@ -2339,10 +2681,14 @@
       }
 
       socket.emit('join_room', { roomSlug: slug })
+      // From now on a reconnect re-joins by itself.
+      hasStoredName = true
+      needsPassword = false
+      Room.emit('joined')
       if (joinOverlay) joinOverlay.classList.remove('is-visible')
       if (joinBtn) {
         joinBtn.disabled = false
-        joinBtn.textContent = 'Join'
+        joinBtn.textContent = T('app.join')
       }
     }
 
@@ -2358,12 +2704,12 @@
       var password = joinPassword.value
       if (!password) {
         if (joinError) {
-          joinError.textContent = 'Please enter the room password.'
+          joinError.textContent = T('room.enterPasswordError')
           joinError.hidden = false
         }
         if (joinBtn) {
           joinBtn.disabled = false
-          joinBtn.textContent = 'Join'
+          joinBtn.textContent = T('app.join')
         }
         return
       }
@@ -2382,23 +2728,23 @@
             res = JSON.parse(xhr.responseText)
           } catch (e) {}
           if (joinError) {
-            joinError.textContent = res.error || 'Incorrect password.'
+            joinError.textContent = res.error || T('app.incorrectPassword')
             joinError.hidden = false
           }
           if (joinBtn) {
             joinBtn.disabled = false
-            joinBtn.textContent = 'Join'
+            joinBtn.textContent = T('app.join')
           }
         }
       })
       xhr.addEventListener('error', function () {
         if (joinError) {
-          joinError.textContent = 'Request failed — check your connection.'
+          joinError.textContent = T('room.networkError')
           joinError.hidden = false
         }
         if (joinBtn) {
           joinBtn.disabled = false
-          joinBtn.textContent = 'Join'
+          joinBtn.textContent = T('app.join')
         }
       })
       xhr.send('password=' + encodeURIComponent(password))
@@ -2479,7 +2825,7 @@
     if (users.length === 0) {
       var empty = document.createElement('div')
       empty.className = 'presence-list-empty'
-      empty.textContent = 'No one else is here yet.'
+      empty.textContent = T('app.noOneWatching')
       presenceList.appendChild(empty)
       return
     }
@@ -2499,9 +2845,125 @@
     })
   }
 
-  socket.on('room_users', function (data) {
-    if (data && Array.isArray(data.users)) updatePresence(data.users)
+  /* ---- Viewers tab (with talking / waiting marks) ------------------------ */
+
+  var viewersList = document.getElementById('viewersList')
+  var viewersTabCount = document.getElementById('viewersTabCount')
+  var currentUsers = []
+  var speakingIds = {}
+  var waitingIds = {}
+
+  function renderViewers() {
+    if (viewersTabCount) viewersTabCount.textContent = currentUsers.length
+    if (!viewersList) return
+    viewersList.innerHTML = ''
+    if (!currentUsers.length) {
+      var empty = document.createElement('p')
+      empty.className = 'viewers-empty'
+      empty.textContent = T('app.noOneWatching')
+      viewersList.appendChild(empty)
+      return
+    }
+    currentUsers.forEach(function (u) {
+      var row = document.createElement('div')
+      row.className = 'viewer-row'
+      var av = document.createElement('span')
+      av.className = 'viewer-avatar'
+      av.textContent = (u.name.charAt(0) || '?').toUpperCase()
+      av.style.background = avatarColor(u.name)
+      row.appendChild(av)
+      var name = document.createElement('span')
+      name.className = 'viewer-name'
+      name.textContent = u.name + (u.id === socket.id ? ' (' + T('app.you') + ')' : '')
+      row.appendChild(name)
+      if (speakingIds[u.id]) {
+        var mic = document.createElement('span')
+        mic.className = 'viewer-mark viewer-mark--talking'
+        mic.textContent = '🎙'
+        mic.title = T('app.speaking')
+        row.appendChild(mic)
+      } else if (waitingIds[u.id]) {
+        var wait = document.createElement('span')
+        wait.className = 'viewer-mark viewer-mark--waiting'
+        wait.textContent = '⏳'
+        wait.title = T('app.youAreBuffering')
+        row.appendChild(wait)
+      }
+      viewersList.appendChild(row)
+    })
+  }
+
+  Room.on('speakers', function (ids) {
+    speakingIds = {}
+    ;(ids || []).forEach(function (id) { speakingIds[id] = true })
+    renderViewers()
   })
+  Room.on('waiting', function (users) {
+    waitingIds = {}
+    ;(users || []).forEach(function (u) { if (u && u.id) waitingIds[u.id] = true })
+    renderViewers()
+  })
+
+  /* ---- "X joined / left" pills ------------------------------------------
+     The server only sends the full list, so joins/leaves are inferred by
+     diffing socket ids. The first snapshot (our own join) is silent, and so
+     is a full id turnover (a reconnect re-keys every socket). */
+
+  var noticeHost = document.getElementById('presenceNotices')
+  var knownIds = null
+  var prevUsers = []
+
+  function showNotice(name, joined) {
+    if (!noticeHost || !String(name || '').trim()) return
+    Room.emit('notice', { name: name, joined: joined })
+    var pill = document.createElement('div')
+    pill.className = 'presence-notice'
+    var av = document.createElement('span')
+    av.className = 'presence-notice-avatar'
+    av.textContent = name.charAt(0).toUpperCase()
+    av.style.background = avatarColor(name)
+    var who = document.createElement('b')
+    who.textContent = name
+    who.style.color = avatarColor(name)
+    pill.appendChild(av)
+    pill.appendChild(who)
+    pill.appendChild(document.createTextNode(' ' + T(joined ? 'app.userJoined' : 'app.userLeft')))
+    noticeHost.appendChild(pill)
+    while (noticeHost.children.length > 3) noticeHost.removeChild(noticeHost.firstChild)
+    setTimeout(function () {
+      pill.classList.add('is-leaving')
+      setTimeout(function () { pill.remove() }, 500)
+    }, 2700)
+  }
+
+  function diffPresence(users) {
+    var ids = {}
+    users.forEach(function (u) { ids[u.id] = true })
+    if (knownIds) {
+      var overlap = Object.keys(knownIds).some(function (id) { return ids[id] })
+      var reconnect = Object.keys(knownIds).length > 0 && !overlap
+      if (!reconnect) {
+        users.forEach(function (u) {
+          if (!knownIds[u.id] && u.id !== socket.id) showNotice(u.name, true)
+        })
+        prevUsers.forEach(function (u) {
+          if (!ids[u.id] && u.id !== socket.id) showNotice(u.name, false)
+        })
+      }
+    }
+    knownIds = ids
+    prevUsers = users
+  }
+
+  socket.on('room_users', function (data) {
+    if (!data || !Array.isArray(data.users)) return
+    updatePresence(data.users)
+    currentUsers = data.users
+    renderViewers()
+    diffPresence(data.users)
+    Room.emit('presence', data.users)
+  })
+  renderViewers()
 
   if (presenceBtn && presencePopover) {
     presenceBtn.addEventListener('click', function (e) {
@@ -2522,25 +2984,62 @@
 
   var reactionTray = document.getElementById('reactionTray')
   var reactionToggle = document.getElementById('reactionToggle')
+  /**
+   * Floats an emoji up over the player. Own reactions get no avatar badge;
+   * received ones show the sender's initial.
+   */
+  function floatReaction(emoji, name, mine) {
+    var wrapper = document.createElement('span')
+    wrapper.className = 'reaction-emoji-wrapper'
+    wrapper.style.left = (10 + Math.random() * 60) + '%'
+    var el = document.createElement('span')
+    el.className = 'reaction-emoji'
+    el.textContent = emoji
+    wrapper.appendChild(el)
+    if (!mine && name) {
+      var avatar = document.createElement('span')
+      avatar.className = 'reaction-avatar'
+      avatar.textContent = name.charAt(0).toUpperCase()
+      avatar.style.background = avatarColor(name)
+      avatar.title = name
+      wrapper.appendChild(avatar)
+    }
+    player.appendChild(wrapper)
+    setTimeout(function () { wrapper.remove() }, mine ? 1600 : 2200)
+  }
+
+  /** Sends a reaction to the room and shows it here at once. */
+  function sendReaction(emoji) {
+    if (!emoji) return
+    socket.emit('reaction', { emoji: emoji })
+    floatReaction(emoji, '', true)
+    Room.emit('reaction', { emoji: emoji, name: Room.displayName(), mine: true })
+  }
+  Room.sendReaction = sendReaction
+  Room.floatReaction = floatReaction
+
+  /**
+   * Rebuilds the tray from the room's palette. room_reactions.js replaces
+   * this to add the session emojis and the "+" button.
+   */
+  Room.renderReactionTray = function (list) {
+    if (!reactionTray) return
+    reactionTray.innerHTML = ''
+    ;(list || []).forEach(function (emoji) {
+      var btn = document.createElement('button')
+      btn.className = 'reaction-btn'
+      btn.setAttribute('data-reaction', emoji)
+      btn.type = 'button'
+      btn.textContent = emoji
+      reactionTray.appendChild(btn)
+    })
+  }
+
   if (reactionTray) {
     reactionTray.addEventListener('click', function (e) {
       var btn = e.target.closest('.reaction-btn')
       if (!btn) return
-      var emoji = btn.getAttribute('data-reaction')
-      if (!emoji) return
-      socket.emit('reaction', { emoji: emoji })
-
-      // Show own reaction locally — same wrapper + random position as
-      // everyone else's, just without the avatar badge.
-      var wrapper = document.createElement('span')
-      wrapper.className = 'reaction-emoji-wrapper'
-      wrapper.style.left = (10 + Math.random() * 60) + '%'
-      var selfEl = document.createElement('span')
-      selfEl.className = 'reaction-emoji'
-      selfEl.textContent = emoji
-      wrapper.appendChild(selfEl)
-      player.appendChild(wrapper)
-      setTimeout(function () { wrapper.remove() }, 1600)
+      sendReaction(btn.getAttribute('data-reaction'))
     })
   }
 
@@ -2563,28 +3062,9 @@
   socket.on('reaction', function (payload) {
     var emoji = payload && typeof payload.emoji === 'string' ? payload.emoji : null
     if (!emoji) return
-
-    var wrapper = document.createElement('span')
-    wrapper.className = 'reaction-emoji-wrapper'
-    wrapper.style.left = (10 + Math.random() * 60) + '%'
-
-    var el = document.createElement('span')
-    el.className = 'reaction-emoji'
-    el.textContent = emoji
-    wrapper.appendChild(el)
-
     var name = payload && typeof payload.name === 'string' ? payload.name : ''
-    if (name) {
-      var avatar = document.createElement('span')
-      avatar.className = 'reaction-avatar'
-      avatar.textContent = name.charAt(0).toUpperCase()
-      avatar.style.background = avatarColor(name)
-      avatar.title = name
-      wrapper.appendChild(avatar)
-    }
-
-    player.appendChild(wrapper)
-    setTimeout(function () { wrapper.remove() }, 2200)
+    floatReaction(emoji, name, false)
+    Room.emit('reaction', { emoji: emoji, name: name, mine: false })
   })
 
   /* ------------------------------------------------------------------------
@@ -2928,7 +3408,6 @@
   if (editEmojiPicker) {
     editSavedReactions = editReactionsInput.value
     try { editSelectedEmojis = JSON.parse(editSavedReactions || '[]') } catch (e) {}
-    var editEmojiOpts = editEmojiPicker.querySelectorAll('.emoji-opt')
     function renderEditSelectedBar() {
       editEmojiSelected.innerHTML = ''
       editSelectedEmojis.forEach(function (emoji) {
@@ -2946,26 +3425,28 @@
     }
     function updateEditEmojis() {
       editReactionsInput.value = JSON.stringify(editSelectedEmojis)
-      editEmojiOpts.forEach(function (btn) {
+      // The grid is (re)filled from the emoji catalogue by room_reactions.js.
+      editEmojiGrid.querySelectorAll('.emoji-opt').forEach(function (btn) {
         btn.classList.toggle('is-selected', editSelectedEmojis.indexOf(btn.getAttribute('data-emoji')) !== -1)
       })
       renderEditSelectedBar()
     }
-    editEmojiOpts.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var emoji = btn.getAttribute('data-emoji')
-        var idx = editSelectedEmojis.indexOf(emoji)
-        if (idx !== -1) {
-          editSelectedEmojis.splice(idx, 1)
-        } else if (editSelectedEmojis.length < 8) {
-          editSelectedEmojis.push(emoji)
-        }
-        updateEditEmojis()
-      })
+    Room.refreshEditEmojis = updateEditEmojis
+    editEmojiGrid.addEventListener('click', function (e) {
+      var btn = e.target.closest('.emoji-opt')
+      if (!btn) return
+      var emoji = btn.getAttribute('data-emoji')
+      var idx = editSelectedEmojis.indexOf(emoji)
+      if (idx !== -1) {
+        editSelectedEmojis.splice(idx, 1)
+      } else if (editSelectedEmojis.length < 8) {
+        editSelectedEmojis.push(emoji)
+      }
+      updateEditEmojis()
     })
     editEmojiToggle.addEventListener('click', function () {
       editEmojiGrid.classList.toggle('is-collapsed')
-      editEmojiToggle.textContent = editEmojiGrid.classList.contains('is-collapsed') ? 'Show all emojis' : 'Hide all emojis'
+      editEmojiToggle.textContent = editEmojiGrid.classList.contains('is-collapsed') ? T('room.showAllEmojis') : T('room.hideAllEmojis')
     })
     editEmojiGrid.classList.add('is-collapsed')
     updateEditEmojis()
@@ -2976,7 +3457,7 @@
       // Reset emoji selection to the saved room state
       if (editEmojiPicker) {
         try { editSelectedEmojis = JSON.parse(editSavedReactions || '[]') } catch (e) { editSelectedEmojis = [] }
-        updateEditEmojis()
+        if (Room.refreshEditEmojis) Room.refreshEditEmojis()
       }
       editModalError.hidden = true
       editModal.classList.add('is-open')
@@ -3000,7 +3481,7 @@
     confirmEdit.addEventListener('click', function () {
       var name = editName ? editName.value.trim() : ''
       if (name.length < 2) {
-        editModalError.textContent = 'Room name must be at least 2 characters.'
+        editModalError.textContent = T('web.errName')
         editModalError.hidden = false
         return
       }
@@ -3012,7 +3493,7 @@
       if (editReactionsInput) body.append('reactions', editReactionsInput.value)
 
       confirmEdit.disabled = true
-      confirmEdit.textContent = 'Saving…'
+      confirmEdit.textContent = T('room.saving')
 
       var xhr = new XMLHttpRequest()
       xhr.open('PUT', '/room/' + encodeURIComponent(slug))
@@ -3020,7 +3501,7 @@
       xhr.setRequestHeader('Accept', 'application/json')
       xhr.addEventListener('load', function () {
         confirmEdit.disabled = false
-        confirmEdit.textContent = 'Save'
+        confirmEdit.textContent = T('app.save')
         var res = {}
         try { res = JSON.parse(xhr.responseText) } catch (e) {}
         if (xhr.status >= 200 && xhr.status < 300 && res.success) {
@@ -3032,17 +3513,7 @@
           if (!newEmojis && editReactionsInput) {
             try { newEmojis = JSON.parse(editReactionsInput.value || '[]') } catch (e) { newEmojis = [] }
           }
-          if (newEmojis && reactionTray) {
-            reactionTray.innerHTML = ''
-            newEmojis.forEach(function (emoji) {
-              var btn = document.createElement('button')
-              btn.className = 'reaction-btn'
-              btn.setAttribute('data-reaction', emoji)
-              btn.type = 'button'
-              btn.textContent = emoji
-              reactionTray.appendChild(btn)
-            })
-          }
+          if (newEmojis) Room.renderReactionTray(newEmojis)
           // Keep the hidden input in step with what the server actually
           // saved, so a follow-up edit doesn't re-submit the unsaved draft.
           if (editReactionsInput && newEmojis) {
@@ -3051,16 +3522,16 @@
           // Remember the saved value so reopening the modal resets correctly
           editSavedReactions = editReactionsInput ? editReactionsInput.value : ''
           closeEditModal()
-          showToast('Room settings saved.')
+          showToast(T('room.saved'))
         } else {
-          editModalError.textContent = res.error || 'Save failed (HTTP ' + xhr.status + ').'
+          editModalError.textContent = res.error || T('room.saveFailed', { status: xhr.status })
           editModalError.hidden = false
         }
       })
       xhr.addEventListener('error', function () {
         confirmEdit.disabled = false
-        confirmEdit.textContent = 'Save'
-        editModalError.textContent = 'Request failed — check your connection.'
+        confirmEdit.textContent = T('app.save')
+        editModalError.textContent = T('room.networkError')
         editModalError.hidden = false
       })
       xhr.send(body)
@@ -3131,11 +3602,63 @@
   var idleTimer = null
   var IDLE_MS = 2800
 
+  /* ------------------------------------------------------------------------
+     Touch lock (like the app's lock button): a per-viewer, never-synced
+     switch that makes taps on the video and the playback controls (play,
+     ±10 s, seek bar, speed) do nothing, so ghost touches can't play, pause or
+     seek. Reactions, chat, the mic and the lock button keep working.
+     ------------------------------------------------------------------------ */
+
+  var touchLocked = false
+  var lockBtn = document.getElementById('lockBtn')
+  var LOCKED_TARGETS = '#playPause, #back10, #fwd10, #speedBtn, .controls-row--seek, .player-video, .player-rotor > video'
+  function setTouchLock(on) {
+    touchLocked = !!on
+    player.classList.toggle('is-touch-locked', touchLocked)
+    if (lockBtn) {
+      lockBtn.textContent = touchLocked ? '🔒' : '🔓'
+      lockBtn.classList.toggle('is-active', touchLocked)
+      var label = T(touchLocked ? 'app.unlockControls' : 'app.lockControls')
+      lockBtn.title = label
+      lockBtn.setAttribute('aria-label', label)
+      lockBtn.setAttribute('aria-pressed', touchLocked ? 'true' : 'false')
+    }
+    if (touchLocked) showControls()
+    else scheduleControlsHide()
+  }
+  Room.isTouchLocked = function () {
+    return touchLocked
+  }
+  if (lockBtn) {
+    setTouchLock(false)
+    lockBtn.addEventListener('click', function (e) {
+      e.stopPropagation()
+      setTouchLock(!touchLocked)
+    })
+    // Swallow pointer input on the locked controls before their own handlers.
+    ;['pointerdown', 'mousedown', 'touchstart', 'click', 'input', 'change'].forEach(function (type) {
+      player.addEventListener(
+        type,
+        function (e) {
+          if (!touchLocked) return
+          var t = e.target
+          if (t && t.closest && t.closest(LOCKED_TARGETS)) {
+            e.stopPropagation()
+            e.preventDefault()
+          }
+        },
+        true
+      )
+    })
+  }
+
   function showControls() {
     player.classList.remove('is-idle')
   }
 
   function hideControls() {
+    // While touch-locked the bars stay up so the unlock button is reachable.
+    if (touchLocked) return
     // Hide on inactivity regardless of play state; never while talking. For
     // external rooms the iframe swallows every `mousemove` over its
     // surface, so a hidden bar could not be brought back without a tap on
@@ -3264,7 +3787,7 @@
 
     if (!hasGetUserMedia || !hasMediaRecorder || !hasMediaSource || !recordMime) {
       micBtn.disabled = true
-      micBtn.title = 'Voice chat is not supported by this browser'
+      micBtn.title = T('room.voiceUnsupported')
       return
     }
 
@@ -3358,7 +3881,7 @@
           hideMicLoading()
           isTalking = false
           micBtn.classList.remove('is-talking')
-          micBtn.title = 'Microphone unavailable — check browser permissions'
+          micBtn.title = T('app.micPermissionDenied')
           scheduleControlsHide()
         })
     }
@@ -3404,15 +3927,16 @@
 
     function refreshIndicator() {
       var ids = Object.keys(voicePlayers)
+      Room.emit('speakers', ids)
       voiceIndicator.classList.toggle('is-visible', ids.length > 0)
       if (ids.length === 0) {
         if (voiceSpeakerName) voiceSpeakerName.textContent = ''
       } else if (ids.length === 1) {
-        if (voiceSpeakerName) voiceSpeakerName.textContent = voicePlayers[ids[0]].name + ' speaking'
+        if (voiceSpeakerName) voiceSpeakerName.textContent = voicePlayers[ids[0]].name + ' ' + T('app.speaking')
       } else if (ids.length === 2) {
-        if (voiceSpeakerName) voiceSpeakerName.textContent = voicePlayers[ids[0]].name + ' + ' + voicePlayers[ids[1]].name + ' speaking'
+        if (voiceSpeakerName) voiceSpeakerName.textContent = T('room.twoSpeaking', { a: voicePlayers[ids[0]].name, b: voicePlayers[ids[1]].name })
       } else {
-        if (voiceSpeakerName) voiceSpeakerName.textContent = voicePlayers[ids[0]].name + ' + ' + (ids.length - 1) + ' others speaking'
+        if (voiceSpeakerName) voiceSpeakerName.textContent = T('room.othersSpeaking', { name: voicePlayers[ids[0]].name, n: ids.length - 1 })
       }
     }
 
@@ -3469,7 +3993,7 @@
         buffered: true,
         parts: [],
         type: /aac|mp4|m4a/i.test(mimeType || '') ? 'audio/mp4' : mimeType,
-        name: name || 'Someone',
+        name: name || T('app.anonymous'),
         audio: null,
       }
       refreshIndicator()
@@ -3507,7 +4031,7 @@
         sourceBuffer: null,
         queue: [],
         ended: false,
-        name: name || 'Someone',
+        name: name || T('app.anonymous'),
       }
       voicePlayers[id] = p
 
@@ -3549,7 +4073,7 @@
 
     socket.on('voice_start', function (data) {
       if (!data || typeof data.id !== 'string') return
-      createPlayer(data.id, data.mimeType, data.name || 'Someone')
+      createPlayer(data.id, data.mimeType, data.name || T('app.anonymous'))
     })
 
     socket.on('voice_chunk', function (data) {
@@ -3606,10 +4130,14 @@
 
   var pipBtn = document.getElementById('pipBtn')
   if (pipBtn && video) {
-    if (!document.pictureInPictureEnabled || video.disablePictureInPicture) {
+    var hasDocPip = 'documentPictureInPicture' in window
+    if (!hasDocPip && (!document.pictureInPictureEnabled || video.disablePictureInPicture)) {
       pipBtn.hidden = true
     } else {
       pipBtn.addEventListener('click', function () {
+        // Chrome/Edge: room_pip.js opens a Document PiP window with the
+        // player, chat and reactions inside. Elsewhere: plain video PiP.
+        if (typeof Room.openDocumentPip === 'function' && Room.openDocumentPip()) return
         try {
           if (document.pictureInPictureElement) {
             document.exitPictureInPicture()
@@ -3681,7 +4209,7 @@
       unread = 0
       updateUnreadBadge()
       // Defer focus so a tap on the toggle doesn't blur the input immediately.
-      setTimeout(function () { chatInput.focus() }, 50)
+      setTimeout(function () { if (chatPane && !chatPane.hidden) chatInput.focus() }, 50)
       scrollToBottom(true)
     }
 
@@ -3699,6 +4227,27 @@
     if (chatToggle) chatToggle.addEventListener('click', toggleChat)
     if (fsChatToggle) fsChatToggle.addEventListener('click', toggleChat)
     if (chatClose) chatClose.addEventListener('click', closeChat)
+
+    /* Chat | Viewers tabs inside the side panel (like the app's room page). */
+    var chatPane = document.getElementById('chatPane')
+    var viewersPane = document.getElementById('viewersPane')
+    function showPane(name) {
+      chatPanel.querySelectorAll('.chat-tab').forEach(function (t) {
+        t.classList.toggle('is-active', t.getAttribute('data-pane') === name)
+      })
+      if (chatPane) chatPane.hidden = name !== 'chat'
+      if (viewersPane) viewersPane.hidden = name !== 'viewers'
+    }
+    chatPanel.querySelectorAll('.chat-tab').forEach(function (t) {
+      t.addEventListener('click', function () {
+        showPane(t.getAttribute('data-pane'))
+      })
+    })
+    // The viewer avatars in the top bar open the panel on the Viewers tab.
+    Room.showViewers = function () {
+      if (!isOpen) openChat()
+      showPane('viewers')
+    }
 
     /**
      * Decide whether the messages list is at (or very near) the bottom. If
@@ -3787,7 +4336,7 @@
       var text = document.createElement('div')
       text.className = 'chat-flyover-text'
       if (msg.audioUrl) {
-        text.textContent = '🎙 Voice message'
+        text.textContent = '🎙 ' + T('app.voiceMessage')
         body.appendChild(text)
         card.appendChild(body)
         flyoverHost.appendChild(card)
@@ -3828,13 +4377,34 @@
       }, FLYOVER_LIFETIME)
     }
 
+    /**
+     * Delivery mark beside our own messages, like the app: a clock while in
+     * flight, a double check once the server echoed it back, or "Not sent ·
+     * tap to retry" when it failed.
+     */
+    function setStatusMark(row, status) {
+      if (!row) return
+      row.classList.toggle('chat-msg--sending', status === 'sending')
+      row.classList.toggle('chat-msg--failed', status === 'failed')
+      var mark = row.querySelector('.chat-msg-status')
+      if (!mark) return
+      if (status === 'sending') {
+        mark.textContent = '🕓'
+        mark.title = T('app.chatSending')
+      } else if (status === 'failed') {
+        mark.textContent = '⚠ ' + T('app.chatRetry')
+        mark.title = T('app.retry')
+      } else {
+        mark.textContent = '✓✓'
+        mark.title = T('app.chatReceived')
+      }
+    }
+
     function renderMessage(msg) {
       if (chatEmpty) chatEmpty.hidden = true
 
-      var ownName = (function () {
-        try { return localStorage.getItem(DISPLAY_NAME_KEY) } catch (e) { return null }
-      })()
-      var isOwn = ownName && ownName === msg.name
+      var ownName = getDisplayName()
+      var isOwn = !!msg.mine || !!(ownName && ownName === msg.name)
 
       var groupKey = msg.name + '::' + (isOwn ? 'self' : 'other')
       var grouped = lastAuthorId === groupKey
@@ -3886,10 +4456,17 @@
       }
       body.appendChild(text)
 
+      if (isOwn && !msg.audioUrl) {
+        var mark = document.createElement('span')
+        mark.className = 'chat-msg-status'
+        body.appendChild(mark)
+      }
+
       row.appendChild(body)
       chatMessages.appendChild(row)
+      if (isOwn && !msg.audioUrl) setStatusMark(row, msg.status || 'sent')
 
-      scrollToBottom(false)
+      scrollToBottom(isOwn)
 
       if (!isOpen && !isOwn) {
         unread += 1
@@ -3903,10 +4480,94 @@
       if (!isOpen && !suppressFlyovers) {
         spawnFlyover(msg, isOwn)
       }
+      return row
     }
 
     /** True while replaying history so flyovers don't fire for old messages. */
     var suppressFlyovers = false
+
+    /* ---- Delivery tracking (like the app's chat panel) ---------------------
+       A sent message shows at once as "sending"; the server echoes it back
+       with our `clientId`, which confirms it in place. Not confirmed within
+       12 s → "failed" (tap to retry). Still-pending messages are re-sent when
+       the socket reconnects; the server drops duplicates by `clientId`. */
+
+    var SEND_TIMEOUT_MS = 12000
+    var chatSeq = 0
+    /** clientId → { msg, row, timer } for our own unconfirmed messages. */
+    var outbox = {}
+    /** Server ids already shown, so a re-broadcast is never drawn twice. */
+    var seenIds = {}
+
+    function dispatchChat(entry) {
+      entry.msg.status = 'sending'
+      setStatusMark(entry.row, 'sending')
+      socket.emit('chat', { text: entry.msg.text, clientId: entry.msg.clientId })
+      clearTimeout(entry.timer)
+      entry.timer = setTimeout(function () {
+        entry.msg.status = 'failed'
+        setStatusMark(entry.row, 'failed')
+      }, SEND_TIMEOUT_MS)
+    }
+
+    function sendChat(text) {
+      text = String(text || '').trim()
+      if (!text) return
+      var clientId = 'w' + Date.now().toString(36) + '-' + chatSeq++
+      var msg = {
+        id: clientId,
+        clientId: clientId,
+        name: Room.displayName(),
+        text: text,
+        ts: Date.now(),
+        mine: true,
+        status: 'sending',
+      }
+      var entry = { msg: msg, row: null, timer: null }
+      outbox[clientId] = entry
+      entry.row = renderMessage(msg)
+      Room.emit('chat', msg)
+      dispatchChat(entry)
+      stopTyping()
+    }
+    Room.sendChat = sendChat
+
+    /** Tap a failed bubble to send it again. */
+    chatMessages.addEventListener('click', function (e) {
+      var row = e.target.closest('.chat-msg--failed')
+      if (!row) return
+      for (var id in outbox) {
+        if (outbox[id].row === row) return dispatchChat(outbox[id])
+      }
+    })
+
+    /**
+     * Re-send everything still unconfirmed once (re)joined. The backlog
+     * (`chat_history`) is the server's answer to join_room, so the socket is
+     * in the room by then — a send emitted earlier would be dropped.
+     */
+    function flushOutbox() {
+      for (var id in outbox) dispatchChat(outbox[id])
+    }
+
+    /** A delivered message from the server (possibly our own echo). */
+    function onChat(m) {
+      if (!m) return
+      var entry = m.clientId ? outbox[m.clientId] : null
+      if (entry) {
+        clearTimeout(entry.timer)
+        delete outbox[m.clientId]
+        entry.msg.status = 'sent'
+        entry.msg.id = m.id
+        seenIds[m.id] = true
+        setStatusMark(entry.row, 'sent')
+        return
+      }
+      if (m.id && seenIds[m.id]) return
+      if (m.id) seenIds[m.id] = true
+      renderMessage(m)
+      Room.emit('chat', m)
+    }
 
     /** Bulk renderer — used on `chat_history` after (re)joining. */
     function renderHistory(messages) {
@@ -3916,9 +4577,25 @@
         if (messages.length === 0) chatMessages.appendChild(chatEmpty)
       }
       lastAuthorId = null
+      seenIds = {}
       suppressFlyovers = true
       try {
-        messages.forEach(renderMessage)
+        messages.forEach(function (m) {
+          if (m.id) seenIds[m.id] = true
+          // The backlog confirms anything of ours it already holds.
+          if (m.clientId && outbox[m.clientId]) {
+            clearTimeout(outbox[m.clientId].timer)
+            delete outbox[m.clientId]
+            m.mine = true
+          }
+          renderMessage(m)
+        })
+        // Keep our own still-unsent messages the backlog lacks.
+        for (var id in outbox) {
+          var entry = outbox[id]
+          entry.row = renderMessage(entry.msg)
+          setStatusMark(entry.row, entry.msg.status)
+        }
       } finally {
         suppressFlyovers = false
       }
@@ -3927,6 +4604,58 @@
       updateUnreadBadge()
       scrollToBottom(true)
     }
+
+    /* ---- "X is writing…" -------------------------------------------------- */
+
+    var chatTyping = document.getElementById('chatTyping')
+    var TYPING_TTL_MS = 5000
+    var typers = {} // socket id → { name, timer }
+    function renderTyping() {
+      if (!chatTyping) return
+      var names = []
+      for (var id in typers) if (typers[id].name) names.push(typers[id].name)
+      chatTyping.hidden = names.length === 0
+      chatTyping.textContent = names.length ? names.join(', ') + ' ' + T('app.writing') : ''
+    }
+    socket.on('typing', function (e) {
+      if (!e || typeof e.id !== 'string') return
+      if (typers[e.id]) clearTimeout(typers[e.id].timer)
+      delete typers[e.id]
+      if (e.typing && String(e.name || '').trim()) {
+        typers[e.id] = {
+          name: e.name,
+          timer: setTimeout(function () {
+            delete typers[e.id]
+            renderTyping()
+          }, TYPING_TTL_MS),
+        }
+      }
+      renderTyping()
+    })
+
+    // Our own typing signal: refreshed at most every 2 s, cleared after 3 s idle.
+    var selfTyping = false
+    var selfTypingAt = 0
+    var selfTypingIdle = null
+    function notifyTyping() {
+      if (!chatInput.value.trim()) return stopTyping()
+      var now = Date.now()
+      if (!selfTyping || now - selfTypingAt > 2000) {
+        selfTyping = true
+        selfTypingAt = now
+        socket.emit('typing', { typing: true })
+      }
+      clearTimeout(selfTypingIdle)
+      selfTypingIdle = setTimeout(stopTyping, 3000)
+    }
+    function stopTyping() {
+      clearTimeout(selfTypingIdle)
+      if (!selfTyping) return
+      selfTyping = false
+      socket.emit('typing', { typing: false })
+    }
+    chatInput.addEventListener('input', notifyTyping)
+    chatInput.addEventListener('blur', stopTyping)
 
     /* ---- Voice messages: play one clip at a time, record and send ---- */
 
@@ -3942,7 +4671,7 @@
       btn.type = 'button'
       btn.className = 'chat-voice-play'
       btn.textContent = '▶'
-      btn.setAttribute('aria-label', 'Play voice message')
+      btn.setAttribute('aria-label', T('room.playVoice'))
       var bar = document.createElement('div')
       bar.className = 'chat-voice-bar'
       var fill = document.createElement('div')
@@ -3974,7 +4703,7 @@
           audio.addEventListener('ended', stop)
           audio.addEventListener('error', function () {
             stop()
-            if (window.showToast) showToast('This voice message cannot be played in this browser.', 'error')
+            if (window.showToast) showToast(T('room.voiceCantPlay'), 'error')
           })
         }
         playingVoice = stop
@@ -4013,7 +4742,7 @@
     function uploadVoice(blob, durationMs) {
       var ext = /mp4/.test(blob.type) ? 'm4a' : 'webm'
       var name = ''
-      try { name = localStorage.getItem(DISPLAY_NAME_KEY) || '' } catch (e) {}
+      name = getDisplayName() || ''
       var fd = new FormData()
       fd.append('voice', blob, 'voice.' + ext)
       var qs = '?durationMs=' + Math.round(durationMs) +
@@ -4029,14 +4758,14 @@
           if (!r.ok) throw new Error('upload')
         })
         .catch(function () {
-          if (window.showToast) showToast('Could not send the voice message.', 'error')
+          if (window.showToast) showToast(T('room.voiceSendFailed'), 'error')
         })
     }
 
     if (recBtn) {
       if (!recType) {
         recBtn.disabled = true
-        recBtn.title = 'Voice messages are not supported by this browser'
+        recBtn.title = T('room.voiceMsgUnsupported')
       }
       recBtn.addEventListener('click', function () {
         if (recorder2 || !recType) return
@@ -4065,7 +4794,7 @@
             }, 250)
           })
           .catch(function () {
-            if (window.showToast) showToast('Microphone access was denied.', 'error')
+            if (window.showToast) showToast(T('app.voiceMicPermission'), 'error')
           })
       })
       recCancel.addEventListener('click', function () {
@@ -4079,24 +4808,28 @@
       })
     }
 
-    socket.on('chat', renderMessage)
+    socket.on('chat', onChat)
     socket.on('chat_history', function (data) {
       if (data && Array.isArray(data.messages)) renderHistory(data.messages)
+      flushOutbox()
     })
-    socket.on('chat_throttled', function () {
-      if (typeof showToast === 'function') {
-        showToast('You’re sending messages too fast.', 'error')
+    socket.on('chat_throttled', function (data) {
+      var entry = data && data.clientId ? outbox[data.clientId] : null
+      if (entry) {
+        clearTimeout(entry.timer)
+        entry.msg.status = 'failed'
+        setStatusMark(entry.row, 'failed')
       }
+      if (typeof showToast === 'function') showToast(T('app.chatThrottled'), 'error')
     })
 
     chatForm.addEventListener('submit', function (e) {
       e.preventDefault()
       var text = chatInput.value.trim()
       if (!text) return
-      // Send without an optimistic render — the server echoes back to us
-      // through the same `chat` broadcast every other client receives.
-      socket.emit('chat', { text: text })
+      sendChat(text)
       chatInput.value = ''
+      refreshSendState()
     })
 
     // Light input affordance: enable/disable send based on emptiness.
@@ -4225,4 +4958,30 @@
       }
     })
   })()
+
+  /* ------------------------------------------------------------------------
+     Bridge members for the room_*.js feature files (see window.Room above).
+     ------------------------------------------------------------------------ */
+
+  /** This viewer's display name in the room. */
+  Room.displayName = function () {
+    return getDisplayName() || T('app.anonymous')
+  }
+  Room.avatarColor = avatarColor
+  Room.formatTime = formatTime
+  Room.withSyncGuard = withSyncGuard
+  Room.lastSync = function () {
+    return lastSync
+  }
+  /** Room-time position (seconds) of a video room; 0 elsewhere. */
+  Room.currentTime = function () {
+    return video ? Math.max(0, (video.currentTime || 0) - syncOffset) : 0
+  }
+  Room.duration = function () {
+    return video && isFinite(video.duration) ? video.duration : 0
+  }
+  /** Seek everyone to a room-time position (video rooms). */
+  Room.seekTo = function (t) {
+    if (video && typeof seekTo === 'function') seekTo((Number(t) || 0) + syncOffset)
+  }
 })()

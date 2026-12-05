@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}" dir="{{ dir }}" data-theme="{{ theme }}">
+  <head>
+    @include('partials/page_head')
+    <title>Watch Party — {{ t('app.cachedVideos') }}</title>
+    <link rel="stylesheet" href="/css/pages.css?v=1" />
+    <link rel="stylesheet" href="/css/room_downloads.css?v=2" />
+  </head>
+  <body class="page-downloads">
+    @let(active = 'settings')
+    @include('partials/topnav')
+
+    <main class="page page--narrow dl-page">
+      <div class="page-head">
+        <h1>{{ t('app.cachedVideos') }}</h1>
+        <button class="btn btn--danger btn--small" type="button" id="deleteAllBtn" hidden>{{ t('app.deleteAll') }}</button>
+      </div>
+
+      <div class="card dl-usage" id="usageCard" hidden>
+        <span class="settings-icon" aria-hidden="true">⛁</span>
+        <div class="dl-usage-text">
+          <strong>{{ t('app.storageUsed') }}</strong>
+          <span class="muted" id="usageText" dir="ltr">…</span>
+        </div>
+      </div>
+
+      <p class="muted dl-note" id="tabNote" hidden>{{ t('room.dlTabNote') }}</p>
+
+      <div class="card list dl-list" id="dlList" hidden></div>
+
+      <div class="empty" id="dlEmpty" hidden>
+        <p><strong>{{ t('app.cachedVideosEmpty') }}</strong></p>
+        <p class="muted">{{ t('app.cachedVideosEmptyHint') }}</p>
+      </div>
+
+      <div class="empty" id="dlUnsupported" hidden>
+        <p class="muted">{{ t('room.dlUnsupported') }}</p>
+      </div>
+    </main>
+
+    <dialog class="sheet" id="confirmSheet">
+      <div class="sheet-head"><h2 id="confirmTitle"></h2></div>
+      <div class="sheet-body"><p id="confirmText"></p></div>
+      <div class="sheet-foot">
+        <button class="btn" type="button" data-close>{{ t('app.cancel') }}</button>
+        <button class="btn btn--danger" type="button" id="confirmOk">{{ t('app.delete') }}</button>
+      </div>
+    </dialog>
+
+    <script src="/js/room_downloads.js?v=2"></script>
+    <script src="/js/downloads.js?v=2"></script>
+  </body>
+</html>

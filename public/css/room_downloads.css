@@ -1,0 +1,137 @@
+/* Offline downloads: the in-room button + sheet, and the /downloads page. */
+
+/* ---- In-room button (sits on the video, so it stays light-on-dark) ------ */
+.dl-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 36px;
+  padding: 0;
+  color: #fff;
+}
+.dl-ring {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  transform: rotate(-90deg);
+}
+.dl-ring circle {
+  fill: none;
+  stroke-width: 2.4;
+}
+.dl-ring-track {
+  stroke: rgba(255, 255, 255, 0.18);
+}
+.dl-ring-fill {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.3s ease;
+}
+.dl-btn:not(.is-downloading):not(.is-paused):not(.is-done) .dl-ring {
+  display: none;
+}
+.dl-btn.is-paused .dl-ring-fill {
+  stroke: rgba(255, 255, 255, 0.6);
+}
+.dl-icon {
+  position: relative;
+  font-size: 0.8rem;
+  line-height: 1;
+}
+.dl-btn.is-done .dl-icon {
+  color: var(--accent);
+  font-weight: 700;
+}
+.dl-btn.is-error .dl-icon {
+  color: #f87171;
+  font-weight: 700;
+}
+
+/* ---- Details sheet ------------------------------------------------------- */
+.dl-sheet-name {
+  font-weight: 700;
+  margin-bottom: 4px;
+  overflow-wrap: anywhere;
+}
+.dl-sheet-status {
+  color: var(--text-dim);
+  font-size: 0.9rem;
+}
+.dl-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+  margin: 12px 0;
+}
+.dl-bar-fill {
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  transition: width 0.3s ease;
+}
+.dl-sheet-note {
+  font-size: 0.85rem;
+  margin-bottom: 8px;
+}
+.dl-sheet-confirm {
+  color: var(--danger);
+  font-size: 0.9rem;
+  margin-bottom: 8px;
+}
+.dl-sheet-link {
+  color: var(--accent);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* ---- /downloads page ---------------------------------------------------- */
+.dl-page .dl-usage {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+}
+.dl-usage-text {
+  flex: 1;
+}
+.dl-usage-text strong {
+  display: block;
+}
+.dl-list {
+  padding: 4px 0;
+}
+.dl-row {
+  gap: 12px;
+}
+.dl-row-icon {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-2);
+  color: var(--accent);
+  font-weight: 700;
+}
+.dl-row-sub.is-error {
+  color: var(--danger);
+}
+.dl-row .dl-bar {
+  margin: 6px 0 0;
+  height: 4px;
+}
+.dl-row-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.dl-note {
+  font-size: 0.85rem;
+  margin: 0 4px 12px;
+}

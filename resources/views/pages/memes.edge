@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}" dir="{{ dir }}" data-theme="{{ theme }}">
+  <head>
+    @include('partials/page_head')
+    <title>Watch Party — {{ t('app.soundboard') }}</title>
+    <link rel="stylesheet" href="/css/pages.css?v=1" />
+    <link rel="stylesheet" href="/css/room_memes.css?v=1" />
+  </head>
+  <body class="page-memes">
+    @let(active = 'settings')
+    @include('partials/topnav')
+
+    <main class="page page--narrow">
+      <div class="page-head">
+        <a class="btn btn--small" href="/settings">{{ dir === 'rtl' ? '›' : '‹' }} {{ t('app.settings') }}</a>
+        <h1>{{ t('app.soundboard') }}</h1>
+        <button class="btn btn--primary" type="button" id="memesAddBtn">＋ {{ t('app.addMeme') }}</button>
+      </div>
+      <p class="muted memes-hint">{{ t('room.memesLocalHint') }}</p>
+
+      <div class="card list memes-list" id="memesList"><div class="spinner"></div></div>
+    </main>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/js/room_memes.js?v=1"></script>
+    <script src="/js/memes.js?v=1"></script>
+  </body>
+</html>

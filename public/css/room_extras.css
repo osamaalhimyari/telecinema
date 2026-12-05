@@ -1,0 +1,228 @@
+/* ==========================================================================
+   Room extras: reaction "+" picker, bookmarks (sheet + seek-bar ticks) and
+   the Document Picture-in-Picture window.
+   ========================================================================== */
+
+/* ---- Reaction tray "+" ---------------------------------------------------- */
+
+.rx-add-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px dashed rgba(255, 255, 255, 0.35);
+  color: #fff;
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.rx-add-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.rx-picker {
+  width: min(460px, 94vw);
+}
+.rx-type-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.rx-type-row .input {
+  flex: 1;
+  min-width: 0;
+}
+.rx-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+.rx-section-head {
+  flex-basis: 100%;
+  margin-top: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+.rx-section-head:first-child {
+  margin-top: 0;
+}
+.rx-opt {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+.rx-opt:hover {
+  border-color: var(--accent);
+}
+
+/* Edit modal grid: catalogue section headings span the row. */
+.emoji-grid .rx-section-head {
+  margin-top: 4px;
+}
+
+/* ---- Bookmarks ------------------------------------------------------------- */
+
+.bm-sheet {
+  width: min(480px, 94vw);
+}
+.bm-add {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.bm-add .input {
+  flex: 1;
+  min-width: 0;
+}
+.bm-list {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.bm-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+form.bm-row .input {
+  flex: 1;
+  min-width: 0;
+}
+.bm-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.bm-main .list-row-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.bm-main .list-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bm-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--surface-2);
+}
+.bm-empty {
+  padding: 24px 0;
+  text-align: center;
+}
+
+/* Seek bar wrapper + bookmark ticks (the timeline stays left-to-right). */
+.seek-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  direction: ltr;
+}
+.seek-wrap .seek-bar {
+  width: 100%;
+}
+.seek-ticks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.bm-tick {
+  position: absolute;
+  top: 50%;
+  width: 3px;
+  height: 12px;
+  margin-left: -1.5px;
+  transform: translateY(-50%);
+  border-radius: 2px;
+  background: #ffd54f;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+
+/* ---- Document Picture-in-Picture ------------------------------------------ */
+
+.pip-body {
+  margin: 0;
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+  background: #000;
+}
+.pip-body .player {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.pip-body .player-rotor {
+  width: 100%;
+  height: 100%;
+}
+/* No top bar in the PiP window: show the in-player chat toggle there. */
+.pip-body .player-chat-toggle {
+  display: flex;
+  top: 14px;
+}
+.pip-body .reaction-toggle {
+  top: 14px;
+}
+.pip-body .reaction-tray {
+  top: 14px;
+  left: 64px;
+  flex-direction: row;
+}
+.pip-body #fullscreen {
+  display: none;
+}
+.pip-body .chat-panel {
+  width: min(300px, 70vw);
+}
+
+.pip-placeholder {
+  flex: 1;
+  align-self: stretch;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 240px;
+  color: var(--text-dim);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+/* Arabic: text panels read right to left even though the player is LTR. */
+html[dir='rtl'] .rx-picker,
+html[dir='rtl'] .bm-sheet,
+html[dir='rtl'] .pip-placeholder {
+  direction: rtl;
+}

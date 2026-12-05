@@ -416,3 +416,8 @@ dialog.sheet::backdrop {
 .lock-badge {
   color: #fff;
 }
+
+/* Elements marked hidden stay hidden, whatever their display class. */
+[hidden] {
+  display: none !important;
+}
