@@ -81,7 +81,7 @@
         group = d.group
         document.getElementById('groupName').textContent = group.name
         document.getElementById('publicBadge').hidden = !group.isPublic
-        document.title = 'Watch Party — ' + group.name
+        document.title = 'TeleCinema — ' + group.name
         document.getElementById('memberAvatars').innerHTML = group.members.slice(0, 4).map(avatar).join('')
         document.getElementById('memberCount').textContent =
           group.memberCount <= 1 ? T('app.justMe') : group.memberCount + ' ' + T('app.membersCount')

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Watch Party — room client
+   TeleCinema — room client
    --------------------------------------------------------------------------
    Owns the synchronized player: it relays local control actions to the
    server and applies remote "sync" events to the <video> element, while
@@ -3506,7 +3506,7 @@
         try { res = JSON.parse(xhr.responseText) } catch (e) {}
         if (xhr.status >= 200 && xhr.status < 300 && res.success) {
           if (res.name && roomTitle) roomTitle.textContent = res.name
-          if (document.title) document.title = res.name + ' — Watch Party'
+          if (document.title) document.title = res.name + ' — TeleCinema'
           // Prefer the server's authoritative list — falls back to whatever
           // was in the hidden input if the server didn't echo it back.
           var newEmojis = Array.isArray(res.reactions) ? res.reactions : null

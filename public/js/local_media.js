@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Watch Party — local media store ("Play locally" rooms)
+   TeleCinema — local media store ("Play locally" rooms)
    --------------------------------------------------------------------------
    The web twin of the app's on-device cache for `local` rooms: each viewer
    supplies their own copy of the video, which is never uploaded. The chosen

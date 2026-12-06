@@ -31,7 +31,7 @@
     var name = (d && d.title) || (initial && initial.name) || ''
     var rating = (d && d.rating) || (initial && initial.imdbRating)
     var genres = (d && d.genres) || (initial && initial.genres) || []
-    if (name) document.title = 'Watch Party — ' + name
+    if (name) document.title = 'TeleCinema — ' + name
 
     var html =
       '<div class="title-head">' +

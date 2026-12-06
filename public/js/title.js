@@ -47,7 +47,7 @@
     var year = (d && d.releaseInfo) || (initial && initial.releaseInfo)
     var rating = (d && d.imdbRating) || (initial && initial.imdbRating)
     var genres = (d && d.genres) || (initial && initial.genres) || []
-    if (name()) document.title = 'Watch Party — ' + name()
+    if (name()) document.title = 'TeleCinema — ' + name()
 
     var html =
       '<div class="title-head">' +
