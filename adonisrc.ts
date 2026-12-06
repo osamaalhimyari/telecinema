@@ -123,6 +123,11 @@ export default defineConfig({
       reloadServer: false,
     },
     {
+      // Website translations (English / Arabic), read at runtime by app/services/i18n.ts
+      pattern: 'resources/lang/**/*.json',
+      reloadServer: false,
+    },
+    {
       // IIS / MonsterASP.NET httpPlatformHandler config — copied to build/ root
       pattern: 'web.config',
       reloadServer: false,
