@@ -25,7 +25,7 @@
       .map(function (m) {
         return (
           '<div class="list-row" role="button" tabindex="0" data-meme="' + m.id + '">' +
-          '<span class="memes-play" aria-hidden="true">▶</span>' +
+          '<span class="memes-play" aria-hidden="true">' + icon('play') + '</span>' +
           '<div class="list-row-main"><div class="list-row-title">' + esc(m.name) + '</div>' +
           '<div class="list-row-sub" dir="ltr">' + esc(kit.durationLabel(m.durationMs)) + ' · ' + esc(kb(m.fileSize)) + '</div></div>' +
           '</div>'

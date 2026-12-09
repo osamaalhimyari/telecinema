@@ -19,7 +19,7 @@
   function render(groups) {
     if (!groups.length) {
       list.innerHTML =
-        '<div class="empty"><h2>' + esc(T('app.groupsEmpty')) + '</h2><p>' + esc(T('app.groupsEmptyHint')) + '</p></div>'
+        '<div class="empty"><h2>' + esc(T('app.groupsEmpty')) + '</h2></div>'
       return
     }
     list.innerHTML = groups
@@ -29,8 +29,9 @@
           '<a class="group-tile card" href="/group/' + g.id + '">' +
           '<span class="group-tile-icon">' + esc((g.name || '?').charAt(0).toUpperCase()) + '</span>' +
           '<span class="group-tile-main">' +
-          '<span class="group-tile-name">' + esc(g.name) + (g.role === 'owner' ? ' <span title="' + esc(T('app.owner')) + '">★</span>' : '') +
-          (g.isPublic ? '<span class="public-badge">' + esc(T('groups2.publicBadge')) + '</span>' : '') + '</span>' +
+          '<span class="group-tile-name">' + esc(g.name) + (g.role === 'owner' ? ' <span title="' + esc(T('app.owner')) + '">' + icon('star', 'icon--fill') + '</span>' : '') +
+          (g.isPublic ? '<span class="public-badge">' + esc(T('groups2.publicBadge')) + '</span>' : '') +
+          (g.muted ? '<span class="group-muted" title="' + esc(T('groups2.mutedBadge')) + '">' + icon('bell-off') + '</span>' : '') + '</span>' +
           '<span class="group-tile-sub">' + esc(members) + ' · ' + g.roomCount + ' ' + esc(T('app.roomsCount')) + '</span>' +
           '</span>' +
           '<span class="avatar-stack">' + (g.members || []).slice(0, 5).map(avatar).join('') + '</span>' +
@@ -76,7 +77,7 @@
       .map(function (g) {
         var members = g.memberCount + ' ' + T('app.membersCount')
         var action = g.isMember
-          ? '<a class="btn btn--small" href="/group/' + g.id + '" title="' + esc(T('groups2.joined')) + '">✓ ' + esc(T('groups2.open')) + '</a>'
+          ? '<a class="btn btn--small" href="/group/' + g.id + '" title="' + esc(T('groups2.joined')) + '">' + icon('check') + ' ' + esc(T('groups2.open')) + '</a>'
           : '<button class="btn btn--small btn--primary" type="button" data-join-public="' + g.id + '">' + esc(T('app.join')) + '</button>'
         return (
           '<div class="group-tile public-tile card">' +

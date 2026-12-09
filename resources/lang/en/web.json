@@ -16,7 +16,6 @@
   "errTooLarge": "That video file is too large to upload.",
   "errNetwork": "The request failed. Check your connection and try again.",
   "errLostContact": "Lost contact with the server while preparing the room.",
-  "displayNameHint": "Shown to others in rooms. Saved on this browser.",
   "nameSaved": "Name saved",
   "darkTheme": "Dark theme",
   "androidApp": "Android app",
@@ -26,5 +25,11 @@
   "inviteInvalid": "Invite not valid",
   "inviteInvalidText": "This invite link is wrong or was turned off. Ask the group owner for a new one.",
   "joinedGroup": "You joined “{name}”.",
-  "home": "Home"
+  "home": "Home",
+  "quickMessages": "Quick messages",
+  "quickNew": "New message",
+  "quickEmpty": "No quick messages yet",
+  "openInAppTitle": "Open this in the TeleCinema app?",
+  "openInApp": "Open in the app",
+  "continueInBrowser": "Continue in browser"
 }

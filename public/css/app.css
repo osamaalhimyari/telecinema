@@ -603,7 +603,7 @@ a {
 .sub-setting-foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   margin-top: 4px;
 }
 
@@ -3382,3 +3382,15 @@ a {
   color: var(--text-dim);
 }
 .player-notice strong { color: var(--text); font-size: 1.1rem; }
+
+/* Icons (public/icons.svg) on the standalone 404 page, which does not load ui.css. */
+.page-error .icon {
+  width: 1.15em;
+  height: 1.15em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: -0.2em;
+}

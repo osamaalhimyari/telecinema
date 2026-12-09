@@ -1,0 +1,15 @@
+{
+  "roomCreatedBy": "{user} created a room in {group}",
+  "roomCreated": "New room in {group}",
+  "invite": "{user} invites you to watch",
+  "notifications": "Notifications",
+  "blocked": "Notifications are blocked for this site in your browser settings.",
+  "unavailable": "Notifications are not available yet.",
+  "inviteTitle": "Invite to watch",
+  "inviteAll": "Everyone in the group",
+  "inviteSent": "Invite sent",
+  "inviteNoDevices": "Nobody has notifications turned on yet.",
+  "notifyGroup": "Notify the group",
+  "startsIn": "Starts in {minutes} min",
+  "startsNow": "Starting now"
+}

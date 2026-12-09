@@ -1,6 +1,5 @@
 {
   "publicGroups": "Public groups",
-  "publicGroupsHint": "Open groups anyone can join with one click.",
   "publicGroupsEmpty": "No public groups yet.",
   "publicBadge": "Public",
   "joined": "Joined",
@@ -24,5 +23,10 @@
   "copyToGroup": "Copy to this group",
   "copying": "Copying…",
   "copied": "Room copied.",
-  "noGroups": "You have no groups yet. Create one first from the Groups page."
+  "noGroups": "You have no groups yet. Create one first from the Groups page.",
+  "muteGroup": "Mute notifications",
+  "unmuteGroup": "Unmute notifications",
+  "groupMuted": "Group notifications muted",
+  "groupUnmuted": "Group notifications on",
+  "mutedBadge": "Muted"
 }

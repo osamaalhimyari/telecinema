@@ -91,6 +91,25 @@ export class AuthAccessTokenSchema extends BaseModel {
   declare updatedAt: DateTime | null
 }
 
+export class DeviceTokenSchema extends BaseModel {
+  static $columns = ['createdAt', 'id', 'lang', 'platform', 'token', 'updatedAt', 'userId'] as const
+  $columns = DeviceTokenSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare lang: string
+  @column()
+  declare platform: string
+  @column()
+  declare token: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+  @column()
+  declare userId: number
+}
+
 export class EmojiGroupSchema extends BaseModel {
   static $columns = ['createdAt', 'id', 'isActive', 'name', 'pulses', 'slug', 'sortOrder', 'updatedAt'] as const
   $columns = EmojiGroupSchema.$columns
@@ -156,8 +175,80 @@ export class FavoriteSchema extends BaseModel {
   declare userId: number | null
 }
 
+export class QuickMessageSchema extends BaseModel {
+  static $columns = ['id', 'position', 'text', 'userId'] as const
+  $columns = QuickMessageSchema.$columns
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare position: number
+  @column()
+  declare text: string
+  @column()
+  declare userId: number
+}
+
+export class RoomEpisodeSchema extends BaseModel {
+  static $columns = ['createdAt', 'id', 'lastPosition', 'position', 'roomId', 'subtitleFilename', 'title', 'videoFilename'] as const
+  $columns = RoomEpisodeSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime | null
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare lastPosition: number | null
+  @column()
+  declare position: number
+  @column()
+  declare roomId: number
+  @column()
+  declare subtitleFilename: string | null
+  @column()
+  declare title: string
+  @column()
+  declare videoFilename: string | null
+}
+
+export class RoomEventSchema extends BaseModel {
+  static $columns = ['body', 'createdAt', 'episodeId', 'id', 'kind', 'name', 'roomId', 'userId', 'videoTime'] as const
+  $columns = RoomEventSchema.$columns
+  @column()
+  declare body: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime | null
+  @column()
+  declare episodeId: number | null
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare kind: string
+  @column()
+  declare name: string
+  @column()
+  declare roomId: number
+  @column()
+  declare userId: number | null
+  @column()
+  declare videoTime: number
+}
+
+export class RoomRsvpSchema extends BaseModel {
+  static $columns = ['answer', 'id', 'roomId', 'updatedAt', 'userId'] as const
+  $columns = RoomRsvpSchema.$columns
+  @column()
+  declare answer: string
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare roomId: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+  @column()
+  declare userId: number
+}
+
 export class RoomSchema extends BaseModel {
-  static $columns = ['category', 'createdAt', 'createdBy', 'externalUrl', 'groupId', 'id', 'imdbId', 'isUserCreated', 'magnet', 'name', 'passwordHash', 'reactions', 'roomType', 'slug', 'subtitleFilename', 'subtitleOffset', 'subtitleSize', 'subtitleWeight', 'thumbnailFilename', 'torrentDir', 'videoFilename', 'viewCount'] as const
+  static $columns = ['category', 'createdAt', 'createdBy', 'currentEpisodeId', 'externalUrl', 'groupId', 'hostOnly', 'id', 'imdbId', 'isUserCreated', 'lastPosition', 'lastPositionAt', 'magnet', 'name', 'passwordHash', 'reactions', 'reminderSentAt', 'roomType', 'slug', 'startsAt', 'subtitleFilename', 'subtitleOffset', 'subtitleSize', 'subtitleWeight', 'thumbnailFilename', 'torrentDir', 'videoFilename', 'viewCount'] as const
   $columns = RoomSchema.$columns
   @column()
   declare category: string | null
@@ -166,15 +257,23 @@ export class RoomSchema extends BaseModel {
   @column()
   declare createdBy: number | null
   @column()
+  declare currentEpisodeId: number | null
+  @column()
   declare externalUrl: string | null
   @column()
   declare groupId: number | null
+  @column()
+  declare hostOnly: boolean
   @column({ isPrimary: true })
   declare id: number
   @column()
   declare imdbId: string | null
   @column()
   declare isUserCreated: boolean
+  @column()
+  declare lastPosition: number | null
+  @column.dateTime()
+  declare lastPositionAt: DateTime | null
   @column()
   declare magnet: string | null
   @column()
@@ -183,10 +282,14 @@ export class RoomSchema extends BaseModel {
   declare passwordHash: string | null
   @column()
   declare reactions: string | null
+  @column.dateTime()
+  declare reminderSentAt: DateTime | null
   @column()
   declare roomType: string
   @column()
   declare slug: string
+  @column.dateTime()
+  declare startsAt: DateTime | null
   @column()
   declare subtitleFilename: string | null
   @column()
@@ -279,7 +382,7 @@ export class UserSchema extends BaseModel {
 }
 
 export class WatchGroupMemberSchema extends BaseModel {
-  static $columns = ['groupId', 'id', 'joinedAt', 'role', 'userId'] as const
+  static $columns = ['groupId', 'id', 'joinedAt', 'muted', 'role', 'userId'] as const
   $columns = WatchGroupMemberSchema.$columns
   @column()
   declare groupId: number
@@ -287,6 +390,8 @@ export class WatchGroupMemberSchema extends BaseModel {
   declare id: number
   @column.dateTime()
   declare joinedAt: DateTime
+  @column()
+  declare muted: boolean
   @column()
   declare role: string
   @column()

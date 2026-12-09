@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon'
-import { BaseModel, column, computed, beforeCreate } from '@adonisjs/lucid/orm'
+import { BaseModel, column, computed, beforeCreate, afterCreate } from '@adonisjs/lucid/orm'
 
 /**
  * The built-in placeholder artwork under `public/thumbnails/`. A room with no
@@ -25,6 +25,17 @@ export default class Room extends BaseModel {
       const i = Math.floor(Math.random() * PLACEHOLDER_THUMBNAILS.length)
       room.thumbnailFilename = PLACEHOLDER_THUMBNAILS[i]
     }
+  }
+
+  /**
+   * A new room in a group: push-notify the other members (no-op until
+   * notifications are configured). Hooked here because rooms are created from
+   * many places (uploads, link / torrent / YouTube jobs, copies). Never blocks
+   * or fails the creation.
+   */
+  @afterCreate()
+  static announce(room: Room) {
+    void import('#services/push').then((push) => push.notifyRoomCreated(room)).catch(() => {})
   }
 
   @column({ isPrimary: true })
@@ -156,6 +167,29 @@ export default class Room extends BaseModel {
 
   @column()
   declare reactions: string | null
+
+  /** Only the creator and the group owner may play / pause / seek / change speed. */
+  @column({ consume: (v) => !!v })
+  declare hostOnly: boolean
+
+  /** Where the group stopped (seconds), saved when playback pauses or the room empties. */
+  @column()
+  declare lastPosition: number | null
+
+  @column.dateTime({ serializeAs: null })
+  declare lastPositionAt: DateTime | null
+
+  /** Scheduled watch time (UTC); the group is reminded shortly before it. */
+  @column.dateTime()
+  declare startsAt: DateTime | null
+
+  /** When the reminder for `startsAt` went out; null = not sent yet. */
+  @column.dateTime({ serializeAs: null })
+  declare reminderSentAt: DateTime | null
+
+  /** Series rooms: the episode the room plays now (`room_episodes.id`); null = no episodes. */
+  @column()
+  declare currentEpisodeId: number | null
 
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime

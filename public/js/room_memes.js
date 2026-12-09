@@ -177,16 +177,16 @@
     dlg.className = 'sheet meme-add'
     dlg.innerHTML =
       '<div class="sheet-head"><h2>' + esc(T('app.addMeme')) + '</h2>' +
-      '<button class="btn btn--small" type="button" data-act="close" aria-label="' + esc(T('app.close')) + '">✕</button></div>' +
+      '<button class="btn btn--small" type="button" data-act="close" aria-label="' + esc(T('app.close')) + '" title="' + esc(T('app.close')) + '">' + icon('x') + '</button></div>' +
       '<div class="sheet-body">' +
       '<div class="meme-rec">' +
       '<button class="meme-rec-btn" type="button" data-act="rec" aria-label="' + esc(T('app.memeRecordHint')) + '">' +
       '<svg class="meme-rec-ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46"></circle><circle class="meme-rec-progress" cx="50" cy="50" r="46"></circle></svg>' +
-      '<span class="meme-rec-icon">🎙</span></button>' +
+      '<span class="meme-rec-icon">' + icon('mic') + '</span></button>' +
       '<div class="meme-rec-label muted" data-el="label"></div>' +
       '</div>' +
       '<p class="meme-error" data-el="error" hidden></p>' +
-      '<div class="meme-pick" data-el="pick"><button class="btn" type="button" data-act="pick">📁 ' + esc(T('app.memePickFile')) + '</button>' +
+      '<div class="meme-pick" data-el="pick"><button class="btn" type="button" data-act="pick">' + icon('folder') + ' ' + esc(T('app.memePickFile')) + '</button>' +
       '<input type="file" accept="audio/*,.m4a,.aac,.mp3,.ogg,.oga,.opus,.webm,.wav,.3gp,.caf" data-el="file" hidden /></div>' +
       '<div class="meme-name" data-el="nameWrap" hidden>' +
       '<label class="meme-name-label">' + esc(T('app.memeName')) + '</label>' +
@@ -264,7 +264,7 @@
     var progress = clip ? 1 : recording ? Math.min(1, (recState.elapsed || 0) / MAX_RECORD_MS) : 0
     var ring = dlg.querySelector('.meme-rec-progress')
     ring.style.strokeDashoffset = String(289 * (1 - progress))
-    dlg.querySelector('.meme-rec-icon').textContent = clip ? '✓' : '🎙'
+    setIcon(dlg.querySelector('.meme-rec-icon'), clip ? 'check' : 'mic')
     el('pick').hidden = !!clip || recording
     el('nameWrap').hidden = !clip
     el('foot').hidden = !clip
@@ -491,8 +491,8 @@
   board.innerHTML =
     '<div class="meme-board-head">' +
     '<span class="meme-board-title">' + esc(T('app.soundboard')) + '</span>' +
-    '<button class="meme-board-icon" type="button" data-act="add" title="' + esc(T('app.addMeme')) + '" aria-label="' + esc(T('app.addMeme')) + '">＋</button>' +
-    '<button class="meme-board-icon" type="button" data-act="close" aria-label="' + esc(T('app.close')) + '">×</button>' +
+    '<button class="meme-board-icon" type="button" data-act="add" title="' + esc(T('app.addMeme')) + '" aria-label="' + esc(T('app.addMeme')) + '">' + icon('plus') + '</button>' +
+    '<button class="meme-board-icon" type="button" data-act="close" aria-label="' + esc(T('app.close')) + '" title="' + esc(T('app.close')) + '">' + icon('x') + '</button>' +
     '</div>' +
     '<div class="meme-grid" data-el="grid"></div>'
   Room.player.appendChild(board)
@@ -513,7 +513,7 @@
     if (!memes.length) {
       grid.innerHTML =
         '<div class="meme-board-empty"><p>' + esc(T('app.noMemes')) + '</p>' +
-        '<button class="meme-board-addbtn" type="button" data-act="add">🎙 ' + esc(T('app.addMeme')) + '</button></div>'
+        '<button class="meme-board-addbtn" type="button" data-act="add">' + icon('mic') + ' ' + esc(T('app.addMeme')) + '</button></div>'
       return
     }
     grid.innerHTML = memes

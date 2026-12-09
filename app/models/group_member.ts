@@ -21,6 +21,10 @@ export default class GroupMember extends BaseModel {
   @column()
   declare role: GroupRole
 
+  /** No group-wide push notifications for this member (their choice). */
+  @column({ consume: (v) => !!v })
+  declare muted: boolean
+
   @column.dateTime({ autoCreate: true })
   declare joinedAt: DateTime
 

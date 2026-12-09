@@ -15,6 +15,9 @@ import app from '@adonisjs/core/services/app'
 const RoomsController = () => import('#controllers/rooms_controller')
 const VideosController = () => import('#controllers/videos_controller')
 const RoomsApiController = () => import('#controllers/api/rooms_api_controller')
+const PushApiController = () => import('#controllers/api/push_api_controller')
+const RoomExtrasApiController = () => import('#controllers/api/room_extras_api_controller')
+const RoomEpisodesApiController = () => import('#controllers/api/room_episodes_api_controller')
 const FavoritesApiController = () => import('#controllers/api/favorites_api_controller')
 const TopcinemaApiController = () => import('#controllers/api/topcinema_api_controller')
 const IwaatchApiController = () => import('#controllers/api/iwaatch_api_controller')
@@ -224,6 +227,38 @@ router
       .as('api.rooms.subtitle')
     // Recorded chat voice clip → stored under public/voice/ + broadcast to the room.
     router.post('/rooms/:slug/voice', [RoomsApiController, 'voice']).as('api.rooms.voice')
+
+    // Push notifications: device registration, and inviting the group to a room.
+    router.get('/push/config', [PushApiController, 'config']).as('api.push.config')
+    router.post('/push/register', [PushApiController, 'register']).as('api.push.register')
+    router.post('/push/unregister', [PushApiController, 'unregister']).as('api.push.unregister')
+    router.post('/rooms/:slug/invite', [PushApiController, 'invite']).as('api.rooms.invite')
+    router.patch('/rooms/:slug/settings', [RoomExtrasApiController, 'roomSettings']).as('api.rooms.settings')
+    router.get('/rooms/:slug/rsvp', [RoomExtrasApiController, 'rsvpIndex']).as('api.rooms.rsvp')
+    router.post('/rooms/:slug/rsvp', [RoomExtrasApiController, 'rsvpAnswer']).as('api.rooms.rsvp.answer')
+    // Replay: chat / reactions stamped with the movie time.
+    router.get('/rooms/:slug/events', [RoomExtrasApiController, 'events']).as('api.rooms.events')
+    // Series rooms: episodes added one by one.
+    router.get('/rooms/:slug/episodes', [RoomEpisodesApiController, 'index']).as('api.rooms.episodes')
+    router.post('/rooms/:slug/episodes', [RoomEpisodesApiController, 'store']).as('api.rooms.episodes.store')
+    router
+      .patch('/rooms/:slug/episodes/:id', [RoomEpisodesApiController, 'update'])
+      .as('api.rooms.episodes.update')
+      .where('id', router.matchers.number())
+    router
+      .delete('/rooms/:slug/episodes/:id', [RoomEpisodesApiController, 'destroy'])
+      .as('api.rooms.episodes.destroy')
+      .where('id', router.matchers.number())
+    router
+      .post('/rooms/:slug/episodes/:id/play', [RoomEpisodesApiController, 'play'])
+      .as('api.rooms.episodes.play')
+      .where('id', router.matchers.number())
+    router
+      .patch('/groups/:id/mute', [RoomExtrasApiController, 'muteGroup'])
+      .as('api.groups.mute')
+      .where('id', router.matchers.number())
+    router.get('/quick-messages', [RoomExtrasApiController, 'quickIndex']).as('api.quickMessages.index')
+    router.put('/quick-messages', [RoomExtrasApiController, 'quickReplace']).as('api.quickMessages.replace')
 
     // Favorites — saved movies/series, one list per group.
     router.get('/favorites', [FavoritesApiController, 'index']).as('api.favorites.index')

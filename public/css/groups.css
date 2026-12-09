@@ -300,3 +300,14 @@
   width: 100%;
   margin: 0;
 }
+
+/* Scheduled watch time on a room card. */
+.room-card-starts {
+  color: var(--accent);
+  font-weight: 600;
+}
+/* Muted group (bell-off) in the groups list. */
+.group-muted {
+  color: var(--text-dim);
+  margin-inline-start: 6px;
+}

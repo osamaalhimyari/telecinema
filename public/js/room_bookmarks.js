@@ -80,11 +80,11 @@
     sheet.className = 'sheet bm-sheet'
     sheet.innerHTML =
       '<div class="sheet-head"><h2>' + esc(T('app.bookmarks')) + '</h2>' +
-      '<button class="btn btn--small" type="button" data-close aria-label="' + esc(T('app.close')) + '">✕</button></div>' +
+      '<button class="btn btn--small" type="button" data-close aria-label="' + esc(T('app.close')) + '" title="' + esc(T('app.close')) + '">' + icon('x') + '</button></div>' +
       '<div class="sheet-body">' +
       '<form class="bm-add" data-add>' +
       '<input class="input" maxlength="60" data-name placeholder="' + esc(T('app.bookmarkNameHint')) + '" aria-label="' + esc(T('app.bookmarkName')) + '" />' +
-      '<button class="btn btn--primary" type="submit">＋ ' + esc(T('app.addBookmark')) + '</button>' +
+      '<button class="btn btn--primary" type="submit">' + icon('plus') + ' ' + esc(T('app.addBookmark')) + '</button>' +
       '</form>' +
       '<div class="list bm-list" data-list></div>' +
       '</div>'
@@ -117,12 +117,12 @@
         return (
           '<div class="list-row bm-row">' +
           '<button class="bm-main" type="button" data-seek="' + esc(b.id) + '">' +
-          '<span class="bm-icon" aria-hidden="true">🔖</span>' +
+          '<span class="bm-icon" aria-hidden="true">' + icon('bookmark') + '</span>' +
           '<span class="list-row-main"><span class="list-row-title">' + esc(b.name || time) + '</span>' +
           '<span class="list-row-sub"><bdi>' + esc(time) + '</bdi></span></span>' +
           '</button>' +
-          '<button class="btn btn--small" type="button" data-edit="' + esc(b.id) + '" title="' + esc(T('app.bookmarkName')) + '" aria-label="' + esc(T('app.bookmarkName')) + '">✎</button>' +
-          '<button class="btn btn--small btn--danger" type="button" data-delete="' + esc(b.id) + '" title="' + esc(T('app.delete')) + '" aria-label="' + esc(T('app.delete')) + '">🗑</button>' +
+          '<button class="btn btn--small" type="button" data-edit="' + esc(b.id) + '" title="' + esc(T('app.bookmarkName')) + '" aria-label="' + esc(T('app.bookmarkName')) + '">' + icon('pencil') + '</button>' +
+          '<button class="btn btn--small btn--danger" type="button" data-delete="' + esc(b.id) + '" title="' + esc(T('app.delete')) + '" aria-label="' + esc(T('app.delete')) + '">' + icon('trash') + '</button>' +
           '</div>'
         )
       })

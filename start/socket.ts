@@ -18,10 +18,19 @@ import { Server, type Socket } from 'socket.io'
 import type { Server as HttpServer } from 'node:http'
 import app from '@adonisjs/core/services/app'
 import { Secret } from '@adonisjs/core/helpers'
+import { DateTime } from 'luxon'
+import db from '@adonisjs/lucid/services/db'
+import Group from '#models/group'
 import Room from '#models/room'
 import User from '#models/user'
 import { authEnforced, isMember, userGroupIds } from '#services/access'
 import { getSettingSync } from '#services/app_settings'
+import {
+  clearRoomEvents,
+  forgetRoomEvents,
+  recordRoomEvent,
+  setRoomEpisode,
+} from '#services/room_events'
 
 /**
  * The authoritative playback state for a single room.
@@ -156,6 +165,157 @@ const roomChats = new Map<string, ChatMessage[]>()
 /** Per-socket sliding window for chat rate limiting (timestamps in ms). */
 const chatRateState = new Map<string, number[]>()
 const memeRateState = new Map<string, number[]>()
+const handRateState = new Map<string, number[]>()
+/** Caps how many reactions per socket are *stored* for replay (the relay is not limited). */
+const reactionRecordRate = new Map<string, number[]>()
+
+/**
+ * Raised hands per room: socket id → who raised it and when. In memory only;
+ * a hand goes down when its owner lowers it, leaves or disconnects.
+ */
+const roomHands = new Map<string, Map<string, { name: string; avatarUrl: string | null; at: number }>>()
+
+function handsList(slug: string) {
+  const inner = roomHands.get(slug)
+  if (!inner) return []
+  return [...inner.entries()]
+    .sort((a, b) => a[1].at - b[1].at)
+    .map(([id, h]) => ({ id, name: h.name, avatarUrl: h.avatarUrl, at: h.at }))
+}
+
+/**
+ * Host-only rooms: who may play / pause / seek / change speed. Loaded on join,
+ * refreshed when the room's settings or group change (`refreshRoomHost`).
+ */
+const roomHosts = new Map<string, { hostOnly: boolean; hosts: number[] }>()
+
+async function hostInfo(slug: string): Promise<{ hostOnly: boolean; hosts: number[] }> {
+  const cached = roomHosts.get(slug)
+  if (cached) return cached
+  const room = await Room.findBy('slug', slug)
+  /* The host is the room's creator. Old rooms with no recorded creator fall
+     back to the group owner so somebody can still control them. */
+  const hosts: number[] = []
+  if (room?.createdBy) hosts.push(room.createdBy)
+  else if (room?.groupId) {
+    const group = await Group.find(room.groupId)
+    if (group?.ownerId) hosts.push(group.ownerId)
+  }
+  const info = { hostOnly: !!room?.hostOnly, hosts }
+  roomHosts.set(slug, info)
+  return info
+}
+
+/** Whether this socket may control playback in `slug` (always, unless host-only). */
+function mayControl(socket: Socket, slug: string): boolean {
+  const info = roomHosts.get(slug)
+  if (!info || !info.hostOnly) return true
+  const uid = socket.data.userId
+  return typeof uid === 'number' && info.hosts.includes(uid)
+}
+
+/** Room options changed (host-only, group owner): reload and tell the room. */
+export async function refreshRoomHost(slug: string): Promise<void> {
+  roomHosts.delete(slug)
+  const info = await hostInfo(slug)
+  io?.to(slug).emit('room_host', { hostOnly: info.hostOnly, hostUserIds: info.hosts })
+}
+
+/**
+ * "Where the group stopped": saved to the room at most every 15 s while
+ * people control playback, and always when the room empties.
+ */
+const positionSavedAt = new Map<string, number>()
+/**
+ * Rooms whose playback somebody actually played or seeked since the room was
+ * (re)loaded into memory. Only those save their position — otherwise opening a
+ * room and leaving without playing would overwrite the saved spot with 0.
+ */
+const positionTouched = new Set<string>()
+
+function savePosition(slug: string, seconds: number, force = false): void {
+  if (!positionTouched.has(slug)) return
+  const now = Date.now()
+  if (!force && now - (positionSavedAt.get(slug) ?? 0) < 15_000) return
+  positionSavedAt.set(slug, now)
+  void Room.query()
+    .where('slug', slug)
+    .update({
+      last_position: Math.max(0, Math.round(seconds)),
+      last_position_at: DateTime.now().toFormat('yyyy-MM-dd HH:mm:ss'),
+    })
+    .catch(() => {})
+  /* Series rooms: the current episode remembers its own position too. */
+  void db
+    .from('room_episodes')
+    .whereIn('id', db.from('rooms').where('slug', slug).whereNotNull('current_episode_id').select('current_episode_id'))
+    .update({ last_position: Math.max(0, Math.round(seconds)) })
+    .catch(() => {})
+}
+
+/**
+ * Ready check: someone asks "everyone ready?"; playback starts for the whole
+ * room once every viewer answered yes, or the starter presses "start anyway".
+ * Lapses after READY_TTL_MS. In memory only.
+ */
+const READY_TTL_MS = 60_000
+const roomReady = new Map<
+  string,
+  { by: string; byName: string; answers: Map<string, boolean>; endsAt: number; timer: ReturnType<typeof setTimeout> }
+>()
+
+function readyPayload(slug: string) {
+  const check = roomReady.get(slug)
+  if (!check) return null
+  const users = getRoomUsers(slug).map((u) => ({
+    id: u.id,
+    name: u.name,
+    avatarUrl: u.avatarUrl,
+    ready: check.answers.has(u.id) ? check.answers.get(u.id)! : null,
+  }))
+  return { by: check.by, byName: check.byName, endsAt: check.endsAt, users }
+}
+
+function endReady(server: Server, slug: string, started: boolean): void {
+  const check = roomReady.get(slug)
+  if (!check) return
+  clearTimeout(check.timer)
+  roomReady.delete(slug)
+  if (started) {
+    const state = getRoomState(slug)
+    state.currentTime = effectiveTime(state)
+    state.isPlaying = true
+    state.autoPausedForBuffering = false
+    state.lastUpdated = Date.now()
+    server.to(slug).emit('sync', {
+      isPlaying: true,
+      currentTime: state.currentTime,
+      playbackRate: state.playbackRate,
+      serverTime: Date.now(),
+    })
+  }
+  server.to(slug).emit('ready_done', { started })
+}
+
+/** Re-checks a running ready check after an answer, join or leave. */
+function evaluateReady(server: Server, slug: string): void {
+  const check = roomReady.get(slug)
+  if (!check) return
+  const users = getRoomUsers(slug)
+  if (!users.some((u) => u.id === check.by)) return endReady(server, slug, false)
+  if (users.length > 0 && users.every((u) => check.answers.get(u.id) === true)) {
+    return endReady(server, slug, true)
+  }
+  server.to(slug).emit('ready_check', readyPayload(slug))
+}
+
+/** Lowers a socket's hand; true when it was up. */
+function lowerHand(slug: string, socketId: string): boolean {
+  const inner = roomHands.get(slug)
+  if (!inner?.delete(socketId)) return false
+  if (inner.size === 0) roomHands.delete(slug)
+  return true
+}
 
 /**
  * Per-room map of currently-buffering sockets → display name. Drives the
@@ -358,10 +518,18 @@ export function getViewerCount(slug: string): number {
 export function dropRoom(slug: string): void {
   cancelRoomCleanup(slug)
   rooms.delete(slug)
+  positionTouched.delete(slug)
   roomChats.delete(slug)
   roomUsers.delete(slug)
   roomBuffering.delete(slug)
   roomGroups.delete(slug)
+  roomHands.delete(slug)
+  roomHosts.delete(slug)
+  positionSavedAt.delete(slug)
+  const ready = roomReady.get(slug)
+  if (ready) clearTimeout(ready.timer)
+  roomReady.delete(slug)
+  forgetRoomEvents(slug)
   io?.to(slug).emit('room_deleted')
 }
 
@@ -401,6 +569,7 @@ function cancelRoomCleanup(slug: string): void {
  */
 function parkRoom(slug: string, state: RoomState): void {
   state.currentTime = effectiveTime(state)
+  savePosition(slug, state.currentTime, true)
   state.isPlaying = false
   state.lastUpdated = Date.now()
   state.autoPausedForBuffering = false
@@ -413,6 +582,7 @@ function parkRoom(slug: string, state: RoomState): void {
       const current = rooms.get(slug)
       if (current && current.viewerCount === 0) {
         rooms.delete(slug)
+        positionTouched.delete(slug)
         roomChats.delete(slug)
         roomBuffering.delete(slug)
         roomUsers.delete(slug)
@@ -542,6 +712,7 @@ function leaveCurrentRoom(server: Server, socket: Socket): void {
 
   removeRoomUser(slug, socket.id)
   clearBuffering(slug, socket.id)
+  if (lowerHand(slug, socket.id)) server.to(slug).emit('hands', { users: handsList(slug) })
   socket.leave(slug)
   socket.data.roomSlug = undefined
 
@@ -557,6 +728,7 @@ function leaveCurrentRoom(server: Server, socket: Socket): void {
   }
   if (rooms.has(slug)) broadcastRoomUsers(server, slug)
   evaluateBufferGate(server, slug)
+  evaluateReady(server, slug)
 }
 
 /**
@@ -649,6 +821,26 @@ function registerHandlers(server: Server, socket: Socket) {
     /* Show them who (if anyone) is currently holding the room paused. */
     socket.emit('wait_state', { users: bufferingList(slug) })
 
+    /* Hands currently raised in the room. */
+    socket.emit('hands', { users: handsList(slug) })
+
+    /* Who may control playback (host-only rooms). */
+    const host = await hostInfo(slug)
+    socket.emit('room_host', { hostOnly: host.hostOnly, hostUserIds: host.hosts })
+
+    /* A running ready check. */
+    const ready = readyPayload(slug)
+    if (ready) socket.emit('ready_check', ready)
+
+    /* First viewer of a room that starts fresh: offer where the group stopped. */
+    if (!alreadyInRoom && state.viewerCount === 1 && !state.isPlaying && state.currentTime < 5) {
+      const saved = await Room.findBy('slug', slug)
+      const position = Number(saved?.lastPosition ?? 0)
+      if (saved && position > 60 && saved.roomType !== 'tv' && saved.roomType !== 'external') {
+        socket.emit('resume_offer', { position })
+      }
+    }
+
     /* Seed the newcomer with the room's shared subtitle settings so their
        timing offset / weight / size match everyone else immediately. */
     void emitSubtitleSettings(socket, slug)
@@ -680,6 +872,18 @@ function registerHandlers(server: Server, socket: Socket) {
     }
 
     const state = getRoomState(slug)
+
+    /* Host-only room: put the sender's player back and say why. */
+    if (!mayControl(socket, slug)) {
+      socket.emit('sync', {
+        isPlaying: state.isPlaying,
+        currentTime: effectiveTime(state),
+        playbackRate: state.playbackRate,
+        serverTime: Date.now(),
+      })
+      socket.emit('control_denied', { reason: 'host_only' })
+      return
+    }
 
     if (action === 'rate') {
       const rate = Number(payload?.rate)
@@ -733,6 +937,8 @@ function registerHandlers(server: Server, socket: Socket) {
      * the user's choice (e.g. they manually paused while loading).
      */
     state.autoPausedForBuffering = false
+    if (action === 'play' || action === 'seek') positionTouched.add(slug)
+    savePosition(slug, state.currentTime, action === 'pause')
 
     socket.to(slug).emit('sync', {
       isPlaying: state.isPlaying,
@@ -820,6 +1026,15 @@ function registerHandlers(server: Server, socket: Socket) {
     }
     pushChatMessage(slug, message)
     server.to(slug).emit('chat', message)
+
+    /* Keep it for replay at this movie time (text only — voice clips are not stored). */
+    void recordRoomEvent(slug, {
+      userId: typeof socket.data.userId === 'number' ? socket.data.userId : null,
+      name,
+      kind: 'chat',
+      body: text,
+      videoTime: effectiveTime(getRoomState(slug)),
+    })
   })
 
   /**
@@ -832,6 +1047,10 @@ function registerHandlers(server: Server, socket: Socket) {
   socket.on('change_source', async (payload: { url?: unknown }) => {
     const slug = socket.data.roomSlug
     if (typeof slug !== 'string' || slug.length === 0) return
+    if (!mayControl(socket, slug)) {
+      socket.emit('control_denied', { reason: 'host_only' })
+      return
+    }
 
     const raw = payload?.url
     if (typeof raw !== 'string' || raw.length === 0 || raw.length > 2048) return
@@ -872,6 +1091,8 @@ function registerHandlers(server: Server, socket: Socket) {
     state.playbackRate = 1
     /* Switching source wipes chat — context no longer applies. */
     roomChats.delete(slug)
+    /* …and the stored replay events, which belonged to the old video. */
+    void clearRoomEvents(room.id)
 
     server.to(slug).emit('source_changed', {
       url: raw,
@@ -942,6 +1163,10 @@ function registerHandlers(server: Server, socket: Socket) {
   socket.on('force_resync', () => {
     const slug = socket.data.roomSlug
     if (typeof slug !== 'string' || slug.length === 0) return
+    if (!mayControl(socket, slug)) {
+      socket.emit('control_denied', { reason: 'host_only' })
+      return
+    }
 
     const state = getRoomState(slug)
     server.to(slug).emit('force_resync', {
@@ -1013,6 +1238,17 @@ function registerHandlers(server: Server, socket: Socket) {
     if (!emoji) return
     const name = typeof socket.data.displayName === 'string' ? socket.data.displayName : 'Anonymous'
     socket.to(slug).emit('reaction', { emoji, id: socket.id, name })
+
+    /* Stored for replay at this movie time (rate-capped; the relay above is not). */
+    if (emoji.length <= 32 && withinRate(reactionRecordRate, socket.id, 10_000, 20)) {
+      void recordRoomEvent(slug, {
+        userId: typeof socket.data.userId === 'number' ? socket.data.userId : null,
+        name,
+        kind: 'reaction',
+        body: emoji,
+        videoTime: effectiveTime(getRoomState(slug)),
+      })
+    }
   })
 
   /**
@@ -1079,6 +1315,73 @@ function registerHandlers(server: Server, socket: Socket) {
   )
 
   /**
+   * Ready check. `ready_start` opens one (refused in a host-only room for a
+   * non-host), `ready_answer {ready}` records this viewer's answer,
+   * `ready_force` (starter only) starts playback now, `ready_cancel`
+   * (starter only) drops it. Everyone gets `ready_check` updates and a final
+   * `ready_done {started}`.
+   */
+  socket.on('ready_start', () => {
+    const slug = socket.data.roomSlug
+    if (typeof slug !== 'string' || slug.length === 0 || roomReady.has(slug)) return
+    if (!mayControl(socket, slug)) {
+      socket.emit('control_denied', { reason: 'host_only' })
+      return
+    }
+    const byName = typeof socket.data.displayName === 'string' ? socket.data.displayName : 'Anonymous'
+    const answers = new Map<string, boolean>([[socket.id, true]])
+    const timer = setTimeout(() => endReady(server, slug, false), READY_TTL_MS)
+    roomReady.set(slug, { by: socket.id, byName, answers, endsAt: Date.now() + READY_TTL_MS, timer })
+    evaluateReady(server, slug)
+  })
+
+  socket.on('ready_answer', (payload: { ready?: unknown }) => {
+    const slug = socket.data.roomSlug
+    const check = typeof slug === 'string' ? roomReady.get(slug) : undefined
+    if (!check || typeof slug !== 'string') return
+    check.answers.set(socket.id, payload?.ready === true)
+    evaluateReady(server, slug)
+  })
+
+  socket.on('ready_force', () => {
+    const slug = socket.data.roomSlug
+    const check = typeof slug === 'string' ? roomReady.get(slug) : undefined
+    if (!check || typeof slug !== 'string' || check.by !== socket.id) return
+    endReady(server, slug, true)
+  })
+
+  socket.on('ready_cancel', () => {
+    const slug = socket.data.roomSlug
+    const check = typeof slug === 'string' ? roomReady.get(slug) : undefined
+    if (!check || typeof slug !== 'string' || check.by !== socket.id) return
+    endReady(server, slug, false)
+  })
+
+  /**
+   * Raise / lower a hand. Everyone in the room gets the updated list
+   * (`hands`); when a hand goes up the others also get `hand_raised`, which
+   * clients show as an alert with the person's name and picture.
+   */
+  socket.on('raise_hand', (payload: { up?: unknown }) => {
+    const slug = socket.data.roomSlug
+    if (typeof slug !== 'string' || slug.length === 0) return
+    if (!withinRate(handRateState, socket.id, 10_000, 6)) return
+    const up = payload?.up === true
+    const name = typeof socket.data.displayName === 'string' ? socket.data.displayName : 'Anonymous'
+    const avatarUrl = typeof socket.data.avatarUrl === 'string' ? socket.data.avatarUrl : null
+    if (up) {
+      let inner = roomHands.get(slug)
+      if (!inner) roomHands.set(slug, (inner = new Map()))
+      if (inner.has(socket.id)) return
+      inner.set(socket.id, { name, avatarUrl, at: Date.now() })
+      socket.to(slug).emit('hand_raised', { id: socket.id, name, avatarUrl })
+    } else if (!lowerHand(slug, socket.id)) {
+      return
+    }
+    server.to(slug).emit('hands', { users: handsList(slug) })
+  })
+
+  /**
    * "X is writing…" indicator. Relayed to everyone else in the room; each client
    * shows the name briefly and auto-expires it, so a lost `typing:false` can
    * never leave the bubble stuck. Cleared explicitly on send, leave and
@@ -1119,6 +1422,7 @@ function registerHandlers(server: Server, socket: Socket) {
 
     /* Remove from presence tracking and broadcast updated list. */
     removeRoomUser(slug, socket.id)
+    if (lowerHand(slug, socket.id)) socket.to(slug).emit('hands', { users: handsList(slug) })
     if (rooms.has(slug)) {
       broadcastRoomUsers(server, slug)
     }
@@ -1129,6 +1433,8 @@ function registerHandlers(server: Server, socket: Socket) {
      */
     clearBuffering(slug, socket.id)
     evaluateBufferGate(server, slug)
+    /* After this handler the socket has left; re-check a ready check then. */
+    setImmediate(() => evaluateReady(server, slug))
 
     const state = rooms.get(slug)
     if (!state) return
@@ -1151,6 +1457,8 @@ function registerHandlers(server: Server, socket: Socket) {
   socket.on('disconnect', () => {
     chatRateState.delete(socket.id)
     memeRateState.delete(socket.id)
+    handRateState.delete(socket.id)
+    reactionRecordRate.delete(socket.id)
     const uid = socket.data.userId
     if (typeof uid === 'number') {
       const set = userSockets.get(uid)
@@ -1269,6 +1577,7 @@ export async function roomMoved(slug: string, fromGroupId: number | null, toGrou
   roomGroups.set(slug, toGroupId)
   if (!io) return
   io.to(slug).emit('room_moved', { slug, groupId: toGroupId })
+  await refreshRoomHost(slug)
   const sockets = await io.in(slug).fetchSockets()
   for (const remote of sockets) {
     const socket = io.sockets.sockets.get(remote.id)
@@ -1281,4 +1590,82 @@ export async function roomMoved(slug: string, fromGroupId: number | null, toGrou
   }
   // The old group's home listeners should stop seeing this room's count.
   if (fromGroupId !== null) io.to(homeOf(fromGroupId)).emit('viewer_count', { slug, count: 0 })
+}
+
+/*
+|--------------------------------------------------------------------------
+| Series rooms — switching episodes from HTTP
+|--------------------------------------------------------------------------
+*/
+
+/** The room's live playback position, or null when it has no in-memory state. */
+export function roomPosition(slug: string): number | null {
+  const state = rooms.get(slug)
+  return state ? effectiveTime(state) : null
+}
+
+/**
+ * The room now plays another episode (its row is already saved): reset the
+ * in-memory playback to the episode's saved position (paused) and tell
+ * everyone. Clients learn it through the existing `source_changed` event (same
+ * fields as `change_source`, plus episode fields) followed by a `sync`, the
+ * new subtitle, and the new `episode_changed` event.
+ */
+export function episodeSwitched(
+  slug: string,
+  opts: {
+    roomId: number
+    episodeId: number
+    title: string
+    position: number
+    videoFilename: string | null
+    subtitleFilename: string | null
+    subtitleWeight: number
+    subtitleSize: number
+  }
+): void {
+  setRoomEpisode(slug, opts.roomId, opts.episodeId)
+  positionSavedAt.delete(slug)
+  roomBuffering.delete(slug)
+  const position = Math.max(0, opts.position || 0)
+  const state = rooms.get(slug)
+  if (state) {
+    state.isPlaying = false
+    state.currentTime = position
+    state.lastUpdated = Date.now()
+    state.playbackRate = 1
+    state.autoPausedForBuffering = false
+  }
+  if (!io) return
+  if (roomReady.has(slug)) endReady(io, slug, false)
+
+  const sync = { isPlaying: false, currentTime: position, playbackRate: 1, serverTime: Date.now() }
+  io.to(slug).emit('source_changed', {
+    url: opts.videoFilename ? `/video/${encodeURIComponent(opts.videoFilename)}` : '',
+    ...sync,
+    episodeId: opts.episodeId,
+    title: opts.title,
+    videoFilename: opts.videoFilename,
+    subtitleFilename: opts.subtitleFilename,
+  })
+  io.to(slug).emit('sync', sync)
+  io.to(slug).emit('wait_state', { users: [] })
+  io.to(slug).emit('subtitle_changed', { filename: opts.subtitleFilename })
+  io.to(slug).emit('subtitle_settings_changed', {
+    offset: 0,
+    weight: opts.subtitleWeight,
+    size: opts.subtitleSize,
+  })
+  io.to(slug).emit('episode_changed', {
+    episodeId: opts.episodeId,
+    title: opts.title,
+    videoFilename: opts.videoFilename,
+    subtitleFilename: opts.subtitleFilename,
+    currentTime: position,
+  })
+}
+
+/** The room's episode list changed (added / renamed / reordered / deleted). */
+export function episodesChanged(slug: string): void {
+  io?.to(slug).emit('episodes_changed', {})
 }

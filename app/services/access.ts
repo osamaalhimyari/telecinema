@@ -119,6 +119,15 @@ export async function canManageRoom(user: User, room: Room): Promise<boolean> {
   return (await memberRole(user.id, room.groupId)) === 'owner'
 }
 
+/**
+ * The room's host: the user who created it (not the group owner). Rooms from
+ * before creators were recorded fall back to the manager rule.
+ */
+export async function isRoomHost(user: User, room: Room): Promise<boolean> {
+  if (room.createdBy !== null && room.createdBy !== undefined) return room.createdBy === user.id
+  return canManageRoom(user, room)
+}
+
 /** Random URL-safe invite code. */
 export function newInviteCode(): string {
   return randomBytes(12).toString('base64url')

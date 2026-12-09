@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { rename, unlink } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
 import app from '@adonisjs/core/services/app'
+import db from '@adonisjs/lucid/services/db'
 import Room from '#models/room'
+import RoomEpisode from '#models/room_episode'
+import { clearRoomEvents } from '#services/room_events'
+import { forgetVideoSize } from '#services/video_size'
 import { dropRoom } from '#start/socket'
 import { removeRoomTorrent } from '#services/torrent_streamer'
 import { dropYoutubeStream } from '#services/youtube_stream'
@@ -27,21 +31,63 @@ export async function removeRoom(room: Room): Promise<void> {
     // unless a copy of this room still streams the same torrent.
     if (!(await torrentStillUsed(room))) await removeRoomTorrent(room)
   } else if (room.videoFilename) {
-    await releaseVideo(room)
+    await releaseVideo(room.videoFilename, room)
   }
   if (room.subtitleFilename) {
     await unlinkSubtitleIfUnused(room.subtitleFilename, room.id)
   }
+  // Series rooms: every other episode's video and subtitle file, then the rows.
+  const episodes = await RoomEpisode.query().where('room_id', room.id)
+  for (const ep of episodes) {
+    if (ep.videoFilename && ep.videoFilename !== room.videoFilename) {
+      await releaseVideo(ep.videoFilename, room)
+    }
+    if (ep.subtitleFilename && ep.subtitleFilename !== room.subtitleFilename) {
+      await unlinkSubtitleIfUnused(ep.subtitleFilename, room.id)
+    }
+  }
+  await RoomEpisode.query().where('room_id', room.id).delete()
+  await clearRoomEvents(room.id)
   await removeHls(room.slug).catch(() => {})
   dropRoom(room.slug)
   await room.delete()
 }
 
-/** Whether a room other than [exceptId] references this column value. */
+/**
+ * Whether a room other than [exceptId] — or an episode of another room —
+ * references this column value.
+ */
 async function usedByOtherRoom(column: string, value: string, exceptId: number | null): Promise<boolean> {
   const q = Room.query().where(column, value)
   if (exceptId !== null) q.whereNot('id', exceptId)
-  return !!(await q.first())
+  if (await q.first()) return true
+  if (column !== 'video_filename' && column !== 'subtitle_filename') return false
+  const e = db.from('room_episodes').where(column, value)
+  if (exceptId !== null) e.whereNot('room_id', exceptId)
+  return !!(await e.first())
+}
+
+/**
+ * Deletes one episode's files (the row itself is the caller's), keeping any
+ * file another room or episode still uses.
+ */
+export async function removeEpisodeFiles(ep: RoomEpisode, room: Room): Promise<void> {
+  const inUse = async (column: string, value: string) => {
+    if (await Room.query().where(column, value).first()) return true
+    return !!(await db.from('room_episodes').where(column, value).whereNot('id', ep.id).first())
+  }
+  if (ep.videoFilename) {
+    if (!(await inUse('video_filename', ep.videoFilename))) {
+      await unlink(app.makePath('storage/videos', basename(ep.videoFilename))).catch(() => {})
+      forgetVideoSize(ep.videoFilename)
+    } else {
+      // Kept for a copy: move a `<slug>.<ext>` name out of this room's way.
+      await renameSlugFile(ep.videoFilename, room, null)
+    }
+  }
+  if (ep.subtitleFilename && !(await inUse('subtitle_filename', ep.subtitleFilename))) {
+    await unlink(app.makePath('storage/subtitles', basename(ep.subtitleFilename))).catch(() => {})
+  }
 }
 
 async function torrentStillUsed(room: Room): Promise<boolean> {
@@ -51,17 +97,27 @@ async function torrentStillUsed(room: Room): Promise<boolean> {
 }
 
 /**
- * Deletes the room's video file, or — when a copy still plays it — keeps it.
- * A kept file named after this room's slug (`<slug>.<ext>`) is renamed and the
- * copies re-pointed, because the slug becomes free and a new room with the
- * same name would otherwise overwrite the file the copies play.
+ * Deletes one of the room's video files (its current video or an episode's),
+ * or — when a copy still plays it — keeps it. A kept file named after this
+ * room's slug (`<slug>.<ext>`) is renamed and the copies re-pointed, because
+ * the slug becomes free and a new room with the same name would otherwise
+ * overwrite the file the copies play.
  */
-async function releaseVideo(room: Room): Promise<void> {
-  const name = basename(room.videoFilename)
-  if (!(await usedByOtherRoom('video_filename', room.videoFilename, room.id))) {
-    await unlink(app.makePath('storage/videos', name)).catch(() => {})
+async function releaseVideo(filename: string, room: Room): Promise<void> {
+  if (!(await usedByOtherRoom('video_filename', filename, room.id))) {
+    await unlink(app.makePath('storage/videos', basename(filename))).catch(() => {})
+    forgetVideoSize(filename)
     return
   }
+  await renameSlugFile(filename, room, room.id)
+}
+
+/**
+ * Renames a kept video named `<room slug>.<ext>` to a fresh `shared-…` name and
+ * re-points every room and episode row that uses it (except [exceptRoomId]'s).
+ */
+async function renameSlugFile(filename: string, room: Room, exceptRoomId: number | null): Promise<void> {
+  const name = basename(filename)
   const ext = extname(name)
   if (name.slice(0, name.length - ext.length) !== room.slug) return
   const fresh = `shared-${randomUUID().slice(0, 12)}${ext}`
@@ -70,10 +126,13 @@ async function releaseVideo(room: Room): Promise<void> {
   } catch {
     return // in use / gone — keep the old name
   }
-  await Room.query()
-    .where('video_filename', room.videoFilename)
-    .whereNot('id', room.id)
-    .update({ video_filename: fresh })
+  forgetVideoSize(filename)
+  const rooms = Room.query().where('video_filename', filename)
+  if (exceptRoomId !== null) rooms.whereNot('id', exceptRoomId)
+  await rooms.update({ video_filename: fresh })
+  const episodes = db.from('room_episodes').where('video_filename', filename)
+  if (exceptRoomId !== null) episodes.whereNot('room_id', exceptRoomId)
+  await episodes.update({ video_filename: fresh })
 }
 
 /**

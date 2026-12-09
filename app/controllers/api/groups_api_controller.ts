@@ -55,6 +55,7 @@ export default class GroupsApiController {
         name: g.name,
         isPublic: !!g.isPublic,
         role: me?.role ?? 'member',
+        muted: !!me?.muted,
         memberCount: mine.length,
         roomCount: roomsBy.get(g.id) ?? 0,
         members: mine.slice(0, 5).map((m) => ({

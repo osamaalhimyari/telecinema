@@ -3,7 +3,7 @@
   <head>
     @include('partials/page_head')
     <title>TeleCinema — {{ t('app.browseTitle') }}</title>
-    <link rel="stylesheet" href="/css/browse.css?v=2" />
+    <link rel="stylesheet" href="/css/browse.css?v=3" />
   </head>
   <body class="page-browse">
     @let(active = 'browse')
@@ -15,20 +15,20 @@
       <div class="browse-toolbar">
         <div class="browse-search-row">
           <div class="browse-search">
-            <span class="browse-search-icon">⌕</span>
+            <span class="browse-search-icon">{{ icon('search') }}</span>
             <input class="input" id="browseSearch" type="search" placeholder="{{ t('app.browseSearchHint') }}" autocomplete="off" dir="auto" />
-            <button class="browse-search-clear" type="button" id="browseClear" hidden aria-label="{{ t('browse.clearSearch') }}">✕</button>
+            <button class="browse-search-clear" type="button" id="browseClear" hidden aria-label="{{ t('browse.clearSearch') }}" title="{{ t('browse.clearSearch') }}">{{ icon('x') }}</button>
           </div>
-          <button class="btn recent-btn" type="button" id="recentBtn" aria-pressed="false" title="{{ t('groups2.recentReleasesHint') }}">🆕 <span>{{ t('groups2.recentReleases') }}</span></button>
+          <button class="btn recent-btn" type="button" id="recentBtn" aria-pressed="false" title="{{ t('groups2.recentReleasesHint') }}">{{ icon('sparkle') }} <span>{{ t('groups2.recentReleases') }}</span></button>
           <div class="sort-wrap">
-            <button class="btn sort-btn" type="button" id="sortBtn" title="{{ t('app.browseSort') }}" aria-haspopup="true">⇅<span id="sortArrow"></span></button>
+            <button class="btn sort-btn" type="button" id="sortBtn" title="{{ t('app.browseSort') }}" aria-label="{{ t('app.browseSort') }}" aria-haspopup="true">{{ icon('sort') }}<span id="sortArrow"></span></button>
             <div class="sort-menu" id="sortMenu" hidden></div>
           </div>
         </div>
         <div class="seg" role="tablist" id="categorySeg">
           <button class="seg-btn is-active" type="button" data-category="all">{{ t('app.categoryAll') }}</button>
-          <button class="seg-btn" type="button" data-category="movies">🎬 {{ t('app.categoryMovies') }}</button>
-          <button class="seg-btn" type="button" data-category="series">📺 {{ t('app.categorySeries') }}</button>
+          <button class="seg-btn" type="button" data-category="movies">{{ icon('film') }} {{ t('app.categoryMovies') }}</button>
+          <button class="seg-btn" type="button" data-category="series">{{ icon('tv') }} {{ t('app.categorySeries') }}</button>
         </div>
         <div class="chips genre-chips" id="genreChips"></div>
       </div>
@@ -36,11 +36,11 @@
       <div id="browseGrid" class="pc-grid"></div>
       <div id="browseStatus"></div>
       <div class="load-more" id="loadMoreBox" hidden>
-        <button class="btn" type="button" id="loadMoreBtn">⌄ {{ t('app.loadMore') }}</button>
+        <button class="btn" type="button" id="loadMoreBtn">{{ icon('chevron-down') }} {{ t('app.loadMore') }}</button>
       </div>
     </main>
 
-    <script src="/js/catalog.js?v=2"></script>
-    <script src="/js/browse.js?v=2"></script>
+    <script src="/js/catalog.js?v=3"></script>
+    <script src="/js/browse.js?v=3"></script>
   </body>
 </html>

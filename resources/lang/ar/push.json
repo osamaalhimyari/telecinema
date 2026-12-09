@@ -1,0 +1,15 @@
+{
+  "roomCreatedBy": "{user} أنشأ غرفة في {group}",
+  "roomCreated": "غرفة جديدة في {group}",
+  "invite": "{user} يدعوك للمشاهدة",
+  "notifications": "الإشعارات",
+  "blocked": "الإشعارات محظورة لهذا الموقع من إعدادات المتصفح.",
+  "unavailable": "الإشعارات غير متاحة بعد.",
+  "inviteTitle": "دعوة للمشاهدة",
+  "inviteAll": "كل أعضاء المجموعة",
+  "inviteSent": "تم إرسال الدعوة",
+  "inviteNoDevices": "لا أحد فعّل الإشعارات بعد.",
+  "notifyGroup": "إشعار المجموعة",
+  "startsIn": "تبدأ بعد {minutes} دقيقة",
+  "startsNow": "تبدأ الآن"
+}

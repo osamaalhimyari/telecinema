@@ -359,7 +359,7 @@
       if (!it || !it.imdbRating) return
       var b = document.createElement('span')
       b.className = 'pc-rating'
-      b.textContent = '★ ' + it.imdbRating
+      b.innerHTML = icon('star', 'icon--fill') + ' ' + esc(it.imdbRating)
       w.querySelector('.pc-img').appendChild(b)
     })
   }
@@ -447,7 +447,7 @@
       grid.innerHTML = ''
       moreBox.hidden = true
       statusBox.innerHTML =
-        '<div class="empty"><h2>☁ ' + esc(T('app.errorUnknown')) + '</h2><p>' + esc(C.errKey(st.errorKey)) +
+        '<div class="empty"><h2>' + icon('cloud') + ' ' + esc(T('app.errorUnknown')) + '</h2><p>' + esc(C.errKey(st.errorKey)) +
         '</p><button class="btn" type="button" data-retry>' + esc(T('app.retry')) + '</button></div>'
       return
     }
@@ -455,7 +455,7 @@
     if (!items.length) {
       grid.innerHTML = ''
       moreBox.hidden = true
-      statusBox.innerHTML = '<div class="empty"><h2>' + esc(T('app.browseNoResults')) + '</h2><p>' + esc(T('app.browseNoResultsHint')) + '</p></div>'
+      statusBox.innerHTML = '<div class="empty"><h2>' + esc(T('app.browseNoResults')) + '</h2></div>'
       return
     }
     grid.innerHTML = items
@@ -471,7 +471,7 @@
     moreBox.hidden = !can
     moreBox.innerHTML = st.loadingMore
       ? '<div class="spinner" style="margin:0"></div>'
-      : '<button class="btn" type="button" id="loadMoreBtn">⌄ ' + esc(T('app.loadMore')) + '</button>'
+      : '<button class="btn" type="button" id="loadMoreBtn">' + icon('chevron-down') + ' ' + esc(T('app.loadMore')) + '</button>'
   }
 
   function renderSortMenu() {
@@ -480,7 +480,7 @@
     function item(value, label, checked, disabled) {
       return (
         '<button class="sort-item" type="button" data-sort="' + value + '"' + (disabled ? ' disabled' : '') + '>' +
-        '<span class="sort-check">' + (checked ? '✓' : '') + '</span>' + esc(label) + '</button>'
+        '<span class="sort-check">' + (checked ? icon('check') : '') + '</span>' + esc(label) + '</button>'
       )
     }
     menu.innerHTML =
@@ -490,7 +490,7 @@
       '<div class="sort-sep"></div>' +
       item('desc', T('app.browseSortDescending'), !st.asc, isDefault) +
       item('asc', T('app.browseSortAscending'), st.asc, isDefault)
-    document.getElementById('sortArrow').textContent = isDefault ? '' : st.asc ? '↑' : '↓'
+    document.getElementById('sortArrow').innerHTML = isDefault ? '' : icon(st.asc ? 'arrow-up' : 'arrow-down')
   }
 
   /* ---- Events --------------------------------------------------------------- */

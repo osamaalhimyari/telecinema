@@ -4,6 +4,8 @@
  *   api(method, url, body)  fetch an /api route with the session cookie
  *   toast(message, type)    small notice at the bottom
  *   esc(text)           HTML-escape
+ *   icon(name, cls)     an icon from the site's set (public/icons.svg), as HTML
+ *   setIcon(el, name)   show that icon in an element (no redraw when unchanged)
  *   setLang(lang), setTheme(theme)
  */
 ;(function () {
@@ -21,6 +23,22 @@
     return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
     })
+  }
+
+  /** Keep in step with ICONS_VERSION in start/view.ts. */
+  var ICONS_VERSION = 6
+  window.icon = function (name, cls) {
+    return (
+      '<svg class="icon' + (cls ? ' ' + cls : '') + '" aria-hidden="true" focusable="false">' +
+      '<use href="/icons.svg?v=' + ICONS_VERSION + '#i-' + String(name).replace(/[^a-z0-9-]/g, '') + '"></use></svg>'
+    )
+  }
+
+  /** Swaps the icon shown by a button that changes state (play/pause, lock…). */
+  window.setIcon = function (el, name) {
+    if (!el || el.getAttribute('data-icon') === name) return
+    el.setAttribute('data-icon', name)
+    el.innerHTML = window.icon(name)
   }
 
   /**
@@ -109,6 +127,31 @@
     }
   }
 
+  /**
+   * A scheduled time in the viewer's local time and page language: "21:00"
+   * today, "Tomorrow 21:00", "Tue 21:00" this week, else "12 Dec 21:00".
+   */
+  window.formatWhen = function (iso) {
+    var d = new Date(iso)
+    if (isNaN(d.getTime())) return ''
+    var lang = window.LANG || 'en'
+    var time = d.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })
+    var today = new Date()
+    today.setHours(0, 0, 0, 0)
+    var day = new Date(d.getTime())
+    day.setHours(0, 0, 0, 0)
+    var days = Math.round((day.getTime() - today.getTime()) / 86400000)
+    if (days === 0) return time
+    if (days === 1) {
+      try {
+        var rel = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }).format(1, 'day')
+        return rel.charAt(0).toUpperCase() + rel.slice(1) + ' ' + time
+      } catch (e) {}
+    }
+    if (days > 1 && days < 7) return d.toLocaleDateString(lang, { weekday: 'short' }) + ' ' + time
+    return d.toLocaleDateString(lang, { day: 'numeric', month: 'short' }) + ' ' + time
+  }
+
   window.toast = window.showToast = function (message, type) {
     var t = document.createElement('div')
     t.className = 'toast' + (type ? ' toast--' + type : '')
@@ -138,7 +181,7 @@
     setCookie('wp_theme', theme)
     document.documentElement.setAttribute('data-theme', theme)
     document.querySelectorAll('[data-toggle-theme]').forEach(function (b) {
-      b.textContent = theme === 'light' ? '☾' : '☀'
+      b.innerHTML = window.icon(theme === 'light' ? 'moon' : 'sun')
     })
   }
 

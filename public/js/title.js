@@ -37,7 +37,7 @@
   function render() {
     if (st.status === 'failure' && !initial) {
       main.innerHTML =
-        '<div class="empty title-error"><h2>☁ ' + esc(T('app.errorUnknown')) + '</h2><p>' + esc(C.errKey(st.errorKey)) +
+        '<div class="empty title-error"><h2>' + icon('cloud') + ' ' + esc(T('app.errorUnknown')) + '</h2><p>' + esc(C.errKey(st.errorKey)) +
         '</p><button class="btn" type="button" data-retry>' + esc(T('app.retry')) + '</button></div>'
       return
     }
@@ -53,7 +53,7 @@
       '<div class="title-head">' +
       (poster() ? '<img class="title-poster" src="' + esc(poster()) + '" alt="" referrerpolicy="no-referrer" />' : '<span class="title-poster"></span>') +
       '<div class="title-info"><h1 dir="auto">' + esc(name()) + '</h1><div class="title-meta">' +
-      (rating ? '<span class="title-rating"><b>★</b> ' + esc(rating) + '</span>' : '') +
+      (rating ? '<span class="title-rating"><b>' + icon('star', 'icon--fill') + '</b> ' + esc(rating) + '</span>' : '') +
       (year ? '<span>' + esc(year) + '</span>' : '') +
       (d && d.runtime ? '<span dir="ltr">' + esc(d.runtime) + '</span>' : '') +
       '</div></div></div>'
@@ -84,9 +84,9 @@
         : T('app.torrentNotAvailable')
     box.innerHTML =
       '<button class="btn btn--primary" type="button" data-act="torrent"' + (canPick ? '' : ' disabled') + '>' +
-      (searching ? '<span class="cat-mini-spin"></span>' : canPick ? '▶' : '⦸') + ' ' + esc(label) + '</button>' +
-      '<button class="btn" type="button" data-act="topcinema">⬇ ' + esc(T('app.topcinemaButton')) + '</button>' +
-      (isSeries ? '' : '<button class="btn" type="button" data-act="iwaatch">🔗 ' + esc(T('app.iwaatchButton')) + '</button>')
+      (searching ? '<span class="cat-mini-spin"></span>' : canPick ? icon('play') : icon('ban')) + ' ' + esc(label) + '</button>' +
+      '<button class="btn" type="button" data-act="topcinema">' + icon('download') + ' ' + esc(T('app.topcinemaButton')) + '</button>' +
+      (isSeries ? '' : '<button class="btn" type="button" data-act="iwaatch">' + icon('link') + ' ' + esc(T('app.iwaatchButton')) + '</button>')
   }
 
   /* ---- Actions ------------------------------------------------------------- */
@@ -212,7 +212,7 @@
       }
       var html =
         '<div class="imdb-head"><h2>' + esc(T('app.imdbEpisodesTitle')) + '</h2>' +
-        (s.rating != null ? '<b>★</b> <strong>' + fmt(s.rating) + '</strong>' + (s.votes != null ? ' <span class="muted">(' + votes(s.votes) + ')</span>' : '') : '') +
+        (s.rating != null ? '<b>' + icon('star', 'icon--fill') + '</b> <strong>' + fmt(s.rating) + '</strong>' + (s.votes != null ? ' <span class="muted">(' + votes(s.votes) + ')</span>' : '') : '') +
         '</div>'
       if (s.seasons.length > 1) {
         html += '<div class="chips imdb-seasons">' + s.seasons.map(function (n) {
@@ -226,12 +226,12 @@
         html += '<div class="imdb-row">' + eps.map(function (ep) {
           var label = ep.title ? ep.episode + '. ' + ep.title : 'E' + ep.episode
           return (
-            '<div class="imdb-ep"><div class="imdb-thumb">📺' +
+            '<div class="imdb-ep"><div class="imdb-thumb">' + icon('tv') +
             (ep.imageUrl ? '<img src="' + esc(ep.imageUrl) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />' : '') +
             '</div><div class="imdb-ep-name" dir="auto" title="' + esc(label) + '">' + esc(label) + '</div><div class="imdb-ep-rating">' +
             (ep.rating == null
               ? '<span class="muted">' + esc(T('app.imdbNotRated')) + '</span>'
-              : '<b>★</b> <strong>' + fmt(ep.rating) + '</strong>' + (ep.votes != null ? ' <span class="muted">(' + votes(ep.votes) + ')</span>' : '')) +
+              : '<b>' + icon('star', 'icon--fill') + '</b> <strong>' + fmt(ep.rating) + '</strong>' + (ep.votes != null ? ' <span class="muted">(' + votes(ep.votes) + ')</span>' : '')) +
             '</div></div>'
           )
         }).join('') + '</div>'

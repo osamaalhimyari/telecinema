@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     @include('partials/head_icons')
     <title>Room not found — TeleCinema</title>
-    <link rel="stylesheet" href="/css/app.css" />
+    <link rel="stylesheet" href="/css/app.css?v=29" />
     <script src="/js/guard.js?v=21"></script>
   </head>
   <body class="page-error">
@@ -17,7 +17,7 @@
           This room doesn't exist, or it belongs to a group you are not in.
           Rooms are private — ask the group owner for an invite link.
         </p>
-        <a class="error-link" href="/">‹ Back to my rooms</a>
+        <a class="error-link" href="/">{{ icon('chevron-left') }} Back to my rooms</a>
       </div>
     </main>
   </body>

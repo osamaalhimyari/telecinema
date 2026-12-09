@@ -4,6 +4,7 @@
     @include('partials/page_head')
     <title>TeleCinema — {{ t('app.settings') }}</title>
     <link rel="stylesheet" href="/css/pages.css?v=1" />
+    <link rel="stylesheet" href="/css/quick.css?v=1" />
   </head>
   <body class="page-settings">
     @let(active = 'settings')
@@ -26,7 +27,7 @@
               <div class="list-row-title">{{ user.displayName }}</div>
               <div class="list-row-sub" dir="ltr">{{ user.email }}</div>
             </div>
-            <button class="btn btn--small btn--danger" type="button" id="signOutBtn">⎋ {{ t('app.signOut') }}</button>
+            <button class="btn btn--small btn--danger" type="button" id="signOutBtn">{{ icon('logout') }} {{ t('app.signOut') }}</button>
           </div>
         </div>
       @end
@@ -36,40 +37,52 @@
           <label for="displayName">{{ t('app.yourName') }}</label>
           <input class="input" id="displayName" maxlength="30" placeholder="{{ t('app.enterName') }}"
             data-default="{{ user ? user.displayName.slice(0, 30) : '' }}" autocomplete="nickname" />
-          <p class="muted">{{ t('web.displayNameHint') }}</p>
         </div>
       </div>
 
       <div class="card settings-card list">
         <div class="list-row">
-          <span class="settings-icon" aria-hidden="true">◐</span>
+          <span class="settings-icon" aria-hidden="true">{{ icon('contrast') }}</span>
           <div class="list-row-main"><div class="list-row-title" id="themeLabel">{{ t('app.theme') }}</div></div>
           <button class="switch" type="button" role="switch" id="themeSwitch" aria-labelledby="themeLabel"
             aria-checked="{{ theme === 'light' ? 'false' : 'true' }}" title="{{ t('web.darkTheme') }}"></button>
         </div>
         <div class="list-row">
-          <span class="settings-icon" aria-hidden="true">文</span>
+          <span class="settings-icon" aria-hidden="true">{{ icon('language') }}</span>
           <div class="list-row-main"><div class="list-row-title">{{ t('app.language') }}</div></div>
           <button class="btn btn--small" type="button" data-set-lang="{{ lang === 'ar' ? 'en' : 'ar' }}">{{ lang === 'ar' ? 'العربية' : 'English' }}</button>
         </div>
+        @if(user)
+          <div class="list-row">
+            <span class="settings-icon" aria-hidden="true">{{ icon('bell') }}</span>
+            <div class="list-row-main"><div class="list-row-title" id="pushLabel">{{ t('push.notifications') }}</div></div>
+            <button class="switch" type="button" role="switch" id="pushSwitch" aria-labelledby="pushLabel" aria-checked="false"></button>
+          </div>
+        @end
+        <button class="list-row list-row--button" type="button" id="quickMessagesRow">
+          <span class="settings-icon" aria-hidden="true">{{ icon('zap') }}</span>
+          <div class="list-row-main"><div class="list-row-title">{{ t('web.quickMessages') }}</div></div>
+          <span class="muted" id="quickMessagesCount" dir="ltr"></span>
+          <span class="settings-chevron" aria-hidden="true">{{ icon(dir === 'rtl' ? 'chevron-left' : 'chevron-right') }}</span>
+        </button>
         <a class="list-row" href="/memes">
-          <span class="settings-icon" aria-hidden="true">♫</span>
+          <span class="settings-icon" aria-hidden="true">{{ icon('music') }}</span>
           <div class="list-row-main"><div class="list-row-title">{{ t('app.soundboard') }}</div></div>
-          <span class="settings-chevron" aria-hidden="true">{{ dir === 'rtl' ? '‹' : '›' }}</span>
+          <span class="settings-chevron" aria-hidden="true">{{ icon(dir === 'rtl' ? 'chevron-left' : 'chevron-right') }}</span>
         </a>
         <a class="list-row" href="/downloads">
-          <span class="settings-icon" aria-hidden="true">⬇</span>
+          <span class="settings-icon" aria-hidden="true">{{ icon('download') }}</span>
           <div class="list-row-main"><div class="list-row-title">{{ t('app.cachedVideos') }}</div></div>
-          <span class="settings-chevron" aria-hidden="true">{{ dir === 'rtl' ? '‹' : '›' }}</span>
+          <span class="settings-chevron" aria-hidden="true">{{ icon(dir === 'rtl' ? 'chevron-left' : 'chevron-right') }}</span>
         </a>
         @if(latestApp)
           <div class="list-row">
-            <span class="settings-icon" aria-hidden="true">ⓘ</span>
+            <span class="settings-icon" aria-hidden="true">{{ icon('info') }}</span>
             <div class="list-row-main">
               <div class="list-row-title">{{ t('web.androidApp') }}</div>
               <div class="list-row-sub">{{ t('app.appVersion') }} <span dir="ltr">v{{ latestApp.versionName }} ({{ latestApp.versionCode }})</span></div>
             </div>
-            <a class="btn btn--small" href="/api/app/download/{{ latestApp.id }}" download>⬇ {{ t('common.get_app') }}</a>
+            <a class="btn btn--small" href="/api/app/download/{{ latestApp.id }}" download>{{ icon('download') }} {{ t('common.get_app') }}</a>
           </div>
         @end
       </div>
@@ -90,5 +103,6 @@
     @end
 
     <script src="/js/settings.js?v=1"></script>
+    <script src="/js/quick_messages.js?v=2"></script>
   </body>
 </html>

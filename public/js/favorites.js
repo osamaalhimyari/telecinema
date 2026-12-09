@@ -35,14 +35,14 @@
       filterBox.hidden = true
       grid.innerHTML = ''
       statusBox.innerHTML =
-        '<div class="empty"><h2>☁ ' + esc(T('app.errorUnknown')) + '</h2><p>' + esc(C.errKey(errorKey)) +
+        '<div class="empty"><h2>' + icon('cloud') + ' ' + esc(T('app.errorUnknown')) + '</h2><p>' + esc(C.errKey(errorKey)) +
         '</p><button class="btn" type="button" data-retry>' + esc(T('app.retry')) + '</button></div>'
       return
     }
     if (!all.length) {
       filterBox.hidden = true
       grid.innerHTML = ''
-      statusBox.innerHTML = '<div class="empty"><h2>♡ ' + esc(T('app.favoritesEmpty')) + '</h2><p>' + esc(T('app.favoritesEmptyHint')) + '</p></div>'
+      statusBox.innerHTML = '<div class="empty"><h2>' + icon('heart') + ' ' + esc(T('app.favoritesEmpty')) + '</h2></div>'
       return
     }
     var hasEgy = all.some(function (i) {
@@ -68,7 +68,7 @@
           .map(C.favs.groupName)
           .filter(Boolean)
           .join(' · ')
-        return C.posterCard(i, '<span class="pc-groups" title="' + esc(names) + '">👥 <span dir="auto">' + esc(names) + '</span></span>')
+        return C.posterCard(i, '<span class="pc-groups" title="' + esc(names) + '">' + icon('users') + ' <span dir="auto">' + esc(names) + '</span></span>')
       })
       .join('')
   }

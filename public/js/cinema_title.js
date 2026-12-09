@@ -21,7 +21,7 @@
     var d = st.detail
     if (st.status === 'failure' && !initial) {
       main.innerHTML =
-        '<div class="empty title-error"><h2>☁ ' + esc(T('app.errorUnknown')) + '</h2><p>' + esc(C.errKey(st.errorKey)) +
+        '<div class="empty title-error"><h2>' + icon('cloud') + ' ' + esc(T('app.errorUnknown')) + '</h2><p>' + esc(C.errKey(st.errorKey)) +
         '</p><button class="btn" type="button" data-retry>' + esc(T('app.retry')) + '</button></div>'
       return
     }
@@ -37,7 +37,7 @@
       '<div class="title-head">' +
       (posterUrl ? '<img class="title-poster" src="' + esc(posterUrl) + '" alt="" referrerpolicy="no-referrer" />' : '<span class="title-poster"></span>') +
       '<div class="title-info"><h1 dir="auto">' + esc(name) + '</h1><div class="title-meta">' +
-      (rating ? '<span class="title-rating"><b>★</b> ' + esc(rating) + '</span>' : '') +
+      (rating ? '<span class="title-rating"><b>' + icon('star', 'icon--fill') + '</b> ' + esc(rating) + '</span>' : '') +
       (d && d.year ? '<span>' + esc(d.year) + '</span>' : '') +
       (d && d.runtime ? '<span dir="ltr">' + esc(d.runtime) + '</span>' : '') +
       '</div></div></div>'
@@ -60,7 +60,7 @@
         : T('app.cinemaNoServers')
     html +=
       '<div class="title-actions"><button class="btn btn--primary" type="button" data-act="pick"' + (canPick ? '' : ' disabled') + '>' +
-      (loading ? '<span class="cat-mini-spin"></span>' : canPick ? '⬇' : '⦸') + ' ' + esc(label) + '</button></div>'
+      (loading ? '<span class="cat-mini-spin"></span>' : canPick ? icon('download') : icon('ban')) + ' ' + esc(label) + '</button></div>'
     main.innerHTML = html
   }
 

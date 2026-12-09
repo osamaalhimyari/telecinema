@@ -16,7 +16,6 @@
   "errTooLarge": "ملف الفيديو هذا كبير جداً للرفع.",
   "errNetwork": "فشل الطلب. تحقق من الاتصال وحاول مرة أخرى.",
   "errLostContact": "انقطع الاتصال بالخادم أثناء تجهيز الغرفة.",
-  "displayNameHint": "يظهر للآخرين في الغرف. محفوظ في هذا المتصفح.",
   "nameSaved": "تم حفظ الاسم",
   "darkTheme": "المظهر الداكن",
   "androidApp": "تطبيق Android",
@@ -26,5 +25,11 @@
   "inviteInvalid": "الدعوة غير صالحة",
   "inviteInvalidText": "رابط الدعوة هذا غير صحيح أو تم إيقافه. اطلب رابطاً جديداً من مالك المجموعة.",
   "joinedGroup": "انضممت إلى «{name}».",
-  "home": "الرئيسية"
+  "home": "الرئيسية",
+  "quickMessages": "رسائل سريعة",
+  "quickNew": "رسالة جديدة",
+  "quickEmpty": "لا توجد رسائل سريعة بعد",
+  "openInAppTitle": "فتح الرابط في تطبيق TeleCinema؟",
+  "openInApp": "فتح في التطبيق",
+  "continueInBrowser": "المتابعة في المتصفح"
 }

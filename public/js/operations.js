@@ -61,9 +61,9 @@
   }
 
   function kindIcon(kind) {
-    if (kind === 'upload') return '⬆'
-    if (kind === 'torrent') return '🧲'
-    return '⬇'
+    if (kind === 'upload') return icon('upload')
+    if (kind === 'torrent') return icon('magnet')
+    return icon('download')
   }
 
   function fmtBytes(bytes) {
@@ -104,7 +104,7 @@
       '.ops-btn{position:relative}' +
       '.ops-badge{position:absolute;top:-6px;inset-inline-end:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;' +
       'background:var(--accent);color:#06201d;font-size:.7rem;font-weight:700;line-height:18px;text-align:center}' +
-      '.ops-spin{display:inline-block;animation:uiSpin 1.2s linear infinite}' +
+      '.ops-spin{display:inline-flex;animation:uiSpin 1.2s linear infinite}' +
       '.ops-bar{height:4px;border-radius:4px;background:var(--surface-2);overflow:hidden;margin:6px 0 4px}' +
       '.ops-bar>span{display:block;height:100%;background:var(--accent);transition:width .3s}' +
       '.ops-bar.is-indeterminate>span{width:35%;animation:opsSlide 1.2s ease-in-out infinite}' +
@@ -132,8 +132,8 @@
     }
     var active = ops.filter(isActive).length
     slot.innerHTML =
-      '<button class="topnav-icon ops-btn" type="button" title="' + esc(T('app.operationsTitle')) + '">' +
-      (active ? '<span class="ops-spin">⟳</span>' : '☁') +
+      '<button class="topnav-icon ops-btn" type="button" title="' + esc(T('app.operationsTitle')) + '" aria-label="' + esc(T('app.operationsTitle')) + '">' +
+      (active ? '<span class="ops-spin">' + icon('refresh') + '</span>' : icon('cloud')) +
       (active ? '<span class="ops-badge">' + active + '</span>' : '') +
       '</button>'
     slot.firstChild.addEventListener('click', openSheet)
@@ -148,7 +148,7 @@
     sheet.innerHTML =
       '<div class="sheet-head"><h2>' + esc(T('app.operationsTitle')) + '</h2>' +
       '<button class="btn btn--small" type="button" data-ops-clear hidden>' + esc(T('app.operationsClearFinished')) + '</button>' +
-      '<button class="btn btn--small" type="button" data-ops-close aria-label="' + esc(T('app.close')) + '">✕</button></div>' +
+      '<button class="btn btn--small" type="button" data-ops-close aria-label="' + esc(T('app.close')) + '" title="' + esc(T('app.close')) + '">' + icon('x') + '</button></div>' +
       '<div class="sheet-body"><div class="list" id="opsList"></div></div>'
     document.body.appendChild(sheet)
     sheet.addEventListener('click', function (e) {
@@ -189,7 +189,7 @@
         var cls = op.status === 'error' ? ' is-error' : op.status === 'done' ? ' is-done' : ''
         var action = active
           ? '<button class="btn btn--small" type="button" data-ops-cancel="' + esc(op.id) + '" title="' + esc(T('app.cancel')) + '">' + esc(T('app.cancel')) + '</button>'
-          : '<button class="btn btn--small" type="button" data-ops-dismiss="' + esc(op.id) + '" title="' + esc(T('app.close')) + '" aria-label="' + esc(T('app.close')) + '">✕</button>'
+          : '<button class="btn btn--small" type="button" data-ops-dismiss="' + esc(op.id) + '" title="' + esc(T('app.close')) + '" aria-label="' + esc(T('app.close')) + '">' + icon('x') + '</button>'
         return (
           '<div class="list-row"><span class="ops-icon">' + kindIcon(op.kind) + '</span>' +
           '<div class="list-row-main"><div class="list-row-title">' + esc(op.name || kindLabel(op.kind)) + '</div>' +

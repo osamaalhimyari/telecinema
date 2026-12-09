@@ -3,7 +3,7 @@
   <head>
     @include('partials/page_head')
     <title>TeleCinema — {{ t('app.group') }}</title>
-    <link rel="stylesheet" href="/css/groups.css?v=3" />
+    <link rel="stylesheet" href="/css/groups.css?v=4" />
   </head>
   <body class="page-group">
     @let(active = 'groups')
@@ -11,13 +11,14 @@
 
     <main class="page" id="groupPage" data-group-id="{{ groupId }}" data-user-id="{{ user ? user.id : '' }}">
       <div class="page-head">
-        <a class="btn btn--small" href="/">{{ dir === 'rtl' ? '›' : '‹' }} {{ t('app.groupsTab') }}</a>
+        <a class="btn btn--small" href="/">{{ icon(dir === 'rtl' ? 'chevron-right' : 'chevron-left') }} {{ t('app.groupsTab') }}</a>
         <h1><span id="groupName">…</span><span class="public-badge" id="publicBadge" hidden>{{ t('groups2.publicBadge') }}</span></h1>
         <button class="btn" type="button" id="membersBtn">
           <span class="avatar-stack" id="memberAvatars"></span>
           <span id="memberCount"></span>
         </button>
-        <a class="btn btn--primary" id="createRoomLink" href="/create?groupId={{ groupId }}">＋ {{ t('app.createRoom') }}</a>
+        <button class="btn" type="button" id="muteBtn" aria-pressed="false" aria-label="{{ t('groups2.muteGroup') }}" title="{{ t('groups2.muteGroup') }}" hidden>{{ icon('bell') }}</button>
+        <a class="btn btn--primary" id="createRoomLink" href="/create?groupId={{ groupId }}">{{ icon('plus') }} {{ t('app.createRoom') }}</a>
       </div>
 
       <div class="tabs" role="tablist">
@@ -41,7 +42,7 @@
     <dialog class="sheet" id="membersSheet">
       <div class="sheet-head">
         <h2>{{ t('app.members') }}</h2>
-        <button class="btn btn--small" type="button" data-close>✕</button>
+        <button class="btn btn--small" type="button" data-close aria-label="{{ t('app.close') }}" title="{{ t('app.close') }}">{{ icon('x') }}</button>
       </div>
       <div class="sheet-body" id="membersBody"></div>
     </dialog>
@@ -62,6 +63,6 @@
 
     <script src="/socket.io/socket.io.js"></script>
     <script src="/js/qr.js?v=1"></script>
-    <script src="/js/group.js?v=4"></script>
+    <script src="/js/group.js?v=6"></script>
   </body>
 </html>

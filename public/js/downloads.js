@@ -41,7 +41,7 @@
       case 'done':
         return T('app.savedOffline') + ' · ' + hb(e.total || e.saved)
       case 'downloading':
-        return T('app.downloadingVideo') + ' ' + pct(e) + '% · ' + T('room.dlProgress', { saved: hb(e.saved), total: hb(e.total) })
+        return (e.local ? T('app.preparingLocalFile') : T('app.downloadingVideo')) + ' ' + pct(e) + '% · ' + T('room.dlProgress', { saved: hb(e.saved), total: hb(e.total) })
       case 'paused':
         return T('app.downloadPaused') + ' · ' + pct(e) + '% · ' + T('room.dlProgress', { saved: hb(e.saved), total: hb(e.total) })
       default:
@@ -66,20 +66,22 @@
         var done = e.status === 'done'
         return (
           '<div class="list-row dl-row">' +
-          '<span class="dl-row-icon" aria-hidden="true">' + (done ? '✓' : e.status === 'error' ? '!' : '⬇') + '</span>' +
+          '<span class="dl-row-icon" aria-hidden="true">' + icon(done ? 'check' : e.status === 'error' ? 'alert' : 'download') + '</span>' +
           '<div class="list-row-main">' +
           '<div class="list-row-title">' + esc(e.name || e.slug) + '</div>' +
           '<div class="list-row-sub dl-row-sub' + (e.status === 'error' ? ' is-error' : '') + '">' + esc(subText(e)) + '</div>' +
           (done ? '' : '<div class="dl-bar"><div class="dl-bar-fill" style="width:' + pct(e) + '%"></div></div>') +
           '</div>' +
           '<div class="dl-row-actions">' +
-          '<a class="btn btn--small" href="/room/' + encodeURIComponent(e.slug) + '">' + esc(T('room.dlOpenRoom')) + '</a>' +
-          '<button class="btn btn--small btn--danger" type="button" data-delete="' + esc(e.slug) + '" title="' + esc(T('app.deleteDownload')) + '" aria-label="' + esc(T('app.deleteDownload')) + '">✕</button>' +
+          (done ? '<button class="btn btn--small" type="button" data-save="' + esc(e.slug) + '">' + esc(T('room.dlSaveToDevice')) + '</button>' : '') +
+          '<a class="btn btn--small" href="/room/' + encodeURIComponent(e.room || e.slug) + '">' + esc(T('room.dlOpenRoom')) + '</a>' +
+          '<button class="btn btn--small btn--danger" type="button" data-delete="' + esc(e.slug) + '" title="' + esc(T('app.deleteDownload')) + '" aria-label="' + esc(T('app.deleteDownload')) + '">' + icon('trash') + '</button>' +
           '</div>' +
           '</div>'
         )
       })
       .join('')
+    markSaving()
     D.usage().then(function (bytes) {
       usageText.textContent = hb(bytes)
     })
@@ -92,7 +94,36 @@
     sheet.showModal()
   }
 
+  /** Slugs being copied to the device right now (their button stays disabled). */
+  var saving = {}
+  function markSaving() {
+    listEl.querySelectorAll('[data-save]').forEach(function (b) {
+      var busy = !!saving[b.getAttribute('data-save')]
+      b.disabled = busy
+      b.textContent = busy ? T('room.dlSaving') : T('room.dlSaveToDevice')
+    })
+  }
+
   listEl.addEventListener('click', function (e) {
+    var s = e.target.closest('[data-save]')
+    if (s) {
+      var saveSlug = s.getAttribute('data-save')
+      if (saving[saveSlug]) return
+      saving[saveSlug] = true
+      markSaving()
+      D.saveToDevice(saveSlug)
+        .then(function (saved) {
+          if (saved) toast(T('room.dlSavedToDevice'), 'success')
+        })
+        .catch(function () {
+          toast(T('room.dlSaveFailed'), 'error')
+        })
+        .then(function () {
+          delete saving[saveSlug]
+          markSaving()
+        })
+      return
+    }
     var b = e.target.closest('[data-delete]')
     if (!b) return
     var slug = b.getAttribute('data-delete')
@@ -121,7 +152,9 @@
   })
 
   D.onChange(render)
-  render()
+  // Drop files no entry points at (an attach that never finished) first, so
+  // the storage figure matches the list.
+  D.sweep().then(render)
   // Downloads running in a room tab report progress through localStorage.
   setInterval(function () {
     if (D.list().some(function (e) { return e.status === 'downloading' })) render()

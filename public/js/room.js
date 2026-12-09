@@ -61,6 +61,15 @@
     video: video,
     player: player,
     userId: window.USER_ID || '',
+    /** Series rooms: the episode playing now (null = not a series). */
+    episodeId: window.ROOM_EPISODE_ID || null,
+    /**
+     * Key of this room's on-device copies (saved download / local file):
+     * per episode in series rooms, the plain slug otherwise.
+     */
+    mediaKey: function () {
+      return Room.episodeId ? slug + '~ep' + Room.episodeId : slug
+    },
     on: function (evt, fn) {
       ;(bus[evt] = bus[evt] || []).push(fn)
     },
@@ -94,6 +103,12 @@
    * anyone else. Always 0 for every other room type.
    */
   var syncOffset = 0
+  /**
+   * Shows / hides the sync-offset control outside "Play locally" rooms: it is
+   * offered only while this viewer plays their own attached copy of the file
+   * (room_downloads.js). Hiding it also clears the offset. Wired below.
+   */
+  var setOffsetControl = function () {}
 
   /* ------------------------------------------------------------------------
      Hard-disable native controls and lock the volume to 1.0
@@ -463,11 +478,11 @@
      * raised and we skip the echo to avoid an infinite ping-pong.
      */
     video.addEventListener('play', function () {
-      playPause.textContent = '❚❚'
+      setIcon(playPause, 'pause')
       if (!isSyncing) emitControl('play', video.currentTime)
     })
     video.addEventListener('pause', function () {
-      playPause.textContent = '▶'
+      setIcon(playPause, 'play')
       if (!isSyncing) emitControl('pause', video.currentTime)
     })
     /**
@@ -758,8 +773,10 @@
       // Never leave the guard stuck up if the new source fails to load.
       setTimeout(function () { isSyncing = false }, 5000)
     }
-    Room.useLocalSource = function (url) {
+    Room.useLocalSource = function (url, opts) {
       Room.usingSavedCopy = true
+      // The viewer's own file may run slightly ahead/behind the room's copy.
+      setOffsetControl(!!(opts && opts.attached))
       if (isTorrentRoom) {
         torrentSource = 'saved'
         destroyWtClient()
@@ -773,6 +790,7 @@
     Room.useStreamSource = function () {
       if (!Room.usingSavedCopy) return
       Room.usingSavedCopy = false
+      setOffsetControl(false)
       if (isTorrentRoom) {
         torrentSource = null
         useServerFallback()
@@ -784,6 +802,28 @@
         return
       }
       swapSource(initialSrc)
+    }
+    /**
+     * Series rooms: the room switched episode. `src` is the new server file
+     * ('' = none). Saved copies belong to the old episode, so stream again;
+     * room_downloads.js / the local gate pick up a copy of the new one.
+     */
+    Room.setEpisodeSource = function (src) {
+      Room.usingSavedCopy = false
+      setOffsetControl(false)
+      videoError.classList.remove('is-visible')
+      if (window.ROOM_TYPE === 'local') {
+        if (src) video.setAttribute('data-online', src)
+        else video.removeAttribute('data-online')
+        if (Room.reloadLocal) Room.reloadLocal()
+        return
+      }
+      initialSrc = src
+      if (src) swapSource(src)
+      else {
+        video.removeAttribute('src')
+        video.load()
+      }
     }
 
     /* ----------------------------------------------------------------------
@@ -835,7 +875,7 @@
           playSource(objectUrl)
         }
         function remembered(interactive) {
-          return LM.load(slug).then(function (entry) {
+          return LM.load(Room.mediaKey()).then(function (entry) {
             return entry ? LM.fileFrom(entry, interactive) : null
           })
         }
@@ -849,7 +889,7 @@
             return LM.pick().then(function (picked) {
               if (!picked) return
               setBusy(true)
-              return LM.save(slug, picked).then(function () {
+              return LM.save(Room.mediaKey(), picked).then(function () {
                 playFile(picked.file)
               })
             })
@@ -867,7 +907,7 @@
         if (replaceBtn) {
           replaceBtn.addEventListener('click', function () {
             video.pause()
-            LM.remove(slug).then(function () {
+            LM.remove(Room.mediaKey()).then(function () {
               video.removeAttribute('src')
               video.load()
               if (objectUrl) {
@@ -883,7 +923,7 @@
         video.addEventListener('error', function () {
           if (!objectUrl || (video.getAttribute('src') || '') !== objectUrl) return
           videoError.classList.remove('is-visible')
-          LM.remove(slug)
+          LM.remove(Room.mediaKey())
           showLocalGate(true)
         })
 
@@ -895,8 +935,34 @@
           else showLocalGate(false)
         })
 
-        /* ---- Sync offset (per viewer, never sent to the room) ---------- */
+        // Series rooms: a new episode — play this device's copy of it when one
+        // is remembered, otherwise ask for the file again.
+        Room.reloadLocal = function () {
+          video.pause()
+          video.removeAttribute('src')
+          video.load()
+          if (objectUrl) {
+            URL.revokeObjectURL(objectUrl)
+            objectUrl = null
+          }
+          if (onlineBtn) onlineBtn.hidden = !video.getAttribute('data-online')
+          setBusy(true)
+          remembered(false).then(function (file) {
+            if (file) playFile(file)
+            else showLocalGate(false)
+          })
+        }
+      })()
+    }
 
+    /* ----------------------------------------------------------------------
+       Sync offset (per viewer, never sent to the room). Always offered in
+       "Play locally" rooms; in download rooms only while this viewer plays
+       their own attached copy (see setOffsetControl).
+       ---------------------------------------------------------------------- */
+
+    {
+      ;(function () {
         var offsetBtn = document.getElementById('syncOffsetBtn')
         var offsetPanel = document.getElementById('syncOffsetPanel')
         var offsetValue = document.getElementById('syncOffsetValue')
@@ -919,8 +985,25 @@
           })
         }
 
+        function setVisible(on) {
+          offsetBtn.style.display = on ? '' : 'none'
+          if (!on) offsetPanel.hidden = true
+        }
+        if (window.ROOM_TYPE !== 'local') {
+          setVisible(false)
+          setOffsetControl = function (on) {
+            if (!on) {
+              syncOffset = 0
+              offsetValue.textContent = fmtOffset(0)
+            }
+            setVisible(on)
+          }
+        }
+
         offsetBtn.addEventListener('click', function (e) {
           e.stopPropagation()
+          // Shift+7 still reaches a hidden button.
+          if (offsetBtn.style.display === 'none') return
           offsetPanel.hidden = !offsetPanel.hidden
         })
         offsetPanel.addEventListener('click', function (e) {
@@ -1496,7 +1579,7 @@
       if (!draggingSeek) curTime.textContent = formatTime(vplay.currentTime)
       // Right-hand label stays as the "LIVE" badge from the template; we
       // don't overwrite it because we never learn the embed's real length.
-      playPause.textContent = vplay.paused ? '▶' : '❚❚'
+      setIcon(playPause, vplay.paused ? 'play' : 'pause')
     }
 
     /**
@@ -2120,15 +2203,16 @@
       var r = results[i]
       var row = document.createElement('div')
       row.className = 'sub-result'
-      var meta =
-        (r.downloadsCount ? r.downloadsCount + ' ↓' : '') +
-        (r.rating ? ' · ★' + r.rating : '') +
-        (r.format ? ' · ' + String(r.format).toUpperCase() : '')
+      var metaParts = []
+      if (r.downloadsCount) metaParts.push(escapeHtml(r.downloadsCount) + ' ' + icon('download'))
+      if (r.rating) metaParts.push(icon('star', 'icon--fill') + ' ' + escapeHtml(r.rating))
+      if (r.format) metaParts.push(escapeHtml(String(r.format).toUpperCase()))
+      var meta = metaParts.join(' · ')
       row.innerHTML =
         '<span class="sub-result-lang">' + escapeHtml((r.langId || '').toUpperCase()) + '</span>' +
         '<span class="sub-result-main">' +
         '<span class="sub-result-title">' + escapeHtml(r.releaseName || r.fileName || T('room.subtitle')) + '</span>' +
-        '<span class="sub-result-meta">' + escapeHtml(meta) + '</span>' +
+        '<span class="sub-result-meta">' + meta + '</span>' +
         '</span>' +
         '<button class="btn-primary sub-result-add" type="button">' + escapeHtml(T('room.add')) + '</button>'
       ;(function (result, button) {
@@ -2852,6 +2936,7 @@
   var currentUsers = []
   var speakingIds = {}
   var waitingIds = {}
+  var handIds = {}
 
   function renderViewers() {
     if (viewersTabCount) viewersTabCount.textContent = currentUsers.length
@@ -2876,16 +2961,23 @@
       name.className = 'viewer-name'
       name.textContent = u.name + (u.id === socket.id ? ' (' + T('app.you') + ')' : '')
       row.appendChild(name)
+      if (handIds[u.id]) {
+        var hand = document.createElement('span')
+        hand.className = 'viewer-mark viewer-mark--hand'
+        hand.innerHTML = icon('hand')
+        hand.title = T('room.raiseHand')
+        row.appendChild(hand)
+      }
       if (speakingIds[u.id]) {
         var mic = document.createElement('span')
         mic.className = 'viewer-mark viewer-mark--talking'
-        mic.textContent = '🎙'
+        mic.innerHTML = icon('mic')
         mic.title = T('app.speaking')
         row.appendChild(mic)
       } else if (waitingIds[u.id]) {
         var wait = document.createElement('span')
         wait.className = 'viewer-mark viewer-mark--waiting'
-        wait.textContent = '⏳'
+        wait.innerHTML = icon('hourglass')
         wait.title = T('app.youAreBuffering')
         row.appendChild(wait)
       }
@@ -2965,6 +3057,110 @@
   })
   renderViewers()
 
+  /* ---- Raise hand ---------------------------------------------------------
+     The button raises / lowers this viewer's hand. When someone raises one,
+     everyone else gets an alert inside the player (so it shows in
+     fullscreen too) with a short chime; the chip in the corner and the
+     viewers list show whose hands are up until they are lowered. */
+
+  ;(function () {
+    var btn = document.getElementById('handBtn')
+    var chip = document.getElementById('handsChip')
+    var up = false
+
+    function avatarEl(name, url, cls) {
+      var el
+      if (url) {
+        el = document.createElement('img')
+        el.src = url
+        el.alt = ''
+        el.referrerPolicy = 'no-referrer'
+      } else {
+        el = document.createElement('span')
+        el.textContent = (String(name || '?').charAt(0) || '?').toUpperCase()
+      }
+      el.className = cls
+      el.style.background = avatarColor(String(name || ''))
+      return el
+    }
+
+    function chime() {
+      try {
+        var AC = window.AudioContext || window.webkitAudioContext
+        if (!AC) return
+        var ac = chime.ctx || (chime.ctx = new AC())
+        var t = ac.currentTime
+        ;[880, 1320].forEach(function (f, i) {
+          var o = ac.createOscillator()
+          var g = ac.createGain()
+          o.frequency.value = f
+          g.gain.setValueAtTime(0.0001, t + i * 0.14)
+          g.gain.exponentialRampToValueAtTime(0.18, t + i * 0.14 + 0.02)
+          g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.14 + 0.25)
+          o.connect(g).connect(ac.destination)
+          o.start(t + i * 0.14)
+          o.stop(t + i * 0.14 + 0.3)
+        })
+      } catch (e) {}
+    }
+
+    function setButton() {
+      if (!btn) return
+      btn.setAttribute('aria-pressed', up ? 'true' : 'false')
+      var label = T(up ? 'room.lowerHand' : 'room.raiseHand')
+      btn.setAttribute('aria-label', label)
+      btn.title = label
+    }
+
+    if (btn) {
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation()
+        up = !up
+        setButton()
+        socket.emit('raise_hand', { up: up })
+      })
+    }
+
+    socket.on('hands', function (data) {
+      var users = data && Array.isArray(data.users) ? data.users : []
+      handIds = {}
+      users.forEach(function (u) { if (u && u.id) handIds[u.id] = true })
+      up = !!handIds[socket.id]
+      setButton()
+      renderViewers()
+      if (!chip) return
+      chip.innerHTML = ''
+      chip.hidden = users.length === 0
+      if (!users.length) return
+      chip.insertAdjacentHTML('beforeend', icon('hand'))
+      users.slice(0, 3).forEach(function (u) {
+        var av = avatarEl(u.name, u.avatarUrl, 'presence-notice-avatar')
+        av.title = u.name
+        chip.appendChild(av)
+      })
+      if (users.length > 3) chip.appendChild(document.createTextNode('+' + (users.length - 3)))
+    })
+
+    socket.on('hand_raised', function (data) {
+      if (!noticeHost || !data || !data.name) return
+      var pill = document.createElement('div')
+      pill.className = 'presence-notice presence-notice--hand'
+      pill.insertAdjacentHTML('beforeend', icon('hand'))
+      pill.appendChild(avatarEl(data.name, data.avatarUrl, 'presence-notice-avatar'))
+      var who = document.createElement('b')
+      who.textContent = data.name
+      pill.appendChild(who)
+      pill.appendChild(document.createTextNode(' ' + T('room.handRaised')))
+      noticeHost.appendChild(pill)
+      while (noticeHost.children.length > 3) noticeHost.removeChild(noticeHost.firstChild)
+      chime()
+      setTimeout(function () {
+        pill.classList.add('is-leaving')
+        setTimeout(function () { pill.remove() }, 500)
+      }, 5000)
+    })
+  })()
+
   if (presenceBtn && presencePopover) {
     presenceBtn.addEventListener('click', function (e) {
       e.stopPropagation()
@@ -2988,9 +3184,9 @@
    * Floats an emoji up over the player. Own reactions get no avatar badge;
    * received ones show the sender's initial.
    */
-  function floatReaction(emoji, name, mine) {
+  function floatReaction(emoji, name, mine, replay) {
     var wrapper = document.createElement('span')
-    wrapper.className = 'reaction-emoji-wrapper'
+    wrapper.className = 'reaction-emoji-wrapper' + (replay ? ' is-replay' : '')
     wrapper.style.left = (10 + Math.random() * 60) + '%'
     var el = document.createElement('span')
     el.className = 'reaction-emoji'
@@ -3004,6 +3200,8 @@
       avatar.title = name
       wrapper.appendChild(avatar)
     }
+    // Replayed from an earlier watch: dimmed, with a small history mark.
+    if (replay) wrapper.insertAdjacentHTML('beforeend', '<span class="reaction-replay-mark">' + icon('history') + '</span>')
     player.appendChild(wrapper)
     setTimeout(function () { wrapper.remove() }, mine ? 1600 : 2200)
   }
@@ -3096,6 +3294,74 @@
     var color = '#FF5252'
     /** Active strokes keyed by `senderId:strokeId`. */
     var strokes = {}
+    /** Sender socket id → key of their newest stroke (gets the name badge). */
+    var latestBySender = {}
+    /** Avatar pictures for the badge, by URL. */
+    var badgeImages = {}
+
+    /* Who is drawing: their picture (or initial) and name at the pen tip. */
+    function drawBadge(s, w, h, op) {
+      var p = s.points[s.points.length - 1]
+      var name = String(s.who.name || '')
+      if (!name) return
+      var x = Math.min(w - 16, Math.max(16, p.x * w + 16))
+      var y = Math.min(h - 16, Math.max(16, p.y * h + 16))
+      var r = 12
+      ctx.globalAlpha = op
+      ctx.beginPath()
+      ctx.arc(x, y, r + 2, 0, Math.PI * 2)
+      ctx.fillStyle = s.color
+      ctx.fill()
+      var url = null
+      for (var i = 0; i < currentUsers.length; i++) {
+        if (currentUsers[i].id === s.who.id) { url = currentUsers[i].avatarUrl || null; break }
+      }
+      var img = url ? badgeImages[url] : null
+      if (url && !img) {
+        img = badgeImages[url] = new Image()
+        img.referrerPolicy = 'no-referrer'
+        img.onload = ensureRender
+        img.src = url
+      }
+      ctx.save()
+      ctx.beginPath()
+      ctx.arc(x, y, r, 0, Math.PI * 2)
+      ctx.clip()
+      if (img && img.complete && img.naturalWidth) {
+        ctx.drawImage(img, x - r, y - r, r * 2, r * 2)
+      } else {
+        ctx.fillStyle = avatarColor(name)
+        ctx.fillRect(x - r, y - r, r * 2, r * 2)
+        ctx.fillStyle = '#fff'
+        ctx.font = '700 11px system-ui, sans-serif'
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(name.charAt(0).toUpperCase(), x, y + 0.5)
+      }
+      ctx.restore()
+      ctx.save()
+      ctx.direction = 'ltr'
+      ctx.font = '600 12px system-ui, sans-serif'
+      ctx.textBaseline = 'middle'
+      ctx.textAlign = 'center'
+      var label = name.length > 18 ? name.slice(0, 17) + '…' : name
+      var pw = ctx.measureText(label).width + 14
+      var before = x - r - 6 - pw
+      var after = x + r + 6
+      // Beside the avatar, on the reading side when there is room.
+      var lx = document.documentElement.dir === 'rtl' ? before : after
+      if (lx < 0) lx = after
+      if (lx + pw > w) lx = before
+      ctx.fillStyle = 'rgba(0,0,0,0.6)'
+      ctx.beginPath()
+      if (ctx.roundRect) ctx.roundRect(lx, y - 10, pw, 20, 10)
+      else ctx.rect(lx, y - 10, pw, 20)
+      ctx.fill()
+      ctx.fillStyle = '#fff'
+      ctx.fillText(label, lx + pw / 2, y + 0.5)
+      ctx.restore()
+      ctx.globalAlpha = 1
+    }
     var rafId = null
 
     /* ---- Canvas sizing (devicePixelRatio-aware) ---- */
@@ -3160,6 +3426,13 @@
       })
       ctx.globalAlpha = 1
 
+      Object.keys(latestBySender).forEach(function (id) {
+        var s = strokes[latestBySender[id]]
+        if (!s) { delete latestBySender[id]; return }
+        var op = opacityOf(s, now)
+        if (op > 0 && s.points.length) drawBadge(s, w, h, op)
+      })
+
       if (any) {
         rafId = requestAnimationFrame(render)
       } else {
@@ -3172,12 +3445,14 @@
       if (rafId == null) rafId = requestAnimationFrame(render)
     }
 
-    function addSegment(key, colorHex, pts, done) {
+    function addSegment(key, colorHex, pts, done, who) {
       var s = strokes[key]
       if (!s) {
-        s = { color: colorHex || '#ffffff', points: [], createdAt: Date.now(), doneAt: null }
+        s = { color: colorHex || '#ffffff', points: [], createdAt: Date.now(), doneAt: null, who: who || null }
         strokes[key] = s
       }
+      // The badge follows each drawer's newest line only.
+      if (who) latestBySender[who.id] = key
       for (var i = 0; i < pts.length; i++) s.points.push(pts[i])
       if (done && s.doneAt == null) s.doneAt = Date.now()
       ensureRender()
@@ -3195,7 +3470,8 @@
           if (Array.isArray(p) && p.length >= 2) pts.push({ x: +p[0], y: +p[1] })
         })
       }
-      addSegment(id + ':' + strokeId, payload.color, pts, payload.done === true)
+      var who = { id: id, name: typeof payload.name === 'string' ? payload.name : '' }
+      addSegment(id + ':' + strokeId, payload.color, pts, payload.done === true, who)
     })
 
     /* ---- Local drawing — capture, throttle, stream ---- */
@@ -3345,12 +3621,14 @@
         break
       case 'ArrowUp':
         e.preventDefault()
-        if (video) seekTo((video.currentTime || 0) + 60)
+        if (hostLocked) hostDenied()
+        else if (video) seekTo((video.currentTime || 0) + 60)
         else if (isExternal) virtualSeek(vplay.currentTime + 60)
         break
       case 'ArrowDown':
         e.preventDefault()
-        if (video) seekTo((video.currentTime || 0) - 60)
+        if (hostLocked) hostDenied()
+        else if (video) seekTo((video.currentTime || 0) - 60)
         else if (isExternal) virtualSeek(vplay.currentTime - 60)
         break
       case 'f':
@@ -3616,7 +3894,7 @@
     touchLocked = !!on
     player.classList.toggle('is-touch-locked', touchLocked)
     if (lockBtn) {
-      lockBtn.textContent = touchLocked ? '🔒' : '🔓'
+      setIcon(lockBtn, touchLocked ? 'lock' : 'unlock')
       lockBtn.classList.toggle('is-active', touchLocked)
       var label = T(touchLocked ? 'app.unlockControls' : 'app.lockControls')
       lockBtn.title = label
@@ -3681,7 +3959,7 @@
 
   /** True when the tapped element is one of the actual control widgets. */
   function tappedOnControls(node) {
-    return !!(node && node.closest && node.closest('.controls, .top-controls'))
+    return !!(node && node.closest && node.closest('.controls, .top-controls, .player-pop'))
   }
 
   player.addEventListener('mousemove', function () {
@@ -4296,7 +4574,7 @@
     /** How long each overlay stays before its fade-out begins (ms). */
     var FLYOVER_LIFETIME = 5200
 
-    function spawnFlyover(msg, isOwn) {
+    function spawnFlyover(msg, isOwn, replay) {
       if (!flyoverHost) return
 
       // Cap the stack — if there are too many, dismiss the oldest first
@@ -4317,7 +4595,7 @@
       }
 
       var card = document.createElement('div')
-      card.className = 'chat-flyover' + (isOwn ? ' chat-flyover--own' : '')
+      card.className = 'chat-flyover' + (isOwn ? ' chat-flyover--own' : '') + (replay ? ' chat-flyover--replay' : '')
 
       var avatar = document.createElement('span')
       avatar.className = 'chat-flyover-avatar'
@@ -4331,12 +4609,16 @@
       var who = document.createElement('div')
       who.className = 'chat-flyover-name'
       who.textContent = msg.name
+      if (replay) {
+        who.insertAdjacentHTML('afterbegin', icon('history') + ' ')
+        who.title = T('room.replayedTitle')
+      }
       body.appendChild(who)
 
       var text = document.createElement('div')
       text.className = 'chat-flyover-text'
       if (msg.audioUrl) {
-        text.textContent = '🎙 ' + T('app.voiceMessage')
+        text.innerHTML = icon('mic') + ' ' + esc(T('app.voiceMessage'))
         body.appendChild(text)
         card.appendChild(body)
         flyoverHost.appendChild(card)
@@ -4389,13 +4671,13 @@
       var mark = row.querySelector('.chat-msg-status')
       if (!mark) return
       if (status === 'sending') {
-        mark.textContent = '🕓'
+        mark.innerHTML = icon('clock')
         mark.title = T('app.chatSending')
       } else if (status === 'failed') {
-        mark.textContent = '⚠ ' + T('app.chatRetry')
+        mark.innerHTML = icon('alert') + ' ' + esc(T('app.chatRetry'))
         mark.title = T('app.retry')
       } else {
-        mark.textContent = '✓✓'
+        mark.innerHTML = icon('check-check')
         mark.title = T('app.chatReceived')
       }
     }
@@ -4531,6 +4813,8 @@
       stopTyping()
     }
     Room.sendChat = sendChat
+    /** Shows a chat card over the video (`replay` = from an earlier watch). */
+    Room.spawnFlyover = spawnFlyover
 
     /** Tap a failed bubble to send it again. */
     chatMessages.addEventListener('click', function (e) {
@@ -4670,8 +4954,9 @@
       var btn = document.createElement('button')
       btn.type = 'button'
       btn.className = 'chat-voice-play'
-      btn.textContent = '▶'
+      btn.innerHTML = icon('play')
       btn.setAttribute('aria-label', T('room.playVoice'))
+      btn.title = T('room.playVoice')
       var bar = document.createElement('div')
       bar.className = 'chat-voice-bar'
       var fill = document.createElement('div')
@@ -4687,7 +4972,7 @@
       var audio = null
       function stop() {
         if (audio) audio.pause()
-        btn.textContent = '▶'
+        btn.innerHTML = icon('play')
         fill.style.width = '0'
         if (playingVoice === stop) playingVoice = null
       }
@@ -4707,7 +4992,7 @@
           })
         }
         playingVoice = stop
-        btn.textContent = '❚❚'
+        btn.innerHTML = icon('pause')
         var a = audio.play()
         if (a && a.catch) a.catch(stop)
       })
@@ -4826,7 +5111,12 @@
     chatForm.addEventListener('submit', function (e) {
       e.preventDefault()
       var text = chatInput.value.trim()
-      if (!text) return
+      // Enter on an empty box closes the chat (Enter opened it).
+      if (!text) {
+        chatInput.blur()
+        closeChat()
+        return
+      }
       sendChat(text)
       chatInput.value = ''
       refreshSendState()
@@ -4851,6 +5141,14 @@
       e.preventDefault()
       if (isOpen) chatInput.focus()
       else openChat()
+    })
+
+    // Esc closes the chat (unless a dialog or modal is open — Esc is theirs).
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape' || !isOpen || e.isComposing) return
+      if (document.querySelector('dialog[open], .modal[aria-hidden="false"], .modal.is-open')) return
+      chatInput.blur()
+      closeChat()
     })
   }
 
@@ -4958,6 +5256,990 @@
       }
     })
   })()
+
+  /* ------------------------------------------------------------------------
+     Host-only playback, room settings (host-only + watch time), the
+     scheduled time with "who's coming", the ready check, and "continue
+     where the group stopped". Things over the video live inside the player
+     so they show in fullscreen too.
+     ------------------------------------------------------------------------ */
+
+  var myUserId = Number(window.USER_ID) || 0
+
+  function avatarHtml(name, url) {
+    if (url) return '<img class="avatar" src="' + esc(url) + '" alt="" title="' + esc(name) + '" referrerpolicy="no-referrer" />'
+    return (
+      '<span class="avatar" title="' + esc(name) + '" style="background:' + avatarColor(String(name || '')) + ';color:#fff">' +
+      esc((String(name || '?').charAt(0) || '?').toUpperCase()) + '</span>'
+    )
+  }
+
+  /** A short pill over the video (the "X joined" host). */
+  function playerNotice(iconName, text, ms) {
+    if (!noticeHost) return
+    var pill = document.createElement('div')
+    pill.className = 'presence-notice presence-notice--info'
+    pill.insertAdjacentHTML('beforeend', icon(iconName))
+    var label = document.createElement('span')
+    label.textContent = text
+    pill.appendChild(label)
+    noticeHost.appendChild(pill)
+    while (noticeHost.children.length > 3) noticeHost.removeChild(noticeHost.firstChild)
+    setTimeout(function () {
+      pill.classList.add('is-leaving')
+      setTimeout(function () { pill.remove() }, 500)
+    }, ms || 3000)
+  }
+
+  function settingsErrorText(err) {
+    var code = err && err.message
+    if (code === 'not_room_manager') return T('room.notRoomManagerSettings')
+    if (code === 'time_out_of_range') return T('room.timeOutOfRange')
+    if (code === 'invalid_time') return T('room.invalidTime')
+    return errText(err)
+  }
+
+  /* ---- Host-only ----------------------------------------------------------
+     `room_host` names the host (the room creator). In a host-only room
+     everyone else gets dimmed playback controls; pressing one explains why. */
+
+  var hostOnly = false
+  var hostIds = []
+  var hostLocked = false
+  var HOST_TARGETS = '#playPause, #back10, #fwd10, #speedBtn, #sourceBtn, #resyncBtn, .controls-row--seek'
+  var deniedAt = 0
+
+  function hostDenied() {
+    if (Date.now() - deniedAt < 3000) return
+    deniedAt = Date.now()
+    playerNotice('lock', T('room.hostOnlyDenied'))
+  }
+
+  function isManager() {
+    return !!myUserId && hostIds.indexOf(myUserId) >= 0
+  }
+
+  function applyHost() {
+    hostLocked = hostOnly && !isManager()
+    player.classList.toggle('is-host-locked', hostLocked)
+    document.querySelectorAll(HOST_TARGETS).forEach(function (el) {
+      if (hostLocked) {
+        if (!el.hasAttribute('data-host-title')) el.setAttribute('data-host-title', el.getAttribute('title') || '')
+        el.setAttribute('title', T('room.hostOnlyDenied'))
+        el.setAttribute('aria-disabled', 'true')
+      } else if (el.hasAttribute('data-host-title')) {
+        var old = el.getAttribute('data-host-title')
+        if (old) el.setAttribute('title', old)
+        else el.removeAttribute('title')
+        el.removeAttribute('data-host-title')
+        el.removeAttribute('aria-disabled')
+      }
+    })
+    if (seek) seek.disabled = hostLocked
+    if (settingsBtn) settingsBtn.hidden = !isManager()
+    if (hostSwitch) hostSwitch.setAttribute('aria-checked', hostOnly ? 'true' : 'false')
+    if (hostLocked) hideResume()
+    renderEpisodeControls()
+  }
+
+  // Swallow presses on the playback controls before their own handlers
+  // (keyboard shortcuts reach them through .click(), so they stop here too).
+  ;['pointerdown', 'mousedown', 'touchstart', 'click', 'input', 'change'].forEach(function (type) {
+    player.addEventListener(
+      type,
+      function (e) {
+        if (!hostLocked) return
+        var t = e.target
+        if (t && t.closest && t.closest(HOST_TARGETS)) {
+          e.stopPropagation()
+          e.preventDefault()
+          if (type === 'click' || type === 'touchstart') hostDenied()
+        }
+      },
+      true
+    )
+  })
+
+  socket.on('room_host', function (data) {
+    if (!data) return
+    hostOnly = !!data.hostOnly
+    hostIds = (Array.isArray(data.hostUserIds) ? data.hostUserIds : []).map(Number)
+    applyHost()
+  })
+  // The server put our player back (sent with a `sync`). Only explain it when
+  // this viewer just did something: a slow seek can echo without any input.
+  var lastLocalInput = 0
+  ;['pointerdown', 'keydown'].forEach(function (type) {
+    document.addEventListener(type, function () { lastLocalInput = Date.now() }, true)
+  })
+  socket.on('control_denied', function () {
+    if (Date.now() - lastLocalInput < 2000) hostDenied()
+  })
+  Room.isHostLocked = function () {
+    return hostLocked
+  }
+
+  /* ---- Room settings sheet (managers) ------------------------------------ */
+
+  var settingsBtn = document.getElementById('roomSettingsBtn')
+  var settingsSheet = document.getElementById('roomSettingsSheet')
+  var hostSwitch = document.getElementById('hostOnlySwitch')
+  var startsInput = document.getElementById('startsAtInput')
+  var startsSave = document.getElementById('startsAtSave')
+  var startsClear = document.getElementById('startsAtClear')
+  var settingsError = document.getElementById('roomSettingsError')
+
+  /** `yyyy-MM-ddTHH:mm` in local time, for <input type="datetime-local">. */
+  function localInputValue(d) {
+    function p(n) {
+      return (n < 10 ? '0' : '') + n
+    }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes())
+  }
+
+  function saveSettings(body, btn) {
+    if (settingsError) settingsError.hidden = true
+    if (btn) btn.disabled = true
+    return api('PATCH', '/api/rooms/' + encodeURIComponent(slug) + '/settings', body)
+      .then(function (d) {
+        if (d && typeof d.hostOnly === 'boolean') {
+          hostOnly = d.hostOnly
+          applyHost()
+        }
+        if (d && 'startsAt' in d) setStartsAt(d.startsAt)
+        return d
+      })
+      .catch(function (err) {
+        if (settingsError) {
+          settingsError.textContent = settingsErrorText(err)
+          settingsError.hidden = false
+        }
+        throw err
+      })
+      .finally(function () {
+        if (btn) btn.disabled = false
+      })
+  }
+
+  if (settingsBtn && settingsSheet) {
+    settingsBtn.addEventListener('click', function () {
+      if (settingsError) settingsError.hidden = true
+      if (startsInput) {
+        startsInput.value = isUpcoming() ? localInputValue(new Date(startsAt)) : ''
+        startsInput.min = localInputValue(new Date())
+      }
+      if (startsClear) startsClear.disabled = !isUpcoming()
+      openSheet(settingsSheet)
+    })
+  }
+  if (hostSwitch) {
+    hostSwitch.addEventListener('click', function () {
+      saveSettings({ hostOnly: !hostOnly }, hostSwitch).catch(function () {})
+    })
+  }
+  if (startsSave && startsInput) {
+    startsSave.addEventListener('click', function () {
+      var d = startsInput.value ? new Date(startsInput.value) : null
+      if (!d || isNaN(d.getTime())) {
+        settingsError.textContent = T('room.invalidTime')
+        settingsError.hidden = false
+        return
+      }
+      saveSettings({ startsAt: d.toISOString() }, startsSave)
+        .then(function () {
+          settingsSheet.close()
+          toast(T('room.scheduleSaved'), 'success')
+        })
+        .catch(function () {})
+    })
+  }
+  if (startsClear) {
+    startsClear.addEventListener('click', function () {
+      saveSettings({ startsAt: null }, startsClear)
+        .then(function () {
+          settingsSheet.close()
+          toast(T('room.scheduleCleared'), 'success')
+        })
+        .catch(function () {})
+    })
+  }
+
+  /* ---- Scheduled time + "who's coming" -------------------------------------
+     A strip under the top bar while the time is ahead: when it starts, the
+     avatars of who is coming, and (signed in) Coming / Later buttons. */
+
+  var startsAt = window.ROOM_STARTS_AT || null
+  var scheduleBar = document.getElementById('roomSchedule')
+  var scheduleText = document.getElementById('scheduleText')
+  var rsvpBox = document.getElementById('rsvpBox')
+  var rsvpAvatars = document.getElementById('rsvpAvatars')
+  var rsvpCount = document.getElementById('rsvpCount')
+  var rsvpItems = []
+  var rsvpLoaded = false
+  var rsvpFailed = false
+  var scheduleTimer = null
+
+  function isUpcoming() {
+    var t = startsAt ? new Date(startsAt).getTime() : NaN
+    return isFinite(t) && t > Date.now()
+  }
+
+  function renderSchedule() {
+    if (!scheduleBar) return
+    var up = isUpcoming()
+    scheduleBar.hidden = !up
+    if (!up) {
+      if (scheduleTimer) clearInterval(scheduleTimer)
+      scheduleTimer = null
+      return
+    }
+    scheduleText.textContent = T('room.startsAt', { time: formatWhen(startsAt) }) + ' · ' + timeAgo(startsAt)
+    if (rsvpBox) rsvpBox.hidden = !myUserId || rsvpFailed
+    if (myUserId && !rsvpLoaded) loadRsvp()
+    if (!scheduleTimer) scheduleTimer = setInterval(renderSchedule, 30000)
+  }
+
+  function setStartsAt(iso) {
+    startsAt = iso || null
+    window.ROOM_STARTS_AT = startsAt || ''
+    renderSchedule()
+  }
+
+  function renderRsvp() {
+    if (!rsvpBox) return
+    var coming = rsvpItems.filter(function (i) { return i.answer === 'coming' })
+    rsvpAvatars.innerHTML = coming
+      .slice(0, 5)
+      .map(function (i) { return avatarHtml(i.name, i.avatarUrl) })
+      .join('')
+    rsvpAvatars.title = coming.map(function (i) { return i.name }).join(', ')
+    rsvpCount.textContent = coming.length ? T('room.rsvpCount', { count: coming.length }) : ''
+    var mine = null
+    rsvpItems.forEach(function (i) {
+      if (Number(i.userId) === myUserId) mine = i.answer
+    })
+    rsvpBox.querySelectorAll('[data-rsvp]').forEach(function (b) {
+      var on = b.getAttribute('data-rsvp') === mine
+      b.classList.toggle('btn--primary', on)
+      b.setAttribute('aria-pressed', on ? 'true' : 'false')
+    })
+  }
+
+  function setRsvp(items) {
+    rsvpItems = Array.isArray(items) ? items : []
+    renderRsvp()
+  }
+
+  function loadRsvp() {
+    rsvpLoaded = true
+    api('GET', '/api/rooms/' + encodeURIComponent(slug) + '/rsvp')
+      .then(function (d) { setRsvp(d && d.items) })
+      .catch(function () {
+        rsvpFailed = true
+        if (rsvpBox) rsvpBox.hidden = true
+      })
+  }
+
+  if (rsvpBox) {
+    rsvpBox.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-rsvp]')
+      if (!b || b.disabled) return
+      var answer = b.getAttribute('data-rsvp')
+      var next = b.getAttribute('aria-pressed') === 'true' ? null : answer
+      var buttons = rsvpBox.querySelectorAll('[data-rsvp]')
+      buttons.forEach(function (x) { x.disabled = true })
+      api('POST', '/api/rooms/' + encodeURIComponent(slug) + '/rsvp', { answer: next })
+        .then(function (d) { setRsvp(d && d.items) })
+        .catch(function (err) { toast(errText(err), 'error') })
+        .finally(function () {
+          buttons.forEach(function (x) { x.disabled = false })
+        })
+    })
+  }
+  socket.on('rsvp', function (data) {
+    if (data) setRsvp(data.items)
+  })
+  renderSchedule()
+
+  /* ---- Ready check ----------------------------------------------------------
+     Anyone can ask "everyone ready?"; the panel lists each viewer's answer
+     with a countdown. The starter can start anyway or cancel. The button
+     shows / hides the panel while a check runs. */
+
+  var readyBtn = document.getElementById('readyBtn')
+  var readyPanel = document.getElementById('readyPanel')
+  var readyList = document.getElementById('readyList')
+  var readyTimer = document.getElementById('readyTimer')
+  var readyBy = document.getElementById('readyBy')
+  var readyYes = document.getElementById('readyYes')
+  var readyNo = document.getElementById('readyNo')
+  var readyStarter = document.getElementById('readyStarterActions')
+  var ready = null
+  var readyCollapsed = false
+  var readyTick = null
+
+  function updateReadyTimer() {
+    if (!ready || !readyTimer) return
+    readyTimer.textContent = formatTime(Math.max(0, Math.ceil((Number(ready.endsAt) - Date.now()) / 1000)))
+  }
+
+  function renderReady() {
+    if (!readyPanel) return
+    if (readyBtn) readyBtn.classList.toggle('is-active', !!ready)
+    if (!ready) {
+      readyPanel.hidden = true
+      if (readyTick) clearInterval(readyTick)
+      readyTick = null
+      return
+    }
+    readyPanel.hidden = readyCollapsed
+    var mineStarted = ready.by === socket.id
+    readyBy.textContent = mineStarted ? T('room.readyByYou') : T('room.readyBy', { name: ready.byName || '' })
+    readyList.innerHTML = ''
+    var myAnswer = null
+    ;(ready.users || []).forEach(function (u) {
+      if (u.id === socket.id) myAnswer = u.ready
+      var row = document.createElement('div')
+      row.className = 'ready-row'
+      row.insertAdjacentHTML('beforeend', avatarHtml(u.name, u.avatarUrl))
+      var name = document.createElement('span')
+      name.className = 'ready-name'
+      name.textContent = u.name + (u.id === socket.id ? ' (' + T('app.you') + ')' : '')
+      row.appendChild(name)
+      var state = document.createElement('span')
+      var kind = u.ready === true ? 'yes' : u.ready === false ? 'no' : 'wait'
+      state.className = 'ready-state ready-state--' + kind
+      state.innerHTML = icon(kind === 'yes' ? 'check' : kind === 'no' ? 'x' : 'hourglass')
+      state.title = T(kind === 'yes' ? 'room.readyYes' : kind === 'no' ? 'room.notYet' : 'room.readyWaiting')
+      row.appendChild(state)
+      readyList.appendChild(row)
+    })
+    readyYes.classList.toggle('btn--primary', myAnswer !== false)
+    readyYes.setAttribute('aria-pressed', myAnswer === true ? 'true' : 'false')
+    readyNo.setAttribute('aria-pressed', myAnswer === false ? 'true' : 'false')
+    readyNo.classList.toggle('is-on', myAnswer === false)
+    readyYes.classList.toggle('is-on', myAnswer === true)
+    readyStarter.hidden = !mineStarted
+    updateReadyTimer()
+    if (!readyTick) readyTick = setInterval(updateReadyTimer, 1000)
+  }
+
+  if (readyBtn) {
+    readyBtn.addEventListener('click', function (e) {
+      e.stopPropagation()
+      if (ready) {
+        readyCollapsed = !readyCollapsed
+        renderReady()
+        return
+      }
+      if (hostLocked) return hostDenied()
+      socket.emit('ready_start')
+    })
+  }
+  if (readyYes) readyYes.addEventListener('click', function () { socket.emit('ready_answer', { ready: true }) })
+  if (readyNo) readyNo.addEventListener('click', function () { socket.emit('ready_answer', { ready: false }) })
+  var readyForce = document.getElementById('readyForce')
+  var readyCancel = document.getElementById('readyCancel')
+  if (readyForce) readyForce.addEventListener('click', function () { socket.emit('ready_force') })
+  if (readyCancel) readyCancel.addEventListener('click', function () { socket.emit('ready_cancel') })
+
+  socket.on('ready_check', function (data) {
+    if (!data) return
+    if (!ready) readyCollapsed = false
+    ready = data
+    renderReady()
+  })
+  socket.on('ready_done', function (data) {
+    if (!ready) return
+    ready = null
+    renderReady()
+    var started = !!(data && data.started)
+    playerNotice(started ? 'play' : 'x', T(started ? 'room.readyStarted' : 'room.readyEnded'))
+  })
+  socket.on('disconnect', function () {
+    ready = null
+    renderReady()
+  })
+
+  /* ---- Continue where the group stopped ------------------------------------
+     The first viewer of a room that starts fresh may get `resume_offer`.
+     Continue seeks the room there (then play as usual); Start over just
+     closes the prompt. */
+
+  var resumePrompt = document.getElementById('resumePrompt')
+  var resumeLabel = document.getElementById('resumeLabel')
+  var resumeContinue = document.getElementById('resumeContinue')
+  var resumeDismiss = document.getElementById('resumeDismiss')
+  var resumePos = 0
+
+  function hideResume() {
+    if (resumePrompt) resumePrompt.hidden = true
+  }
+
+  socket.on('resume_offer', function (data) {
+    var pos = Number(data && data.position)
+    if (!resumePrompt || !video || !(pos > 0) || hostLocked) return
+    resumePos = pos
+    resumeLabel.textContent = T('room.continueFrom', { time: formatTime(pos) })
+    resumePrompt.hidden = false
+  })
+  if (resumeContinue) {
+    resumeContinue.addEventListener('click', function () {
+      hideResume()
+      // Keep the re-apply on `loadedmetadata` from snapping back to 0.
+      lastSync = {
+        isPlaying: !!(lastSync && lastSync.isPlaying),
+        currentTime: resumePos,
+        playbackRate: currentRate,
+        serverTime: Date.now(),
+      }
+      Room.seekTo(resumePos)
+    })
+  }
+  if (resumeDismiss) resumeDismiss.addEventListener('click', hideResume)
+  if (video) video.addEventListener('play', hideResume)
+
+  /* ---- Series rooms: episodes ------------------------------------------------
+     Upload / download / local rooms can hold episodes, added one at a time
+     (a file or a link). Anyone allowed to control playback can switch
+     (Previous / Next, or Play in the list); managers add, rename and delete.
+     A switch arrives as `source_changed` (with `episodeId`) and then
+     `episode_changed`: the player loads the new file, paused at its spot. */
+
+  var SERIES_TYPES = ['upload', 'download', 'local']
+  var isSeriesType = SERIES_TYPES.indexOf(window.ROOM_TYPE) >= 0
+  var episodesBtn = document.getElementById('episodesBtn')
+  var episodesSheet = document.getElementById('episodesSheet')
+  var episodeListEl = document.getElementById('episodeList')
+  var episodeEmpty = document.getElementById('episodeEmpty')
+  var episodeListError = document.getElementById('episodeListError')
+  var episodeAdd = document.getElementById('episodeAdd')
+  var prevEpBtn = document.getElementById('prevEpBtn')
+  var nextEpBtn = document.getElementById('nextEpBtn')
+  var roomEpisodeEl = document.getElementById('roomEpisode')
+  var episodes = []
+  var episodeFile = window.ROOM_RELEASE || ''
+  var renamingId = null
+  var confirmDeleteId = null
+
+  function epErrorText(err) {
+    var map = {
+      episode_is_current: 'room.epIsCurrent',
+      episodes_not_supported: 'room.epNotSupported',
+      episode_link_unsupported: 'room.epLinkUnsupported',
+      episode_not_found: 'room.epNotFound',
+      title_required: 'room.epTitleRequired',
+      not_room_manager: 'room.notRoomManagerSettings',
+      host_only: 'room.hostOnlyDenied',
+    }
+    var code = String((err && err.message) || '')
+    if (map[code]) return T(map[code])
+    // The server's own sentences (upload limits, bad links) read as they are.
+    if (/\s/.test(code)) return code
+    return errText(err)
+  }
+
+  function currentIndex() {
+    for (var i = 0; i < episodes.length; i++) if (episodes[i].id === Room.episodeId) return i
+    return -1
+  }
+
+  function renderEpisodeControls() {
+    var series = !!Room.episodeId
+    if (episodesBtn) episodesBtn.hidden = !(series || (isSeriesType && isManager()))
+    var i = currentIndex()
+    var canSwitch = series && !hostLocked
+    if (prevEpBtn) prevEpBtn.hidden = !(canSwitch && i > 0)
+    if (nextEpBtn) nextEpBtn.hidden = !(canSwitch && i >= 0 && i < episodes.length - 1)
+    if (roomEpisodeEl) {
+      var cur = episodes[i]
+      roomEpisodeEl.hidden = !(series && cur)
+      roomEpisodeEl.textContent = cur ? cur.title : ''
+      roomEpisodeEl.title = cur ? T('room.episodeN', { n: cur.position }) : ''
+    }
+    if (episodeAdd) episodeAdd.hidden = !isManager()
+  }
+
+  function renderEpisodeList() {
+    if (!episodeListEl) return
+    var manager = isManager()
+    episodeEmpty.hidden = episodes.length > 0
+    episodeListEl.hidden = episodes.length === 0
+    episodeListEl.innerHTML = episodes
+      .map(function (ep) {
+        var current = ep.id === Room.episodeId
+        var sub = current
+          ? '<span class="ep-now">' + esc(T('room.nowPlaying')) + '</span>'
+          : ep.lastPosition
+            ? esc(T('room.stoppedAt', { time: formatTime(ep.lastPosition) }))
+            : ''
+        var main =
+          ep.id === renamingId
+            ? '<input class="input ep-rename" type="text" maxlength="120" value="' + esc(ep.title) + '" data-rename="' + ep.id + '" aria-label="' + esc(T('room.rename')) + '" />'
+            : '<div class="list-row-title" dir="auto">' + esc(ep.title) + '</div>' + (sub ? '<div class="list-row-sub">' + sub + '</div>' : '')
+        var actions = ''
+        if (ep.id === renamingId) {
+          actions += '<button class="btn btn--small btn--primary" type="button" data-ep-act="save" data-id="' + ep.id + '" title="' + esc(T('app.save')) + '" aria-label="' + esc(T('app.save')) + '">' + icon('check') + '</button>'
+        } else {
+          if (!current && !hostLocked) {
+            actions += '<button class="btn btn--small" type="button" data-ep-act="play" data-id="' + ep.id + '" title="' + esc(T('room.playEpisode')) + '" aria-label="' + esc(T('room.playEpisode')) + '">' + icon('play') + '</button>'
+          }
+          if (manager) {
+            actions += '<button class="btn btn--small" type="button" data-ep-act="rename" data-id="' + ep.id + '" title="' + esc(T('room.rename')) + '" aria-label="' + esc(T('room.rename')) + '">' + icon('pencil') + '</button>'
+            actions +=
+              ep.id === confirmDeleteId
+                ? '<button class="btn btn--small btn--danger" type="button" data-ep-act="delete" data-id="' + ep.id + '">' + esc(T('app.delete')) + '</button>'
+                : '<button class="btn btn--small btn--danger" type="button" data-ep-act="delete" data-id="' + ep.id + '"' +
+                  (current ? ' disabled' : '') + ' title="' + esc(T(current ? 'room.epIsCurrent' : 'app.delete')) + '" aria-label="' + esc(T('app.delete')) + '">' + icon('trash') + '</button>'
+          }
+        }
+        return (
+          '<div class="list-row ep-row' + (current ? ' is-current' : '') + '">' +
+          '<span class="ep-num">' + ep.position + '</span>' +
+          '<div class="list-row-main">' + main + '</div>' +
+          '<div class="ep-actions">' + actions + '</div>' +
+          '</div>'
+        )
+      })
+      .join('')
+    var input = episodeListEl.querySelector('.ep-rename')
+    if (input) {
+      input.focus()
+      input.select()
+    }
+  }
+
+  function setEpisodes(d) {
+    episodes = (d && Array.isArray(d.items) ? d.items : []).slice().sort(function (a, b) {
+      return a.position - b.position
+    })
+    // The room became a series (first episode added) or stopped being one.
+    // Switches themselves arrive as `source_changed` / `episode_changed`.
+    var cid = d && d.currentEpisodeId ? d.currentEpisodeId : null
+    if (d && 'currentEpisodeId' in d && (!cid || !Room.episodeId) && cid !== Room.episodeId) {
+      Room.episodeId = cid
+      Room.emit('episode', { id: cid })
+    }
+    renderEpisodeControls()
+    if (episodesSheet && episodesSheet.open) renderEpisodeList()
+  }
+
+  function loadEpisodes() {
+    if (!isSeriesType) return Promise.resolve()
+    return api('GET', '/api/rooms/' + encodeURIComponent(slug) + '/episodes')
+      .then(setEpisodes)
+      .catch(function () {})
+  }
+
+  function showListError(err) {
+    if (!episodeListError) return toast(epErrorText(err), 'error')
+    episodeListError.textContent = epErrorText(err)
+    episodeListError.hidden = false
+  }
+
+  function playEpisode(id) {
+    return api('POST', '/api/rooms/' + encodeURIComponent(slug) + '/episodes/' + id + '/play')
+      .then(setEpisodes)
+      .catch(function (err) {
+        if (episodesSheet && episodesSheet.open) showListError(err)
+        else if (err && err.message === 'host_only') hostDenied()
+        else toast(epErrorText(err), 'error')
+      })
+  }
+
+  if (episodesBtn && episodesSheet) {
+    episodesBtn.addEventListener('click', function (e) {
+      e.stopPropagation()
+      renamingId = null
+      confirmDeleteId = null
+      episodeListError.hidden = true
+      renderEpisodeList()
+      renderEpisodeControls()
+      openSheet(episodesSheet)
+      loadEpisodes()
+    })
+  }
+  if (prevEpBtn) {
+    prevEpBtn.addEventListener('click', function () {
+      var i = currentIndex()
+      if (i > 0) playEpisode(episodes[i - 1].id)
+    })
+  }
+  if (nextEpBtn) {
+    nextEpBtn.addEventListener('click', function () {
+      var i = currentIndex()
+      if (i >= 0 && i < episodes.length - 1) playEpisode(episodes[i + 1].id)
+    })
+  }
+
+  function saveRename(id) {
+    var input = episodeListEl.querySelector('[data-rename="' + id + '"]')
+    var title = input ? input.value.trim() : ''
+    if (!title) return
+    api('PATCH', '/api/rooms/' + encodeURIComponent(slug) + '/episodes/' + id, { title: title })
+      .then(function (d) {
+        renamingId = null
+        setEpisodes(d)
+      })
+      .catch(showListError)
+  }
+
+  if (episodeListEl) {
+    episodeListEl.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-ep-act]')
+      if (!b || b.disabled) return
+      var id = Number(b.getAttribute('data-id'))
+      var act = b.getAttribute('data-ep-act')
+      episodeListError.hidden = true
+      if (act === 'play') {
+        b.disabled = true
+        playEpisode(id)
+      } else if (act === 'rename') {
+        renamingId = id
+        confirmDeleteId = null
+        renderEpisodeList()
+      } else if (act === 'save') {
+        saveRename(id)
+      } else if (act === 'delete') {
+        // Two steps: the first press asks, the second deletes.
+        if (confirmDeleteId !== id) {
+          confirmDeleteId = id
+          renamingId = null
+          return renderEpisodeList()
+        }
+        confirmDeleteId = null
+        b.disabled = true
+        api('DELETE', '/api/rooms/' + encodeURIComponent(slug) + '/episodes/' + id)
+          .then(setEpisodes)
+          .catch(function (err) {
+            renderEpisodeList()
+            showListError(err)
+          })
+      }
+    })
+    episodeListEl.addEventListener('keydown', function (e) {
+      if (!e.target.matches('.ep-rename')) return
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        saveRename(Number(e.target.getAttribute('data-rename')))
+      } else if (e.key === 'Escape') {
+        e.preventDefault()
+        renamingId = null
+        renderEpisodeList()
+      }
+    })
+  }
+
+  /* Add an episode: upload a file (with progress) or a link (downloaded on
+     the server; its job is polled until the episode exists). */
+  if (episodeAdd) {
+    var epTitle = document.getElementById('epTitle')
+    var epFile = document.getElementById('epFile')
+    var epUrl = document.getElementById('epUrl')
+    var epAddBtn = document.getElementById('epAddBtn')
+    var epError = document.getElementById('epError')
+    var epProgress = document.getElementById('epProgress')
+    var epProgressFill = document.getElementById('epProgressFill')
+    var epProgressLabel = document.getElementById('epProgressLabel')
+    var epMode = 'file'
+    var epBusy = false
+
+    var setEpBusy = function (busy, pct, label) {
+      epBusy = busy
+      epAddBtn.disabled = busy
+      epProgress.hidden = !busy
+      epProgressFill.style.width = (pct || 0) + '%'
+      epProgressLabel.textContent = label || ''
+    }
+    var showEpError = function (text) {
+      setEpBusy(false)
+      epError.textContent = text
+      epError.hidden = false
+    }
+    var epDone = function () {
+      setEpBusy(false)
+      epTitle.value = ''
+      epFile.value = ''
+      epUrl.value = ''
+      toast(T('room.episodeAdded'), 'success')
+      loadEpisodes()
+    }
+    var pollEpisodeJob = function (jobId) {
+      var errors = 0
+      var tick = function () {
+        api('GET', '/api/rooms/download/' + encodeURIComponent(jobId))
+          .then(function (job) {
+            errors = 0
+            if (job.status === 'done') return epDone()
+            if (job.status === 'error') return showEpError(job.error ? epErrorText({ message: job.error }) : T('app.downloadFailed'))
+            var pct = typeof job.percent === 'number' ? Math.round(job.percent) : 0
+            setEpBusy(true, pct, pct + '%' + (job.totalBytes && window.WPDownloads ? ' · ' + WPDownloads.humanBytes(job.totalBytes) : ''))
+            setTimeout(tick, 1500)
+          })
+          .catch(function (err) {
+            if (++errors >= 5) return showEpError(epErrorText(err))
+            setTimeout(tick, 3000)
+          })
+      }
+      tick()
+    }
+
+    episodeAdd.querySelectorAll('[data-ep-mode]').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        if (epBusy) return
+        epMode = chip.getAttribute('data-ep-mode')
+        episodeAdd.querySelectorAll('[data-ep-mode]').forEach(function (c) {
+          c.classList.toggle('is-active', c === chip)
+        })
+        epFile.hidden = epMode !== 'file'
+        epUrl.hidden = epMode !== 'link'
+        epError.hidden = true
+      })
+    })
+
+    epAddBtn.addEventListener('click', function () {
+      if (epBusy) return
+      epError.hidden = true
+      var title = epTitle.value.trim()
+      var base = '/api/rooms/' + encodeURIComponent(slug) + '/episodes'
+      if (epMode === 'link') {
+        var link = epUrl.value.trim()
+        if (!/^https?:\/\//i.test(link)) return showEpError(T('room.episodeNeedSource'))
+        setEpBusy(true, 0, '')
+        api('POST', base, { title: title, videoUrl: link })
+          .then(function (d) {
+            if (d && d.jobId) pollEpisodeJob(d.jobId)
+            else epDone()
+          })
+          .catch(function (err) { showEpError(epErrorText(err)) })
+        return
+      }
+      var file = epFile.files && epFile.files[0]
+      if (!file) return showEpError(T('room.episodeNeedSource'))
+      var data = new FormData()
+      data.append('title', title)
+      data.append('video', file)
+      setEpBusy(true, 0, '0%')
+      var xhr = new XMLHttpRequest()
+      xhr.open('POST', base)
+      xhr.setRequestHeader('Accept', 'application/json')
+      xhr.setRequestHeader('X-WP-Web', '1')
+      xhr.setRequestHeader('x-device-id', window.deviceId())
+      xhr.upload.addEventListener('progress', function (evt) {
+        if (!evt.lengthComputable) return
+        var pct = Math.round((evt.loaded / evt.total) * 100)
+        setEpBusy(true, pct, pct >= 100 ? T('web.processing') : pct + '%')
+      })
+      xhr.addEventListener('load', function () {
+        var body = {}
+        try { body = JSON.parse(xhr.responseText) } catch (e) {}
+        if (xhr.status >= 200 && xhr.status < 300 && body.success !== false) return epDone()
+        showEpError(xhr.status === 413 ? T('web.errTooLarge') : epErrorText({ message: body.message || 'request_failed' }))
+      })
+      xhr.addEventListener('error', function () { showEpError(T('room.networkError')) })
+      xhr.send(data)
+    })
+  }
+
+  /** The room switched episode (`source_changed` + `episode_changed`). */
+  function onEpisodeSwitch(p) {
+    if (!p || !p.episodeId || isExternal || !video) return
+    var file = p.videoFilename || ''
+    var changed = Room.episodeId !== p.episodeId || file !== episodeFile
+    Room.episodeId = p.episodeId
+    if (changed) {
+      episodeFile = file
+      window.ROOM_RELEASE = file
+      lastSync = { isPlaying: false, currentTime: Number(p.currentTime) || 0, playbackRate: 1, serverTime: Date.now() }
+      hideResume()
+      var src = typeof p.url === 'string' ? p.url : file ? '/video/' + encodeURIComponent(file) : ''
+      if (Room.setEpisodeSource) Room.setEpisodeSource(src)
+      Room.emit('episode', { id: p.episodeId, title: p.title || '' })
+      if (p.title) playerNotice('film', p.title, 3500)
+    }
+    loadEpisodes()
+  }
+  socket.on('source_changed', function (p) {
+    if (p && p.episodeId) onEpisodeSwitch(p)
+  })
+  socket.on('episode_changed', onEpisodeSwitch)
+  socket.on('episodes_changed', function () {
+    loadEpisodes()
+  })
+  if (Room.episodeId) loadEpisodes()
+  renderEpisodeControls()
+  /** Title of the episode playing now ('' when unknown / not a series). */
+  Room.episodeTitle = function () {
+    var cur = episodes[currentIndex()]
+    return cur ? cur.title : ''
+  }
+
+  /* ---- Reactions replay -------------------------------------------------------
+     Off by default (remembered on this browser). While on, chat messages and
+     reactions recorded in earlier watches of this episode show again as the
+     playhead passes their time — dimmed, with a history mark. Events fetched
+     in windows ahead of the playhead; ones already seen live this session are
+     skipped. */
+
+  var REPLAY_KEY = 'wp_replay_reactions'
+  var REPLAY_AHEAD = 300
+  var replayBtn = document.getElementById('replayBtn')
+  var replayOn = false
+  try { replayOn = localStorage.getItem(REPLAY_KEY) === '1' } catch (e) {}
+  var rEvents = []
+  var rIds = {}
+  var rFrom = 0
+  var rTo = -1
+  var rLoading = false
+  var rRetryAt = 0
+  var rLastT = null
+  var rGen = 0
+  var rTimer = null
+  var liveSeen = []
+
+  function roomTime() {
+    if (video) return Math.max(0, (video.currentTime || 0) - syncOffset)
+    if (isExternal && vplay) return Math.max(0, vplay.currentTime || 0)
+    return 0
+  }
+
+  function rememberLive(kind, name, body) {
+    liveSeen.push({ k: kind + '|' + name + '|' + body, t: roomTime() })
+    if (liveSeen.length > 400) liveSeen.shift()
+  }
+  function seenLive(ev) {
+    var k = ev.kind + '|' + ev.name + '|' + ev.body
+    for (var i = 0; i < liveSeen.length; i++) {
+      if (liveSeen[i].k === k && Math.abs(liveSeen[i].t - ev.videoTime) < 4) return true
+    }
+    return false
+  }
+  Room.on('chat', function (m) {
+    if (m && m.text && !m.audioUrl) rememberLive('chat', m.name || Room.displayName(), m.text)
+  })
+  Room.on('reaction', function (r) {
+    if (r && r.emoji) rememberLive('reaction', r.name || '', r.emoji)
+  })
+
+  function fetchReplay(from) {
+    if (rLoading || Date.now() < rRetryAt) return
+    rLoading = true
+    var gen = rGen
+    var to = from + REPLAY_AHEAD
+    var base = '/api/rooms/' + encodeURIComponent(slug) + '/events?to=' + to.toFixed(3)
+    var page = function (f, afterId, acc) {
+      return api('GET', base + '&from=' + Math.max(0, f).toFixed(3) + (afterId ? '&afterId=' + afterId : '')).then(function (d) {
+        var items = (d && d.items) || []
+        acc = acc.concat(items)
+        if (items.length >= 500 && acc.length < 5000) {
+          var last = items[items.length - 1]
+          return page(last.videoTime, last.id, acc)
+        }
+        return acc
+      })
+    }
+    page(from, null, [])
+      .then(function (items) {
+        if (gen !== rGen) return
+        items.forEach(function (ev) {
+          if (!ev || rIds[ev.id]) return
+          rIds[ev.id] = true
+          rEvents.push(ev)
+        })
+        rEvents.sort(function (a, b) { return a.videoTime - b.videoTime || a.id - b.id })
+        rTo = to
+      })
+      .catch(function () {
+        rRetryAt = Date.now() + 15000
+      })
+      .then(function () {
+        if (gen === rGen) rLoading = false
+      })
+  }
+
+  function resetReplay(t) {
+    rGen++
+    rEvents = []
+    rIds = {}
+    rFrom = t
+    rTo = t
+    rLoading = false
+    rRetryAt = 0
+    fetchReplay(t)
+  }
+
+  function showReplayed(ev) {
+    if (ev.kind === 'reaction') {
+      if (Room.floatReaction) Room.floatReaction(ev.body, ev.name, false, true)
+    } else if (ev.kind === 'chat' && Room.spawnFlyover) {
+      Room.spawnFlyover({ name: String(ev.name || ''), text: String(ev.body || '') }, false, true)
+    }
+  }
+
+  function replayTick() {
+    var t = roomTime()
+    // First tick or a jump (seek, episode switch): start over from here.
+    if (rLastT === null || t < rLastT - 0.5 || t - rLastT > 3) {
+      rLastT = t
+      if (t < rFrom || t > rTo - 60) resetReplay(t)
+      return
+    }
+    if (t > rTo - 60) fetchReplay(rTo)
+    var shown = 0
+    for (var i = 0; i < rEvents.length; i++) {
+      var ev = rEvents[i]
+      if (ev.videoTime > t) break
+      if (ev.videoTime <= rLastT) continue
+      // A burst (many events at one time) shows a handful, not a flood.
+      if (shown < 6 && !seenLive(ev)) {
+        showReplayed(ev)
+        shown++
+      }
+    }
+    rLastT = t
+  }
+
+  function setReplay(on) {
+    replayOn = !!on
+    try { localStorage.setItem(REPLAY_KEY, replayOn ? '1' : '0') } catch (e) {}
+    if (replayBtn) {
+      replayBtn.classList.toggle('is-active', replayOn)
+      replayBtn.setAttribute('aria-pressed', replayOn ? 'true' : 'false')
+      var label = T(replayOn ? 'room.replayReactionsOn' : 'room.replayReactions')
+      replayBtn.title = label
+      replayBtn.setAttribute('aria-label', label)
+    }
+    if (rTimer) clearInterval(rTimer)
+    rTimer = null
+    rLastT = null
+    rGen++
+    rEvents = []
+    rIds = {}
+    rTo = -1
+    rLoading = false
+    if (replayOn) rTimer = setInterval(replayTick, 250)
+  }
+  if (replayBtn) {
+    replayBtn.addEventListener('click', function (e) {
+      e.stopPropagation()
+      setReplay(!replayOn)
+      playerNotice('history', T(replayOn ? 'room.replayOnNotice' : 'room.replayOffNotice'))
+    })
+    setReplay(replayOn)
+  }
+  // A new episode / source has its own events.
+  function restartReplay() {
+    if (!replayOn) return
+    rLastT = null
+    rTo = -1
+    rFrom = 0
+    rGen++
+    rEvents = []
+    rIds = {}
+    rLoading = false
+  }
+  Room.on('episode', restartReplay)
+  socket.on('source_changed', restartReplay)
 
   /* ------------------------------------------------------------------------
      Bridge members for the room_*.js feature files (see window.Room above).

@@ -12,9 +12,9 @@
 
     <main class="page page--narrow">
       <div class="page-head">
-        <a class="btn btn--small" href="/settings">{{ dir === 'rtl' ? '›' : '‹' }} {{ t('app.settings') }}</a>
+        <a class="btn btn--small" href="/settings">{{ icon(dir === 'rtl' ? 'chevron-right' : 'chevron-left') }} {{ t('app.settings') }}</a>
         <h1>{{ t('app.soundboard') }}</h1>
-        <button class="btn btn--primary" type="button" id="memesAddBtn">＋ {{ t('app.addMeme') }}</button>
+        <button class="btn btn--primary" type="button" id="memesAddBtn">{{ icon('plus') }} {{ t('app.addMeme') }}</button>
       </div>
       <p class="muted memes-hint">{{ t('room.memesLocalHint') }}</p>
 
@@ -22,7 +22,7 @@
     </main>
 
     <script src="/socket.io/socket.io.js"></script>
-    <script src="/js/room_memes.js?v=1"></script>
-    <script src="/js/memes.js?v=1"></script>
+    <script src="/js/room_memes.js?v=3"></script>
+    <script src="/js/memes.js?v=2"></script>
   </body>
 </html>

@@ -38,6 +38,7 @@
   padding-inline-end: 34px;
 }
 .browse-search-icon {
+  display: flex;
   position: absolute;
   inset-inline-start: 11px;
   top: 50%;
@@ -209,7 +210,7 @@
   font-size: 0.72rem;
   font-weight: 700;
 }
-.pc-rating::first-letter {
+.pc-rating .icon {
   color: var(--cat-star);
 }
 .pc-heart {
@@ -249,7 +250,7 @@
   background: var(--cat-overlay);
   color: var(--cat-overlay-text);
 }
-.pc-src--cinema::first-letter {
+.pc-src--cinema .icon {
   color: var(--cat-cinema);
 }
 .pc-body {

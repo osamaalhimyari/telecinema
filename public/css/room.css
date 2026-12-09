@@ -44,7 +44,8 @@ html[dir='rtl'] .player .wait-banner,
 html[dir='rtl'] .player .presence-notices,
 html[dir='rtl'] .player .chat-flyovers,
 html[dir='rtl'] .player .player-notice,
-html[dir='rtl'] .player .sync-offset-head {
+html[dir='rtl'] .player .sync-offset-head,
+html[dir='rtl'] .player .player-pop {
   direction: rtl;
 }
 html[dir='rtl'] .player .chat-flyovers {
@@ -280,6 +281,63 @@ html[dir='rtl'] .presence-notice {
   }
 }
 
+/* ---- Raised hands ------------------------------------------------------------ */
+.presence-notice--hand {
+  background: rgba(0, 0, 0, 0.72);
+  font-size: 0.9rem;
+  padding: 7px 14px 7px 8px;
+}
+html[dir='rtl'] .presence-notice--hand {
+  padding: 7px 8px 7px 14px;
+}
+.presence-notice--hand .presence-notice-avatar {
+  width: 24px;
+  height: 24px;
+  font-size: 0.72rem;
+  object-fit: cover;
+}
+.presence-notice--hand .icon {
+  width: 18px;
+  height: 18px;
+  color: #fbbf24;
+}
+.hands-chip {
+  position: absolute;
+  top: 16px;
+  inset-inline-start: 16px;
+  z-index: 9;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fbbf24;
+  font-size: 0.8rem;
+  font-weight: 700;
+  pointer-events: none;
+}
+.hands-chip[hidden] {
+  display: none;
+}
+.hands-chip .icon {
+  width: 16px;
+  height: 16px;
+}
+.hands-chip .presence-notice-avatar {
+  margin-inline-start: -6px;
+  border: 2px solid rgba(0, 0, 0, 0.6);
+  object-fit: cover;
+}
+#handBtn[aria-pressed='true'] {
+  background: #fbbf24;
+  border-color: #fbbf24;
+  color: #1f1500;
+}
+.viewer-mark--hand {
+  color: #fbbf24;
+}
+
 /* ---- Touch lock -------------------------------------------------------------- */
 .player.is-touch-locked #playPause,
 .player.is-touch-locked #back10,
@@ -361,4 +419,369 @@ html[dir='rtl'] .presence-notice {
 }
 .share-qr .spinner {
   margin: 40px;
+}
+
+/* Icon buttons that had no text colour of their own (they held emoji). */
+.chat-rec {
+  color: var(--text);
+}
+
+/* ---- Info pills over the video (host-only, ready check) ---------------------- */
+.presence-notice--info {
+  background: rgba(0, 0, 0, 0.72);
+  padding: 6px 14px;
+  font-size: 0.85rem;
+}
+.presence-notice--info .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+}
+
+/* ---- Host-only: playback controls dimmed for non-hosts ----------------------- */
+.player.is-host-locked #playPause,
+.player.is-host-locked #back10,
+.player.is-host-locked #fwd10,
+.player.is-host-locked #speedBtn,
+.player.is-host-locked #sourceBtn,
+.player.is-host-locked #resyncBtn,
+.player.is-host-locked .controls-row--seek {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.player.is-host-locked .seek-bar:disabled {
+  cursor: not-allowed;
+}
+
+/* ---- Panels over the video (ready check, resume) ----------------------------- */
+.player-pop {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 10;
+  background: rgba(20, 20, 20, 0.92);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  color: var(--text);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  animation: noticeIn 0.2s ease;
+}
+.player-pop .btn {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+.player-pop .btn--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #06201d;
+}
+.player-pop .btn--danger {
+  color: var(--danger);
+}
+.ready-panel {
+  width: min(320px, calc(100% - 32px));
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ready-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+.ready-head .icon {
+  color: var(--accent);
+}
+.ready-title {
+  flex: 1;
+}
+.ready-timer {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.ready-by {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+}
+.ready-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 180px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.ready-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 2px;
+}
+.ready-row .avatar {
+  width: 24px;
+  height: 24px;
+  font-size: 0.7rem;
+}
+.ready-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.88rem;
+}
+.ready-state {
+  display: inline-flex;
+}
+.ready-state--yes {
+  color: #34d399;
+}
+.ready-state--no {
+  color: var(--danger);
+}
+.ready-state--wait {
+  color: var(--text-dim);
+}
+.ready-actions {
+  display: flex;
+  gap: 8px;
+}
+.ready-actions .btn {
+  flex: 1;
+}
+.player-pop .btn.is-on:not(.btn--primary) {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+/* Bottom-centre, above the controls: clear of the centred gates (local file,
+   torrent preparing) the first viewer may still have up. */
+.resume-prompt {
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  top: auto;
+  bottom: 100px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+}
+#readyBtn.is-active {
+  background: rgba(45, 212, 191, 0.22);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ---- Scheduled time + "who's coming" (strip under the top bar) --------------- */
+.room-schedule {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 8px 22px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.88rem;
+}
+.room-schedule-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  margin-inline-end: auto;
+}
+.room-schedule-time .icon {
+  color: var(--accent);
+}
+.room-schedule-rsvp {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.room-schedule-count {
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .room-schedule {
+    padding: 6px 12px;
+  }
+}
+
+/* ---- Room settings sheet ------------------------------------------------------- */
+.room-setting {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.room-setting .muted {
+  margin: 2px 0 0;
+  font-size: 0.82rem;
+}
+.room-setting--stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.room-setting-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+.room-setting-row .input {
+  flex: 1;
+  min-width: 0;
+}
+.room-sheet .switch {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+}
+.room-sheet .switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  inset-inline-start: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transition: inset-inline-start 0.15s ease, background 0.15s ease;
+}
+.room-sheet .switch[aria-checked='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.room-sheet .switch[aria-checked='true']::after {
+  inset-inline-start: 22px;
+  background: #fff;
+}
+.room-sheet .switch:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* ---- Series rooms: episode title, list sheet, add form ------------------------- */
+.room-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+#roomTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.room-episode {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--text-dim);
+}
+.room-episode::before {
+  content: '·';
+  margin-inline-end: 8px;
+}
+.ep-list {
+  max-height: 46vh;
+  overflow-y: auto;
+}
+.ep-row.is-current {
+  background: var(--surface-2);
+}
+.ep-num {
+  width: 24px;
+  flex-shrink: 0;
+  text-align: center;
+  font-weight: 700;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.ep-now {
+  color: var(--accent);
+  font-weight: 600;
+}
+.ep-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.ep-rename {
+  padding: 6px 10px;
+}
+.ep-empty {
+  margin: 0;
+}
+.ep-add {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.ep-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ep-progress .dl-bar {
+  flex: 1;
+  margin: 0;
+}
+.ep-add-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ---- Reactions replay: earlier watches, dimmed with a history mark ------------- */
+#replayBtn.is-active {
+  background: rgba(45, 212, 191, 0.22);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.reaction-emoji-wrapper.is-replay .reaction-emoji,
+.reaction-emoji-wrapper.is-replay .reaction-avatar {
+  opacity: 0.55;
+}
+.reaction-replay-mark {
+  position: absolute;
+  top: -4px;
+  inset-inline-start: -6px;
+  display: inline-flex;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.6);
+  border-radius: 50%;
+  padding: 2px;
+}
+.reaction-replay-mark .icon {
+  width: 12px;
+  height: 12px;
+}
+.chat-flyover--replay {
+  opacity: 0.6;
+}
+.chat-flyover--replay.is-visible {
+  opacity: 0.6;
+}
+.chat-flyover--replay .chat-flyover-name .icon {
+  width: 12px;
+  height: 12px;
 }

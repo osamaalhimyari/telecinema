@@ -1,0 +1,125 @@
+/* Quick messages: the chat-box button + list, and the editor dialog. */
+
+/* ---- Chat box ------------------------------------------------------------ */
+.chat-quick {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* Holding the button opens the editor: no text selection / callout. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+.chat-quick:hover,
+.chat-quick[aria-expanded='true'] {
+  background: var(--surface-2);
+  color: var(--accent);
+}
+.qm-pop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 148px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.qm-pop[hidden] {
+  display: none;
+}
+.qm-chip {
+  max-width: 100%;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.qm-chip:hover {
+  border-color: var(--accent);
+}
+.qm-chip--edit {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-dim);
+}
+
+/* ---- Editor dialog ------------------------------------------------------- */
+.qm-add,
+.qm-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.qm-add {
+  margin-bottom: 12px;
+}
+.qm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.qm-row {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.qm-row:last-child {
+  border-bottom: 0;
+}
+.qm-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.qm-row .input,
+.qm-add .input {
+  flex: 1;
+  min-width: 0;
+}
+.qm-icon-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+.qm-empty {
+  text-align: center;
+  padding: 12px 0 4px;
+}
+.qm-empty[hidden] {
+  display: none;
+}
+
+/* ---- Settings row (a button styled as a list row) ------------------------ */
+.list-row--button {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}

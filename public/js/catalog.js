@@ -418,9 +418,9 @@
     d.className = 'sheet cat-sheet' + (opts.wide ? ' cat-sheet--wide' : '')
     d.innerHTML =
       '<div class="sheet-head">' +
-      '<button class="btn btn--small cat-back" type="button" hidden>' + (document.dir === 'rtl' ? '→' : '←') + '</button>' +
+      '<button class="btn btn--small cat-back" type="button" hidden aria-label="' + esc(T('common.back')) + '" title="' + esc(T('common.back')) + '">' + icon(document.dir === 'rtl' ? 'arrow-right' : 'arrow-left') + '</button>' +
       '<div class="cat-sheet-titles"><h2></h2><p class="muted cat-sheet-sub"></p></div>' +
-      '<button class="btn btn--small" type="button" data-close aria-label="' + esc(T('app.close')) + '">✕</button>' +
+      '<button class="btn btn--small" type="button" data-close aria-label="' + esc(T('app.close')) + '" title="' + esc(T('app.close')) + '">' + icon('x') + '</button>' +
       '</div><div class="sheet-body"></div>'
     document.body.appendChild(d)
     var api_ = {
@@ -523,14 +523,14 @@
     })
   }
 
-  /** A quality tile: badge + title + meta line. */
-  function tileHtml(badge, title, meta, attrs, icon) {
+  /** A quality tile: badge + title + meta line (text, or { html } when it holds an icon). */
+  function tileHtml(badge, title, meta, attrs, iconHtml) {
     return (
       '<button class="cat-tile" type="button" ' + attrs + '>' +
       '<span class="cat-badge">' + esc(badge) + '</span>' +
       '<span class="cat-tile-main"><span class="cat-tile-title">' + esc(title) + '</span>' +
-      (meta ? '<span class="cat-tile-sub">' + esc(meta) + '</span>' : '') +
-      '</span><span class="cat-tile-icon">' + (icon || '＋') + '</span></button>'
+      (meta ? '<span class="cat-tile-sub">' + (meta.html != null ? meta.html : esc(meta)) + '</span>' : '') +
+      '</span><span class="cat-tile-icon">' + (iconHtml || icon('plus')) + '</span></button>'
     )
   }
   function headerHtml(text) {
@@ -547,7 +547,7 @@
    * Generic "choose a version" list. `items` = [{badge, title, meta, value}].
    * Resolves the chosen value, or null when dismissed.
    */
-  function chooseFrom(heading, items, icon) {
+  function chooseFrom(heading, items, iconHtml) {
     return new Promise(function (resolve) {
       var picked = false
       var s = sheet({
@@ -559,7 +559,7 @@
       })
       s.body.innerHTML = items
         .map(function (it, i) {
-          return tileHtml(it.badge, it.title, it.meta, 'data-i="' + i + '"', icon)
+          return tileHtml(it.badge, it.title, it.meta, 'data-i="' + i + '"', iconHtml)
         })
         .join('')
       s.body.addEventListener('click', function (e) {
@@ -579,7 +579,7 @@
   var MAX_PACKS = 8
 
   function torrentMeta(t) {
-    return [humanSize(t.sizeBytes), t.seeders + ' ↑'].filter(Boolean).join('  ·  ')
+    return { html: [esc(humanSize(t.sizeBytes)), esc(t.seeders) + ' ' + icon('arrow-up')].filter(Boolean).join('  ·  ') }
   }
   function qualityGroupsHtml(options, attrPrefix) {
     var byQ = {}
@@ -784,7 +784,7 @@
       sources.map(function (s) {
         return { badge: tcShort(s), title: s.label, meta: tcMeta(s), value: s }
       }),
-      '⬇'
+      icon('download')
     )
   }
 
@@ -858,8 +858,8 @@
         hosts
           .map(function (h, i) {
             return (
-              '<button class="list-row cat-row" type="button" data-h="' + i + '"><span>🔗</span><span class="list-row-main">' +
-              esc(h.label || T('app.topcinemaDirectLink') + ' ' + (i + 1)) + '</span><span>' + (document.dir === 'rtl' ? '‹' : '›') + '</span></button>'
+              '<button class="list-row cat-row" type="button" data-h="' + i + '"><span>' + icon('link') + '</span><span class="list-row-main">' +
+              esc(h.label || T('app.topcinemaDirectLink') + ' ' + (i + 1)) + '</span><span>' + icon(document.dir === 'rtl' ? 'chevron-left' : 'chevron-right') + '</span></button>'
             )
           })
           .join('') +
@@ -931,8 +931,8 @@
             '<div class="list card">' +
             st.seasons
               .map(function (x, i) {
-                return '<button class="list-row cat-row" type="button" data-season="' + i + '"><span>📺</span><span class="list-row-main">' +
-                  esc(T('app.season') + ' ' + x.number) + '</span><span>' + (document.dir === 'rtl' ? '‹' : '›') + '</span></button>'
+                return '<button class="list-row cat-row" type="button" data-season="' + i + '"><span>' + icon('tv') + '</span><span class="list-row-main">' +
+                  esc(T('app.season') + ' ' + x.number) + '</span><span>' + icon(document.dir === 'rtl' ? 'chevron-left' : 'chevron-right') + '</span></button>'
               })
               .join('') +
             '</div>'
@@ -950,7 +950,7 @@
           if (!st.sources.length) return (s.body.innerHTML = emptyHtml(T('app.topcinemaNotFound')))
           s.body.innerHTML = st.sources
             .map(function (x, i) {
-              return tileHtml(tcShort(x), x.label, tcMeta(x), 'data-source="' + i + '"', '⬇')
+              return tileHtml(tcShort(x), x.label, tcMeta(x), 'data-source="' + i + '"', icon('download'))
             })
             .join('')
         }
@@ -1044,7 +1044,7 @@
               value: s,
             }
           }),
-          '⬇'
+          icon('download')
         ).then(function (src) {
           if (!src) return
           openCreate({
@@ -1116,8 +1116,8 @@
         .map(function (sv, i) {
           var badge = sv.qualityLabel || (sv.isDirect ? 'MP4' : 'HD')
           var sub = [T(sv.isDirect ? 'app.cinemaDirectFile' : 'app.cinemaStreamHost'), sv.hls ? 'HLS' : null].filter(Boolean).join('  ·  ')
-          var icon = resolving === i ? '<span class="cat-mini-spin"></span>' : '⬇'
-          return tileHtml(badge, (sv.name || '').trim() || 'Server', sub, 'data-server="' + i + '"' + (resolving != null ? ' disabled' : ''), icon)
+          var tileIcon = resolving === i ? '<span class="cat-mini-spin"></span>' : icon('download')
+          return tileHtml(badge, (sv.name || '').trim() || 'Server', sub, 'data-server="' + i + '"' + (resolving != null ? ' disabled' : ''), tileIcon)
         })
         .join('')
     }
@@ -1146,7 +1146,7 @@
                   streams.map(function (x) {
                     return { badge: x.qualityLabel, title: x.qualityLabel, meta: x.isHls ? 'HLS' : '', value: x }
                   }),
-                  '⬇'
+                  icon('download')
                 )
           chosenP.then(function (chosen) {
             if (!chosen) return
@@ -1189,8 +1189,8 @@
             '<div class="list card">' +
             seasons
               .map(function (x, i) {
-                return '<button class="list-row cat-row" type="button" data-season="' + i + '"><span>📺</span><span class="list-row-main">' +
-                  esc(x.name || T('app.season') + ' ' + x.number) + '</span><span>' + (document.dir === 'rtl' ? '‹' : '›') + '</span></button>'
+                return '<button class="list-row cat-row" type="button" data-season="' + i + '"><span>' + icon('tv') + '</span><span class="list-row-main">' +
+                  esc(x.name || T('app.season') + ' ' + x.number) + '</span><span>' + icon(document.dir === 'rtl' ? 'chevron-left' : 'chevron-right') + '</span></button>'
               })
               .join('') +
             '</div>'
@@ -1352,7 +1352,7 @@
           .map(function (g) {
             var on = favs.isIn(item.id, g.id)
             return (
-              '<label class="list-row cat-check"><span>' + (g.memberCount > 1 ? '👥' : '👤') + '</span>' +
+              '<label class="list-row cat-check"><span>' + icon(g.memberCount > 1 ? 'users' : 'user') + '</span>' +
               '<span class="list-row-main">' + esc(g.name) + '</span>' +
               '<input type="checkbox" data-group="' + g.id + '"' + (on ? ' checked' : '') + ' /></label>'
             )
@@ -1372,7 +1372,7 @@
 
   function sourceBadge(source) {
     return source === 'egybest'
-      ? '<span class="pc-src pc-src--cinema">▶ ' + esc(T('app.cinemaTab')) + '</span>'
+      ? '<span class="pc-src pc-src--cinema">' + icon('play') + ' ' + esc(T('app.cinemaTab')) + '</span>'
       : '<span class="pc-src pc-src--imdb">IMDb</span>'
   }
 
@@ -1387,10 +1387,10 @@
       (item.poster
         ? '<img src="' + esc(item.poster) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />'
         : '') +
-      '<span class="pc-fallback">' + (item.type === 'series' ? '📺' : '🎬') + '</span>' +
-      (item.imdbRating ? '<span class="pc-rating">★ ' + esc(item.imdbRating) + '</span>' : '') +
+      '<span class="pc-fallback">' + icon(item.type === 'series' ? 'tv' : 'film') + '</span>' +
+      (item.imdbRating ? '<span class="pc-rating">' + icon('star', 'icon--fill') + ' ' + esc(item.imdbRating) + '</span>' : '') +
       '<button class="pc-heart' + (on ? ' is-on' : '') + '" type="button" data-heart="' + esc(key) + '" aria-label="' +
-      esc(T(on ? 'browse.removeFavorite' : 'browse.saveFavorite')) + '">' + (on ? '♥' : '♡') + '</button>' +
+      esc(T(on ? 'browse.removeFavorite' : 'browse.saveFavorite')) + '" title="' + esc(T(on ? 'browse.removeFavorite' : 'browse.saveFavorite')) + '">' + icon('heart', on ? 'icon--fill' : '') + '</button>' +
       sourceBadge(item.source) +
       '</span>' +
       '<span class="pc-body"><span class="pc-name" dir="auto">' + esc(item.name) + '</span>' +
@@ -1425,8 +1425,9 @@
       var id = b.getAttribute('data-heart').split(':').slice(1).join(':')
       var on = favs.isFav(id)
       b.classList.toggle('is-on', on)
-      b.textContent = on ? '♥' : '♡'
+      b.innerHTML = icon('heart', on ? 'icon--fill' : '')
       b.setAttribute('aria-label', T(on ? 'browse.removeFavorite' : 'browse.saveFavorite'))
+      b.title = T(on ? 'browse.removeFavorite' : 'browse.saveFavorite')
     })
   }
 

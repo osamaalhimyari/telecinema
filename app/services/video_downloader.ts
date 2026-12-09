@@ -102,7 +102,20 @@ export interface DownloadJob {
   createdAt: number
   /** Aborts the in-flight fetch when the user cancels the operation. */
   controller: AbortController
+  /**
+   * Replaces the default "create a room" step once the file is on disk (used
+   * to add an episode to an existing room). Must move `tmpPath` away itself.
+   */
+  finish?: DownloadFinisher
+  /** Set by an episode download when done. */
+  episodeId?: number | null
 }
+
+/** Custom completion step: receives the finished temp file and its extension. */
+export type DownloadFinisher = (
+  tmpPath: string,
+  ext: string
+) => Promise<{ redirectTo: string; roomId: number; roomHasPassword: boolean; episodeId?: number }>
 
 /** The transfer kind reported to the client's operations panel. */
 export const DOWNLOAD_KIND = 'download'
@@ -496,6 +509,20 @@ async function runDownload(
 
     await pipeline(stream, counter, createWriteStream(tmpPath))
 
+    if (job.finish) {
+      /* Episode download: attach the file to the existing room instead. */
+      const result = await job.finish(tmpPath, ext)
+      job.status = 'done'
+      job.percent = 100
+      job.redirectTo = result.redirectTo
+      job.roomId = result.roomId
+      job.roomHasPassword = result.roomHasPassword
+      job.episodeId = result.episodeId ?? null
+      job.updatedAt = Date.now()
+      scheduleEviction(jobId)
+      return
+    }
+
     /** The bytes are on disk — only now does the room come into existence. */
     const room = await createRoom(
       name,
@@ -548,6 +575,8 @@ export function startUrlDownload(opts: {
   deviceId?: string | null
   groupId?: number | null
   createdBy?: number | null
+  /** Optional: attach the file somewhere else instead of creating a room. */
+  finish?: DownloadFinisher
 }): string {
   const url = parseHttpUrl(opts.url)
   const jobId = randomUUID()
@@ -568,6 +597,8 @@ export function startUrlDownload(opts: {
     name: opts.name,
     createdAt: Date.now(),
     controller: new AbortController(),
+    finish: opts.finish,
+    episodeId: null,
   })
 
   /** Detached on purpose: progress is observed via `getJob`, never awaited. */

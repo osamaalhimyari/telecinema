@@ -53,7 +53,7 @@
           <h1>{{ t('web.inviteInvalid') }}</h1>
           <p>{{ t('web.inviteInvalidText') }}</p>
         @end
-        <a class="btn" href="/">{{ dir === 'rtl' ? '›' : '‹' }} {{ t('web.home') }}</a>
+        <a class="btn" href="/">{{ icon(dir === 'rtl' ? 'chevron-right' : 'chevron-left') }} {{ t('web.home') }}</a>
       </div>
     </main>
   </body>

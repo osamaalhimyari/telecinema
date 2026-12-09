@@ -22,6 +22,12 @@ export default class WebAuthMiddleware {
     }
     if (!user && authEnforced()) {
       if (wantsJson) return ctx.response.status(401).json({ error: 'Please sign in.' })
+      // A shared room link keeps its address (`/?next=/room/…`): signing in
+      // returns to it, and the "Open in the app?" question can hand it over.
+      const path = ctx.request.url()
+      if (ctx.request.method() === 'GET' && /^\/room\/[^/]+$/.test(path)) {
+        return ctx.response.redirect(`/?next=${encodeURIComponent(path)}`)
+      }
       return ctx.response.redirect('/')
     }
     return next()

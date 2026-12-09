@@ -87,6 +87,44 @@
   font-weight: 600;
 }
 
+/* ---- Download / attach choice (download rooms) --------------------------- */
+.dl-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dl-choice-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.dl-choice-item:hover {
+  border-color: var(--accent);
+}
+.dl-choice-icon {
+  flex-shrink: 0;
+  width: 28px;
+  text-align: center;
+}
+.dl-choice-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.dl-choice-text .muted {
+  font-size: 0.85rem;
+}
+
 /* ---- /downloads page ---------------------------------------------------- */
 .dl-page .dl-usage {
   display: flex;
@@ -130,6 +168,17 @@
   display: flex;
   gap: 6px;
   flex-shrink: 0;
+}
+/* Narrow screens: the row's buttons drop under the title instead of squeezing it. */
+@media (max-width: 560px) {
+  .dl-row {
+    flex-wrap: wrap;
+  }
+  .dl-row-actions {
+    width: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
 }
 .dl-note {
   font-size: 0.85rem;

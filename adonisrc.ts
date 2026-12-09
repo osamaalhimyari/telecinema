@@ -72,6 +72,7 @@ export default defineConfig({
     () => import('#start/validator'),
     { file: () => import('#start/settings'), environment: ['web'] },
     { file: () => import('#start/view'), environment: ['web'] },
+    { file: () => import('#start/scheduler'), environment: ['web'] },
   ],
 
   /*

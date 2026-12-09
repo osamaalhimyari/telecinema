@@ -3,7 +3,7 @@
   <head>
     @include('partials/page_head')
     <title>TeleCinema — {{ t('app.groupsTitle') }}</title>
-    <link rel="stylesheet" href="/css/groups.css?v=3" />
+    <link rel="stylesheet" href="/css/groups.css?v=4" />
   </head>
   <body class="page-groups">
     @include('partials/flash')
@@ -32,15 +32,14 @@
       @else
         <div class="page-head">
           <h1>{{ t('app.groupsTitle') }}</h1>
-          <button class="btn" type="button" id="joinGroupBtn">🔗 {{ t('app.joinGroup') }}</button>
-          <button class="btn btn--primary" type="button" id="newGroupBtn">＋ {{ t('app.newGroup') }}</button>
+          <button class="btn" type="button" id="joinGroupBtn">{{ icon('link') }} {{ t('app.joinGroup') }}</button>
+          <button class="btn btn--primary" type="button" id="newGroupBtn">{{ icon('plus') }} {{ t('app.newGroup') }}</button>
         </div>
         <div id="groupList" class="group-list"><div class="spinner"></div></div>
 
         <section class="public-section" id="publicSection">
           <div class="public-section-head">
-            <h2>🌐 {{ t('groups2.publicGroups') }}</h2>
-            <p class="muted">{{ t('groups2.publicGroupsHint') }}</p>
+            <h2>{{ icon('globe') }} {{ t('groups2.publicGroups') }}</h2>
           </div>
           <div id="publicList" class="group-list"><div class="spinner"></div></div>
         </section>
@@ -66,7 +65,7 @@
           fetch('/auth/google', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': '{{ csrfToken }}' },
-            body: JSON.stringify({ credential: res.credential }),
+            body: JSON.stringify({ credential: res.credential, next: new URLSearchParams(location.search).get('next') || '' }),
           })
             .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b } }) })
             .then(function (r) {
@@ -81,7 +80,7 @@
     @end
     @if(!signInRequired)
       <script src="/socket.io/socket.io.js"></script>
-      <script src="/js/groups.js?v=3"></script>
+      <script src="/js/groups.js?v=5"></script>
     @end
   </body>
 </html>

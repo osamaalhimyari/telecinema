@@ -56,7 +56,7 @@
     var add = document.createElement('button')
     add.className = 'rx-add-btn'
     add.type = 'button'
-    add.textContent = '+'
+    add.innerHTML = icon('plus')
     add.title = T('app.addEmoji')
     add.setAttribute('aria-label', T('app.addEmoji'))
     tray.appendChild(add)
@@ -81,7 +81,7 @@
     picker.className = 'sheet rx-picker'
     picker.innerHTML =
       '<div class="sheet-head"><h2>' + esc(T('app.addEmoji')) + '</h2>' +
-      '<button class="btn btn--small" type="button" data-close aria-label="' + esc(T('app.close')) + '">✕</button></div>' +
+      '<button class="btn btn--small" type="button" data-close aria-label="' + esc(T('app.close')) + '" title="' + esc(T('app.close')) + '">' + icon('x') + '</button></div>' +
       '<div class="sheet-body">' +
       '<form class="rx-type-row" data-form>' +
       '<input class="input" maxlength="16" data-input placeholder="' + esc(T('app.addEmojiHint')) + '" autocomplete="off" />' +

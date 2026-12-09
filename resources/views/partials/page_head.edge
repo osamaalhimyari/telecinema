@@ -6,9 +6,12 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 @include('partials/head_icons')
-<link rel="stylesheet" href="/css/app.css?v=27" />
-<link rel="stylesheet" href="/css/ui.css?v=4" />
-<script>window.I18N = {{{ i18nJson() }}}; window.LANG = "{{ lang }}"; window.WS_TOKEN = "{{ wsToken || '' }}"; window.USER_ID = "{{ user ? user.id : '' }}";</script>
-<script src="/js/ui.js?v=3"></script>
-<script src="/js/operations.js?v=1" defer></script>
+<link rel="stylesheet" href="/css/app.css?v=29" />
+<link rel="stylesheet" href="/css/ui.css?v=6" />
+<script>window.I18N = {{{ i18nJson() }}}; window.LANG = "{{ lang }}"; window.WS_TOKEN = "{{ wsToken || '' }}"; window.USER_ID = "{{ user ? user.id : '' }}"; window.APP_PACKAGE = "{{ appPackage() }}";</script>
+<script src="/js/ui.js?v=8"></script>
+<script src="/js/operations.js?v=2" defer></script>
+<link rel="stylesheet" href="/css/push.css?v=1" />
+<script src="/js/push.js?v=1" defer></script>
+<script src="/js/app_prompt.js?v=1" defer></script>
 <script src="/js/guard.js?v=21"></script>

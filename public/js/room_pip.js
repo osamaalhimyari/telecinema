@@ -131,7 +131,7 @@
         placeholder = document.createElement('div')
         placeholder.className = 'pip-placeholder'
         placeholder.innerHTML =
-          '<span>⧉ ' + esc(T('room.pipActive')) + '</span>' +
+          '<span>' + icon('pip') + ' ' + esc(T('room.pipActive')) + '</span>' +
           '<button class="btn" type="button">' + esc(T('room.pipBack')) + '</button>'
         placeholder.querySelector('button').addEventListener('click', function () {
           if (pipWin) pipWin.close()

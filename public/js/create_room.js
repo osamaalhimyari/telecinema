@@ -277,7 +277,7 @@
       var el = document.createElement('button')
       el.type = 'button'
       el.className = 'emoji-selected-item'
-      el.innerHTML = esc(emoji) + '<small aria-hidden="true">✕</small>'
+      el.innerHTML = esc(emoji) + '<small aria-hidden="true">' + icon('x') + '</small>'
       el.addEventListener('click', function () {
         toggleEmoji(emoji)
       })

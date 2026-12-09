@@ -4,7 +4,7 @@
     @include('partials/page_head')
     <title>TeleCinema — {{ t('groups2.shareTitle') }}</title>
     <link rel="stylesheet" href="/css/pages.css?v=1" />
-    <link rel="stylesheet" href="/css/groups.css?v=3" />
+    <link rel="stylesheet" href="/css/groups.css?v=4" />
   </head>
   <body class="page-join page-share-room">
     @let(active = 'groups')
@@ -14,7 +14,7 @@
       <div class="card join-card share-card" id="sharePage" data-token="{{ token }}" data-signed-in="{{ user ? '1' : '' }}">
         @if(valid)
           <div class="share-preview" id="sharePreview">
-            <div class="share-thumb" id="shareThumb" aria-hidden="true">🎬</div>
+            <div class="share-thumb" id="shareThumb" aria-hidden="true">{{ icon('film') }}</div>
             <h1 id="shareRoomName" dir="auto">{{ roomName }}</h1>
           </div>
           @if(user)
@@ -67,7 +67,7 @@
           <h1>{{ t('groups2.shareInvalid') }}</h1>
           <p>{{ t('groups2.shareInvalidText') }}</p>
         @end
-        <a class="btn" href="/">{{ dir === 'rtl' ? '›' : '‹' }} {{ t('web.home') }}</a>
+        <a class="btn" href="/">{{ icon(dir === 'rtl' ? 'chevron-right' : 'chevron-left') }} {{ t('web.home') }}</a>
       </div>
     </main>
 

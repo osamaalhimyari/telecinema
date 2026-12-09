@@ -85,6 +85,7 @@
         document.getElementById('memberAvatars').innerHTML = group.members.slice(0, 4).map(avatar).join('')
         document.getElementById('memberCount').textContent =
           group.memberCount <= 1 ? T('app.justMe') : group.memberCount + ' ' + T('app.membersCount')
+        renderMute()
         if (document.getElementById('membersSheet').open) renderMembers()
       })
       .catch(function (err) {
@@ -94,9 +95,52 @@
       })
   }
 
+  /* ---- Mute: no group-wide notifications for me ---------------------------- */
+
+  var muteBtn = document.getElementById('muteBtn')
+  function renderMute() {
+    if (!muteBtn || !group || typeof group.muted !== 'boolean') return
+    var label = T(group.muted ? 'groups2.unmuteGroup' : 'groups2.muteGroup')
+    muteBtn.hidden = false
+    muteBtn.setAttribute('aria-pressed', group.muted ? 'true' : 'false')
+    muteBtn.setAttribute('aria-label', label)
+    muteBtn.title = label
+    setIcon(muteBtn, group.muted ? 'bell-off' : 'bell')
+  }
+  if (muteBtn) {
+    muteBtn.addEventListener('click', function () {
+      if (!group) return
+      var next = !group.muted
+      muteBtn.disabled = true
+      api('PATCH', '/api/groups/' + groupId + '/mute', { muted: next })
+        .then(function (d) {
+          group.muted = !!(d && typeof d.muted === 'boolean' ? d.muted : next)
+          renderMute()
+          toast(T(group.muted ? 'groups2.groupMuted' : 'groups2.groupUnmuted'), 'success')
+        })
+        .catch(function (err) {
+          toast(errMsg(err), 'error')
+        })
+        .finally(function () {
+          muteBtn.disabled = false
+        })
+    })
+  }
+
   /* ---- Rooms ------------------------------------------------------------- */
 
   var grid = document.getElementById('roomGrid')
+
+  /** "Starts 21:00 · in 25 minutes" while a room's watch time is ahead. */
+  function upcomingLabel(r) {
+    var t = r.startsAt ? new Date(r.startsAt).getTime() : NaN
+    if (!isFinite(t) || t <= Date.now()) return ''
+    return T('room.startsAt', { time: formatWhen(r.startsAt) }) + ' · ' + timeAgo(r.startsAt)
+  }
+  // Keep the countdowns fresh.
+  setInterval(function () {
+    if (rooms.some(function (r) { return !!r.startsAt })) renderRooms()
+  }, 60000)
 
   function loadRooms() {
     return api('GET', '/api/rooms?groupId=' + groupId).then(function (d) {
@@ -116,8 +160,8 @@
     })
     var chips = [
       ['all', T('app.categoryAll')],
-      ['starred', '★ ' + T('app.favorites')],
-      ['recent', '🕘 ' + T('app.recent')],
+      ['starred', T('app.favorites'), 'star'],
+      ['recent', T('app.recent'), 'clock'],
     ].concat(
       cats.map(function (c) {
         var key = 'app.category' + c.charAt(0).toUpperCase() + c.slice(1)
@@ -126,7 +170,7 @@
     )
     document.getElementById('roomFilters').innerHTML = chips
       .map(function (c) {
-        return '<button class="chip' + (filter === c[0] ? ' is-active' : '') + '" type="button" data-filter="' + esc(c[0]) + '">' + esc(c[1]) + '</button>'
+        return '<button class="chip' + (filter === c[0] ? ' is-active' : '') + '" type="button" data-filter="' + esc(c[0]) + '">' + (c[2] ? icon(c[2]) + ' ' : '') + esc(c[1]) + '</button>'
       })
       .join('')
   }
@@ -175,8 +219,8 @@
   function renderRooms() {
     if (!rooms.length) {
       grid.innerHTML =
-        '<div class="empty"><h2>' + esc(T('app.roomsEmpty')) + '</h2><p>' + esc(T('app.roomsEmptyHint')) +
-        '</p><a class="btn btn--primary" href="/create?groupId=' + groupId + '">＋ ' + esc(T('app.createRoom')) + '</a></div>'
+        '<div class="empty"><h2>' + esc(T('app.roomsEmpty')) + '</h2>' +
+        '<a class="btn btn--primary" href="/create?groupId=' + groupId + '">' + icon('plus') + ' ' + esc(T('app.createRoom')) + '</a></div>'
       return
     }
     var list = visibleRooms()
@@ -188,21 +232,25 @@
       .map(function (r) {
         var thumb = r.thumbnailFilename
           ? '<img class="room-thumb-img" src="/thumbnails/' + esc(r.thumbnailFilename) + '" alt="" loading="lazy" onerror="this.classList.add(\'is-broken\')" />'
-          : '<span class="room-thumb-fallback" aria-hidden="true">🎬</span>'
+          : '<span class="room-thumb-fallback" aria-hidden="true">' + icon('film') + '</span>'
         var n = counts[r.slug] || 0
+        var upcoming = upcomingLabel(r)
         return (
           '<a class="room-card" href="/room/' + esc(r.slug) + '" data-slug="' + esc(r.slug) + '">' +
           '<div class="room-thumb">' + thumb +
-          (r.hasPassword ? '<span class="lock-badge" title="' + esc(T('app.passwordProtected')) + '">🔒</span>' : '') +
+          (r.hasPassword ? '<span class="lock-badge" title="' + esc(T('app.passwordProtected')) + '">' + icon('lock') + '</span>' : '') +
           (r.roomType === 'external' ? '<span class="room-badge">' + esc(T('app.externalBadge')) + '</span>' : '') +
-          '<button class="share-btn" type="button" data-share="' + esc(r.slug) + '" title="' + esc(T('groups2.copyRoomLink')) + '" aria-label="' + esc(T('groups2.copyRoomLink')) + '">🔗</button>' +
-          '<button class="star-btn' + (isStarred(r.slug) ? ' is-on' : '') + '" type="button" data-star="' + esc(r.slug) + '" aria-label="★">' +
-          (isStarred(r.slug) ? '★' : '☆') + '</button>' +
+          '<button class="share-btn" type="button" data-share="' + esc(r.slug) + '" title="' + esc(T('groups2.copyRoomLink')) + '" aria-label="' + esc(T('groups2.copyRoomLink')) + '">' + icon('link') + '</button>' +
+          '<button class="star-btn' + (isStarred(r.slug) ? ' is-on' : '') + '" type="button" data-star="' + esc(r.slug) + '" aria-label="' + esc(T('app.favorites')) + '" title="' + esc(T('app.favorites')) + '">' +
+          icon('star', isStarred(r.slug) ? 'icon--fill' : '') + '</button>' +
           '<span class="viewer-badge' + (n > 0 ? ' is-live' : '') + '"><span class="live-dot"></span><span class="viewer-count">' + n +
           '</span> <span class="viewer-label">' + esc(T('app.watching')) + '</span></span>' +
           '</div>' +
           '<div class="room-card-body"><div class="room-card-body-left"><h2 class="room-card-title">' + esc(r.name) + '</h2>' +
-          '<span class="room-card-meta">' + esc(timeAgo(r.createdAt) || r.createdAgo || '') + '</span></div></div>' +
+          (upcoming
+            ? '<span class="room-card-meta room-card-starts">' + icon('clock') + ' ' + esc(upcoming) + '</span>'
+            : '<span class="room-card-meta">' + esc(timeAgo(r.createdAt) || r.createdAgo || '') + '</span>') +
+          '</div></div>' +
           '</a>'
         )
       })
@@ -293,7 +341,7 @@
       .then(function (d) {
         var favs = d.favorites || []
         if (!favs.length) {
-          box.innerHTML = '<div class="empty"><h2>' + esc(T('app.favoritesEmpty')) + '</h2><p>' + esc(T('app.favoritesEmptyHint')) + '</p></div>'
+          box.innerHTML = '<div class="empty"><h2>' + esc(T('app.favoritesEmpty')) + '</h2></div>'
           return
         }
         box.innerHTML = favs
@@ -301,8 +349,8 @@
             var m = f.media || {}
             return (
               '<a class="poster-card" href="' + titleUrl(f) + '">' +
-              (m.poster ? '<img src="' + esc(m.poster) + '" alt="" loading="lazy" />' : '<span class="poster-fallback">🎬</span>') +
-              '<button class="poster-heart is-on" type="button" data-unfav="' + esc(f.mediaId) + '" aria-label="♥">♥</button>' +
+              (m.poster ? '<img src="' + esc(m.poster) + '" alt="" loading="lazy" />' : '<span class="poster-fallback">' + icon('film') + '</span>') +
+              '<button class="poster-heart is-on" type="button" data-unfav="' + esc(f.mediaId) + '" aria-label="' + esc(T('browse.removeFavorite')) + '" title="' + esc(T('browse.removeFavorite')) + '">' + icon('heart', 'icon--fill') + '</button>' +
               '<span class="poster-name">' + esc(m.name || f.mediaId) + '</span>' +
               '</a>'
             )
@@ -398,7 +446,7 @@
       if (!group.isLegacy) {
         html +=
           '<div class="public-box card"><div class="public-row">' +
-          '<div class="list-row-main"><div class="list-row-title" id="publicLabel">🌐 ' + esc(T('groups2.publicSwitch')) + '</div>' +
+          '<div class="list-row-main"><div class="list-row-title" id="publicLabel">' + icon('globe') + ' ' + esc(T('groups2.publicSwitch')) + '</div>' +
           '<p class="muted">' + esc(T('groups2.publicSwitchHint')) + '</p></div>' +
           '<button class="switch" type="button" role="switch" data-act="public" aria-labelledby="publicLabel" aria-checked="' +
           (group.isPublic ? 'true' : 'false') + '"></button>' +
@@ -411,17 +459,17 @@
       html +=
         '<div class="list-row">' + avatar(m) +
         '<div class="list-row-main"><div class="list-row-title">' + esc(m.name) + (you ? ' <span class="muted">(' + esc(T('app.you')) + ')</span>' : '') + '</div>' +
-        (m.role === 'owner' ? '<div class="list-row-sub">★ ' + esc(T('app.owner')) + '</div>' : '') + '</div>' +
+        (m.role === 'owner' ? '<div class="list-row-sub">' + icon('star', 'icon--fill') + ' ' + esc(T('app.owner')) + '</div>' : '') + '</div>' +
         (owner && !you ? '<button class="btn btn--small btn--danger" data-remove="' + m.id + '" data-name="' + esc(m.name) + '">' + esc(T('app.remove')) + '</button>' : '') +
         '</div>'
     })
     html += '</div><div class="member-actions">'
     if (owner) {
       html +=
-        '<button class="btn" data-act="rename">✎ ' + esc(T('app.renameGroup')) + '</button>' +
-        '<button class="btn btn--danger" data-act="delete" title="' + esc(T('app.deleteGroupHint')) + '">🗑 ' + esc(T('app.deleteGroup')) + '</button>'
+        '<button class="btn" data-act="rename">' + icon('pencil') + ' ' + esc(T('app.renameGroup')) + '</button>' +
+        '<button class="btn btn--danger" data-act="delete" title="' + esc(T('app.deleteGroupHint')) + '">' + icon('trash') + ' ' + esc(T('app.deleteGroup')) + '</button>'
     } else {
-      html += '<button class="btn btn--danger" data-act="leave">⎋ ' + esc(T('app.leaveGroup')) + '</button>'
+      html += '<button class="btn btn--danger" data-act="leave">' + icon('logout') + ' ' + esc(T('app.leaveGroup')) + '</button>'
     }
     html += '</div>'
     document.getElementById('membersBody').innerHTML = html

@@ -1,4 +1,5 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
+import { videoFileSize } from '#services/video_size'
 import { randomUUID } from 'node:crypto'
 import Room from '#models/room'
 import User from '#models/user'
@@ -111,10 +112,11 @@ export default class RoomsApiController {
   }
 
   /** Serializes a room into the JSON the app consumes (filenames + computed). */
-  private serialize(room: Room) {
+  private async serialize(room: Room) {
     return {
       ...room.serialize(),
       viewerCount: getViewerCount(room.slug),
+      videoSize: await videoFileSize(room.videoFilename),
     }
   }
 
@@ -138,7 +140,7 @@ export default class RoomsApiController {
     const rooms = await query
     return response.json({
       success: true,
-      data: { rooms: rooms.map((r) => this.serialize(r)) },
+      data: { rooms: await Promise.all(rooms.map((r) => this.serialize(r))) },
     })
   }
 
@@ -146,7 +148,7 @@ export default class RoomsApiController {
   async show(ctx: HttpContext) {
     const room = await findRoomForUser(ctx.params.slug, this.user(ctx))
     if (!room) return roomNotFound(ctx.response)
-    return ctx.response.json({ success: true, data: { room: this.serialize(room) } })
+    return ctx.response.json({ success: true, data: { room: await this.serialize(room) } })
   }
 
   /**
@@ -172,7 +174,7 @@ export default class RoomsApiController {
       await room.save()
       await roomMoved(room.slug, from, groupId)
     }
-    return ctx.response.json({ success: true, data: { room: this.serialize(room) } })
+    return ctx.response.json({ success: true, data: { room: await this.serialize(room) } })
   }
 
   /**
@@ -271,7 +273,7 @@ export default class RoomsApiController {
         return fail('That YouTube link could not be used.')
       }
       setRoomGroup(room.slug, room.groupId)
-      return response.json({ success: true, data: { room: this.serialize(room) } })
+      return response.json({ success: true, data: { room: await this.serialize(room) } })
     }
 
     // ---- live TV (on-device playback) ----------------------------------
@@ -298,7 +300,7 @@ export default class RoomsApiController {
         imdbId: imdbId ?? null,
       })
       setRoomGroup(room.slug, room.groupId)
-      return response.json({ success: true, data: { room: this.serialize(room) } })
+      return response.json({ success: true, data: { room: await this.serialize(room) } })
     }
 
     // ---- play locally (video stays on each viewer's device) ------------
@@ -343,7 +345,7 @@ export default class RoomsApiController {
         imdbId: imdbId ?? null,
       })
       setRoomGroup(room.slug, room.groupId)
-      return response.json({ success: true, data: { room: this.serialize(room) } })
+      return response.json({ success: true, data: { room: await this.serialize(room) } })
     }
 
     // ---- download from a link OR a magnet ------------------------------
@@ -472,7 +474,7 @@ export default class RoomsApiController {
       imdbId: imdbId ?? null,
     })
     setRoomGroup(room.slug, room.groupId)
-    return response.json({ success: true, data: { room: this.serialize(room) } })
+    return response.json({ success: true, data: { room: await this.serialize(room) } })
   }
 
   /**
@@ -536,6 +538,8 @@ export default class RoomsApiController {
         totalBytes: job.totalBytes,
         error: job.error,
         slug,
+        // Episode downloads (POST /api/rooms/:slug/episodes): the new episode.
+        ...(job.episodeId ? { episodeId: job.episodeId } : {}),
       },
     })
   }
