@@ -517,6 +517,7 @@ export function getViewerCount(slug: string): number {
  */
 export function dropRoom(slug: string): void {
   cancelRoomCleanup(slug)
+  liveTalkers.delete(slug)
   rooms.delete(slug)
   positionTouched.delete(slug)
   roomChats.delete(slug)
@@ -696,6 +697,28 @@ function evaluateBufferGate(server: Server, slug: string): void {
   broadcastWaitState(server, slug)
 }
 
+/*
+ * Live talk: who has an open mic per room (socket id → name), so somebody who
+ * joins mid-talk still gets `live_start` and can play the frames that follow.
+ */
+const liveTalkers = new Map<string, Map<string, string>>()
+/** Per-socket frame budget (frames per second window). */
+const liveRate = new Map<string, { windowStart: number; count: number }>()
+const LIVE_MAX_FRAME_BYTES = 8192
+const LIVE_MAX_FRAMES_PER_SEC = 80
+
+function liveTalkersList(slug: string): Array<{ id: string; name: string }> {
+  return [...(liveTalkers.get(slug) ?? new Map()).entries()].map(([id, name]) => ({ id, name }))
+}
+
+/** Close this socket's live mic in `slug` (if open) and tell the room. */
+function endLiveTalk(socket: Socket, slug: string): void {
+  const talkers = liveTalkers.get(slug)
+  if (!talkers?.delete(socket.id)) return
+  if (talkers.size === 0) liveTalkers.delete(slug)
+  socket.to(slug).emit('live_end', { id: socket.id })
+}
+
 /**
  * Takes a socket out of the room it is watching: presence, buffering gate and
  * viewer count are updated for everyone left. Used by `leave_room` and when a
@@ -707,6 +730,7 @@ function leaveCurrentRoom(server: Server, socket: Socket): void {
 
   /* Close any in-flight voice burst for listeners. */
   socket.to(slug).emit('voice_end', { id: socket.id })
+  endLiveTalk(socket, slug)
   /* Drop any lingering "is writing…" bubble this socket left behind. */
   socket.to(slug).emit('typing', { id: socket.id, name: '', typing: false })
 
@@ -827,6 +851,9 @@ function registerHandlers(server: Server, socket: Socket) {
     /* Who may control playback (host-only rooms). */
     const host = await hostInfo(slug)
     socket.emit('room_host', { hostOnly: host.hostOnly, hostUserIds: host.hosts })
+
+    /* Open live mics, so a late joiner hears the talk already in progress. */
+    socket.emit('live_talkers', { items: liveTalkersList(slug) })
 
     /* A running ready check. */
     const ready = readyPayload(slug)
@@ -1217,6 +1244,49 @@ function registerHandlers(server: Server, socket: Socket) {
   })
 
   /*
+   * --------------------------------------------------------------------
+   * Live talk (real-time, like a call)
+   * --------------------------------------------------------------------
+   * Separate from push-to-talk clips (`voice_*`) and voice messages. While a
+   * mic is open the sender streams raw audio frames — PCM 16-bit little-endian,
+   * mono, 16 kHz, ~40 ms each — and the server relays each frame immediately.
+   * Frames are `volatile`: a listener that falls behind drops audio instead of
+   * queueing it, so the talk stays live.
+   */
+  socket.on('live_start', () => {
+    const slug = socket.data.roomSlug
+    if (typeof slug !== 'string' || slug.length === 0 || !socket.rooms.has(slug)) return
+    const name = typeof socket.data.displayName === 'string' ? socket.data.displayName : ''
+    let talkers = liveTalkers.get(slug)
+    if (!talkers) {
+      talkers = new Map()
+      liveTalkers.set(slug, talkers)
+    }
+    talkers.set(socket.id, name)
+    socket.to(slug).emit('live_start', { id: socket.id, name })
+  })
+
+  socket.on('live_frame', (frame: unknown) => {
+    const slug = socket.data.roomSlug
+    if (typeof slug !== 'string' || slug.length === 0) return
+    if (!liveTalkers.get(slug)?.has(socket.id)) return
+    const size =
+      frame instanceof ArrayBuffer ? frame.byteLength : ArrayBuffer.isView(frame) ? frame.byteLength : -1
+    if (size <= 0 || size > LIVE_MAX_FRAME_BYTES) return
+    const now = Date.now()
+    const rate = liveRate.get(socket.id)
+    if (!rate || now - rate.windowStart >= 1000) liveRate.set(socket.id, { windowStart: now, count: 1 })
+    else if (++rate.count > LIVE_MAX_FRAMES_PER_SEC) return
+    socket.to(slug).volatile.compress(false).emit('live_frame', { id: socket.id, data: frame })
+  })
+
+  socket.on('live_end', () => {
+    const slug = socket.data.roomSlug
+    if (typeof slug !== 'string' || slug.length === 0) return
+    endLiveTalk(socket, slug)
+  })
+
+  /*
    * A listener opened (played) a voice message. Relay a read receipt back to the
    * room tagged with the original `clipId`, so the sender's bubble can flip to
    * "read" once anyone in the room has listened.
@@ -1417,6 +1487,8 @@ function registerHandlers(server: Server, socket: Socket) {
      * listener can tear the playback pipeline down cleanly.
      */
     socket.to(slug).emit('voice_end', { id: socket.id })
+    endLiveTalk(socket, slug)
+    liveRate.delete(socket.id)
     /* Clear any "is writing…" bubble so a disconnect mid-typing doesn't stick. */
     socket.to(slug).emit('typing', { id: socket.id, name: '', typing: false })
 

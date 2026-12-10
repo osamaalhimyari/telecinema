@@ -1,4 +1,3 @@
-import { getSetting } from '#services/app_settings'
 import AppVersion from '#models/app_version'
 import { inspectApk } from '#services/apk_inspector'
 import { io } from '#start/socket'
@@ -67,14 +66,6 @@ export default class AppVersionsController {
       info = await inspectApk(apk.tmpPath)
     } catch {
       return fail('Could not read the APK. Is it a valid Android build?')
-    }
-
-    // Guard against publishing a build for the wrong app.
-    const expectedPackage = await getSetting<string>('app', 'android_package')
-    if (expectedPackage && info.packageName !== expectedPackage) {
-      return fail(
-        `APK package "${info.packageName}" does not match the expected "${expectedPackage}".`
-      )
     }
 
     // Reject only an exact duplicate (same name AND code). Different builds may

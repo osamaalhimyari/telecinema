@@ -84,7 +84,7 @@
     },
   })
 
-  /** True while this client is holding the push-to-talk button. */
+  /** True while this client's live microphone is on (mic button toggled on). */
   var isTalking = false
 
   /**
@@ -3637,7 +3637,8 @@
         break
       case 'm':
       case 'M':
-        micBtn.click()
+        // A held key auto-repeats: toggle once per press.
+        if (!e.repeat) micBtn.click()
         break
       case 'd':
       case 'D':
@@ -3937,11 +3938,12 @@
   function hideControls() {
     // While touch-locked the bars stay up so the unlock button is reachable.
     if (touchLocked) return
-    // Hide on inactivity regardless of play state; never while talking. For
+    // Hide on inactivity regardless of play state (also while the mic is on:
+    // it is a toggle and may stay on all film). For
     // external rooms the iframe swallows every `mousemove` over its
     // surface, so a hidden bar could not be brought back without a tap on
     // the (invisible) bar zone itself. Keep the bar up there.
-    if (!isTalking && !isExternal) player.classList.add('is-idle')
+    if (!isExternal) player.classList.add('is-idle')
   }
 
   function scheduleControlsHide() {
@@ -4037,186 +4039,624 @@
   scheduleControlsHide()
 
   /* ------------------------------------------------------------------------
-     Push-to-talk voice — hold the mic button to broadcast your microphone to
-     everyone else in the room; release it to stop. Audio is streamed in small
-     encoded chunks over the existing socket and played back through the
-     MediaSource API. It is fully independent of video synchronization.
+     Voice in the room — two independent paths:
+
+     1. Live talk (the mic button). One press turns the microphone on, the
+        next turns it off, like a call. While on, the mic is captured through
+        Web Audio, resampled to 16 kHz mono and streamed as raw PCM frames
+        (16-bit LE, 640 samples = 40 ms) over the socket: `live_start`, then
+        `live_frame` per frame, then `live_end`. Listeners keep a short jitter
+        buffer per speaker and mix everyone into one shared AudioContext.
+
+     2. Old push-to-talk clips (`voice_start/chunk/end`). Older app builds
+        still send them; they are received and played exactly as before. The
+        mic button no longer sends them. Voice messages in chat are separate.
      ------------------------------------------------------------------------ */
+
+  /* Self-contained helpers. They are also copied (via toString) into the
+     AudioWorklet module, so they must not use anything outside themselves. */
+
+  /**
+   * Mono float samples at `inRate` → Int16 frames of `frameLen` samples at
+   * `outRate`. Each output sample is the average of the input samples in its
+   * step (a cheap anti-alias filter); the fractional phase carries across
+   * calls, so non-integer ratios (44.1 kHz → 16 kHz) stay in time.
+   */
+  function createLiveDownsampler(inRate, outRate, frameLen, onFrame) {
+    var step = inRate / outRate
+    var acc = 0
+    var n = 0
+    var phase = 0
+    var frame = new Int16Array(frameLen)
+    var fi = 0
+    return function (input) {
+      for (var i = 0; i < input.length; i++) {
+        acc += input[i]
+        n++
+        phase += 1
+        if (phase >= step) {
+          phase -= step
+          var v = acc / n
+          acc = 0
+          n = 0
+          if (v > 1) v = 1
+          else if (v < -1) v = -1
+          frame[fi++] = v < 0 ? Math.round(v * 32768) : Math.round(v * 32767)
+          if (fi === frameLen) {
+            onFrame(frame)
+            frame = new Int16Array(frameLen)
+            fi = 0
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Per-speaker jitter buffers + mixer. `push` adds 16 kHz float samples for
+   * a speaker; `process` fills one output block at `outRate` with every
+   * speaker summed and clamped.
+   *  - A speaker starts playing once ~100 ms is buffered (or after waiting
+   *    ~120 ms, so a short word still plays).
+   *  - Backlog over ~300 ms drops the oldest audio down to ~120 ms (stay live).
+   *  - Running dry plays silence and re-primes.
+   */
+  function createLiveMixer(outRate) {
+    var IN_RATE = 16000
+    var CAP = 8192 // ring size per speaker (~512 ms)
+    var PRIME = 1600 // 100 ms
+    var MAX = 4800 // 300 ms
+    var KEEP = 1920 // 120 ms
+    var FLUSH = Math.round(outRate * 0.12)
+    var step = IN_RATE / outRate
+    var speakers = {}
+
+    function speaker(id) {
+      var s = speakers[id]
+      if (!s) {
+        s = speakers[id] = { buf: new Float32Array(CAP), r: 0, count: 0, frac: 0, primed: false, wait: 0, ended: false }
+      }
+      return s
+    }
+
+    return {
+      push: function (id, pcm) {
+        var s = speaker(id)
+        s.ended = false
+        for (var i = 0; i < pcm.length; i++) {
+          if (s.count === CAP) {
+            s.r = (s.r + 1) % CAP
+            s.count--
+          }
+          s.buf[(s.r + s.count) % CAP] = pcm[i]
+          s.count++
+        }
+        if (s.count > MAX) {
+          s.r = (s.r + (s.count - KEEP)) % CAP
+          s.count = KEEP
+          s.frac = 0
+        }
+      },
+      end: function (id) {
+        if (speakers[id]) speakers[id].ended = true
+      },
+      clear: function () {
+        speakers = {}
+      },
+      process: function (out) {
+        var len = out.length
+        var i
+        for (i = 0; i < len; i++) out[i] = 0
+        for (var id in speakers) {
+          var s = speakers[id]
+          if (!s.primed) {
+            if (s.count === 0) {
+              s.wait = 0
+              if (s.ended) delete speakers[id]
+              continue
+            }
+            s.wait += len
+            if (s.count < PRIME && s.wait < FLUSH && !s.ended) continue
+            s.primed = true
+            s.wait = 0
+          }
+          for (i = 0; i < len; i++) {
+            if (s.count === 0) {
+              // Ran dry: the rest is silence; buffer up again before playing.
+              s.primed = false
+              s.frac = 0
+              break
+            }
+            var a = s.buf[s.r]
+            var b = s.count > 1 ? s.buf[(s.r + 1) % CAP] : a
+            out[i] += a + (b - a) * s.frac
+            s.frac += step
+            while (s.frac >= 1 && s.count > 0) {
+              s.frac -= 1
+              s.r = (s.r + 1) % CAP
+              s.count--
+            }
+          }
+          if (s.ended && s.count === 0) delete speakers[id]
+        }
+        for (i = 0; i < len; i++) {
+          if (out[i] > 1) out[i] = 1
+          else if (out[i] < -1) out[i] = -1
+        }
+      },
+    }
+  }
 
   function setupVoice() {
     if (!micBtn) return
 
-    var hasGetUserMedia = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
-    var hasMediaRecorder = typeof window.MediaRecorder !== 'undefined'
-    var hasMediaSource = typeof window.MediaSource !== 'undefined'
+    var LIVE_RATE = 16000
+    var LIVE_FRAME = 640 // samples per frame (40 ms)
+    var GATE_RMS = 0.008 // ~ -42 dBFS: below this a frame counts as silence
+    var GATE_HANGOVER = 10 // keep sending 10 silent frames (400 ms) after voice
 
-    // Pick a recording format this browser can produce.
-    // MP4/AAC first: the app can play it. Browsers without it fall back to webm.
-    var MIME_CANDIDATES = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm']
-    var recordMime = ''
-    if (hasMediaRecorder) {
-      for (var i = 0; i < MIME_CANDIDATES.length; i++) {
-        if (window.MediaRecorder.isTypeSupported(MIME_CANDIDATES[i])) {
-          recordMime = MIME_CANDIDATES[i]
-          break
+    var AC = window.AudioContext || window.webkitAudioContext
+
+    /* ---- One shared AudioContext (capture + playback) -------------------- */
+
+    var actx = null
+    function audioCtx() {
+      if (!actx && AC) {
+        try {
+          actx = new AC()
+        } catch (e) {
+          actx = null
         }
       }
+      return actx
+    }
+    function resumeAudio() {
+      var c = audioCtx()
+      if (c && c.state === 'suspended' && c.resume) {
+        var p = c.resume()
+        if (p && p.catch) p.catch(function () {})
+      }
+    }
+    // Browsers start audio only after a user gesture: resume on any of them
+    // (also after the OS suspends it). Until then live audio is skipped.
+    ;['pointerdown', 'keydown', 'touchend'].forEach(function (type) {
+      document.addEventListener(type, resumeAudio, true)
+    })
+
+    var WORKLET_SRC =
+      createLiveDownsampler.toString() +
+      '\n' +
+      createLiveMixer.toString() +
+      '\n' +
+      'class TcLiveCapture extends AudioWorkletProcessor {\n' +
+      '  constructor(options) {\n' +
+      '    super()\n' +
+      '    var port = this.port\n' +
+      '    var o = options.processorOptions\n' +
+      '    this.ds = createLiveDownsampler(sampleRate, o.outRate, o.frameLen, function (f) { port.postMessage(f.buffer, [f.buffer]) })\n' +
+      '  }\n' +
+      '  process(inputs) {\n' +
+      '    var ch = inputs[0] && inputs[0][0]\n' +
+      '    if (ch) this.ds(ch)\n' +
+      '    return true\n' +
+      '  }\n' +
+      '}\n' +
+      "registerProcessor('tc-live-capture', TcLiveCapture)\n" +
+      'class TcLiveMix extends AudioWorkletProcessor {\n' +
+      '  constructor() {\n' +
+      '    super()\n' +
+      '    var m = (this.mix = createLiveMixer(sampleRate))\n' +
+      '    this.port.onmessage = function (e) {\n' +
+      '      var d = e.data\n' +
+      "      if (d.t === 'push') m.push(d.id, d.pcm)\n" +
+      "      else if (d.t === 'end') m.end(d.id)\n" +
+      "      else if (d.t === 'clear') m.clear()\n" +
+      '    }\n' +
+      '  }\n' +
+      '  process(inputs, outputs) {\n' +
+      '    var out = outputs[0]\n' +
+      '    if (out && out[0]) {\n' +
+      '      this.mix.process(out[0])\n' +
+      '      for (var c = 1; c < out.length; c++) out[c].set(out[0])\n' +
+      '    }\n' +
+      '    return true\n' +
+      '  }\n' +
+      '}\n' +
+      "registerProcessor('tc-live-mix', TcLiveMix)\n"
+
+    var workletPromise = null
+    // Resolves when both processors are registered; rejects when AudioWorklet
+    // is missing or the Blob module is blocked (callers fall back to
+    // ScriptProcessorNode).
+    function loadWorklet(c) {
+      if (!c.audioWorklet || typeof window.AudioWorkletNode === 'undefined') {
+        return Promise.reject(new Error('no AudioWorklet'))
+      }
+      if (!workletPromise) {
+        var url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }))
+        workletPromise = c.audioWorklet.addModule(url)
+        var revoke = function () {
+          URL.revokeObjectURL(url)
+        }
+        workletPromise.then(revoke, revoke)
+      }
+      return workletPromise
     }
 
-    if (!hasGetUserMedia || !hasMediaRecorder || !hasMediaSource || !recordMime) {
+    /* ---- Sending: live microphone ---------------------------------------- */
+
+    var canTalk = !!(AC && navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+    var cap = null // open capture graph: { stream, source, node, sink }
+    var capGen = 0 // bumps on every on/off, so late promises drop out
+    var liveAnnounced = false // `live_start` sent on this connection
+    var silentFrames = GATE_HANGOVER + 1
+    var lastFrame = null // the frame before voice returned (sent as lead-in)
+
+    function setMicUi(on) {
+      micBtn.classList.toggle('is-talking', on)
+      micBtn.setAttribute('aria-pressed', on ? 'true' : 'false')
+    }
+
+    if (!canTalk) {
       micBtn.disabled = true
       micBtn.title = T('room.voiceUnsupported')
-      return
+    } else {
+      setMicUi(false)
     }
 
-    /* ---- Sending: capture and stream the local microphone --------------- */
-
-    var micStream = null
-    var recorder = null
-    var micLoadingEl = null
-
-    function showMicLoading() {
-      if (micLoadingEl) return
-      micLoadingEl = document.createElement('div')
-      micLoadingEl.className = 'mic-loading'
-      micLoadingEl.innerHTML =
-        '<svg class="mic-loading-ring" viewBox="0 0 40 40"><circle class="mic-loading-track" cx="20" cy="20" r="17" fill="none" stroke-width="3"/><circle class="mic-loading-fill" cx="20" cy="20" r="17" fill="none" stroke-width="3" stroke-dasharray="106.8" stroke-dashoffset="106.8"/></svg><span class="mic-loading-count">0</span>'
-      micBtn.appendChild(micLoadingEl)
-      var count = 0
-      var interval = setInterval(function () {
-        count++
-        var label = micLoadingEl && micLoadingEl.querySelector('.mic-loading-count')
-        if (label) label.textContent = count
-        var fill = micLoadingEl && micLoadingEl.querySelector('.mic-loading-fill')
-        if (fill) {
-          var dash = Math.max(0, 106.8 - (count / 60) * 106.8)
-          fill.style.strokeDashoffset = String(dash)
-        }
-        if (count >= 60) clearInterval(interval)
-      }, 100)
-      micLoadingEl._interval = interval
+    function stopStream(stream) {
+      if (!stream) return
+      stream.getTracks().forEach(function (t) {
+        t.stop()
+      })
     }
 
-    function hideMicLoading() {
-      if (micLoadingEl) {
-        clearInterval(micLoadingEl._interval)
-        micLoadingEl.remove()
-        micLoadingEl = null
+    function announceLive() {
+      if (!isTalking || !cap || !cap.node || !socket.connected) return
+      socket.emit('live_start')
+      liveAnnounced = true
+      silentFrames = GATE_HANGOVER + 1
+      lastFrame = null
+    }
+
+    // Plain emit (a volatile one is discarded while the transport is busy,
+    // e.g. the second of two frames sent in the same tick). To stay live on a
+    // slow uplink, skip the frame once ~320 ms is already waiting to go out.
+    function sendFrame(buf) {
+      var engine = socket.io && socket.io.engine
+      if (engine && engine.writeBuffer && engine.writeBuffer.length > 8) return
+      try {
+        socket.emit('live_frame', buf)
+      } catch (e) {}
+    }
+
+    // One 640-sample Int16 frame from the capture node.
+    function onLiveFrame(buf) {
+      if (!liveAnnounced || !socket.connected || !buf || buf.byteLength !== LIVE_FRAME * 2) return
+      var s = new Int16Array(buf)
+      var sum = 0
+      for (var i = 0; i < s.length; i++) sum += s[i] * s[i]
+      var rms = Math.sqrt(sum / s.length) / 32768
+      if (rms >= GATE_RMS) {
+        // Voice (again): send the quiet frame just before it too, so the
+        // start of the word is not clipped.
+        if (silentFrames > GATE_HANGOVER && lastFrame) sendFrame(lastFrame)
+        silentFrames = 0
+      } else {
+        silentFrames++
       }
+      if (silentFrames > GATE_HANGOVER) {
+        lastFrame = buf
+        return
+      }
+      lastFrame = null
+      sendFrame(buf)
     }
 
-    function startTalking(e) {
-      if (isTalking) return
-      isTalking = true
-      micBtn.classList.add('is-talking')
-      showControls()
-      showMicLoading()
-      if (e && e.pointerId != null && micBtn.setPointerCapture) {
+    function closeCapture() {
+      var c = cap
+      cap = null
+      if (!c) return
+      try {
+        c.source.disconnect()
+      } catch (e) {}
+      if (c.node) {
         try {
-          micBtn.setPointerCapture(e.pointerId)
-        } catch (err) {
-          /* capture unavailable — pointerup on the button still works */
-        }
+          c.node.disconnect()
+        } catch (e) {}
+        if (c.node.port) c.node.port.onmessage = null
+        c.node.onaudioprocess = null
       }
+      try {
+        c.sink.disconnect()
+      } catch (e) {}
+      stopStream(c.stream)
+    }
 
-      navigator.mediaDevices
-        .getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
-        .then(function (stream) {
-          // The button may have been released while permission was pending.
-          if (!isTalking) {
-            stream.getTracks().forEach(function (t) {
-              t.stop()
-            })
-            return
+    function openCapture(stream) {
+      var ctx = audioCtx()
+      var c = { stream: stream, source: ctx.createMediaStreamSource(stream), node: null, sink: ctx.createGain() }
+      cap = c
+      // Keeps the capture node pulled by the graph without playing the mic back.
+      c.sink.gain.value = 0
+      c.sink.connect(ctx.destination)
+      stream.getAudioTracks().forEach(function (t) {
+        t.addEventListener('ended', function () {
+          if (cap === c) stopLive()
+        })
+      })
+
+      return loadWorklet(ctx)
+        .then(function () {
+          if (cap !== c) return
+          var node = new AudioWorkletNode(ctx, 'tc-live-capture', {
+            numberOfInputs: 1,
+            numberOfOutputs: 1,
+            outputChannelCount: [1],
+            channelCount: 1,
+            channelCountMode: 'explicit',
+            processorOptions: { outRate: LIVE_RATE, frameLen: LIVE_FRAME },
+          })
+          node.port.onmessage = function (e) {
+            if (cap === c) onLiveFrame(e.data)
           }
-
-          micStream = stream
-          recorder = new MediaRecorder(stream, { mimeType: recordMime })
-
-          var firstChunk = true
-          recorder.ondataavailable = function (ev) {
-            if (firstChunk) {
-              firstChunk = false
-              hideMicLoading()
-            }
-            if (ev.data && ev.data.size > 0) socket.emit('voice_chunk', ev.data)
-          }
-          recorder.onstop = function () {
-            socket.emit('voice_end')
-            if (micStream) {
-              micStream.getTracks().forEach(function (t) {
-                t.stop()
-              })
-              micStream = null
-            }
-          }
-
-          socket.emit('voice_start', { mimeType: recordMime })
-          recorder.start(200) // emit an audio chunk roughly every 200ms
+          c.node = node
         })
         .catch(function () {
-          // No microphone or permission denied — reset the button.
-          hideMicLoading()
-          isTalking = false
-          micBtn.classList.remove('is-talking')
-          micBtn.title = T('app.micPermissionDenied')
-          scheduleControlsHide()
+          if (cap !== c) return
+          var ds = createLiveDownsampler(ctx.sampleRate, LIVE_RATE, LIVE_FRAME, function (f) {
+            onLiveFrame(f.buffer)
+          })
+          var sp = ctx.createScriptProcessor(1024, 1, 1)
+          sp.onaudioprocess = function (e) {
+            if (cap === c) ds(e.inputBuffer.getChannelData(0))
+          }
+          c.node = sp
+        })
+        .then(function () {
+          if (cap !== c || !c.node) return
+          c.source.connect(c.node)
+          c.node.connect(c.sink)
+          announceLive()
         })
     }
 
-    function stopTalking() {
-      if (!isTalking) return
+    function startLive() {
+      if (isTalking || !canTalk) return
+      isTalking = true
+      setMicUi(true)
+      scheduleControlsHide() // show the bar briefly, so a key press is visible
+      resumeAudio() // inside the click, so the browser allows it
+      var gen = ++capGen
+      navigator.mediaDevices
+        .getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
+        .then(function (stream) {
+          // Turned off again while the permission prompt was open.
+          if (!isTalking || gen !== capGen) return stopStream(stream)
+          return openCapture(stream)
+        })
+        .catch(function () {
+          if (gen !== capGen) return
+          stopLive()
+          if (window.showToast) showToast(T('app.micPermissionDenied'), 'error')
+        })
+    }
+
+    function stopLive() {
+      capGen++
       isTalking = false
-      micBtn.classList.remove('is-talking')
-      hideMicLoading()
+      setMicUi(false)
       scheduleControlsHide()
-
-      if (recorder && recorder.state !== 'inactive') {
-        // Fires a final `dataavailable`, then `onstop` (emits voice_end).
-        recorder.stop()
-      } else if (micStream) {
-        // Released before the recorder started (during the permission prompt).
-        micStream.getTracks().forEach(function (t) {
-          t.stop()
-        })
-        micStream = null
-      }
-      recorder = null
+      if (liveAnnounced && socket.connected) socket.emit('live_end')
+      liveAnnounced = false
+      lastFrame = null
+      closeCapture()
     }
 
-    micBtn.addEventListener('pointerdown', function (e) {
-      e.preventDefault()
-      startTalking(e)
-    })
-    micBtn.addEventListener('pointerup', stopTalking)
-    micBtn.addEventListener('pointercancel', stopTalking)
-    micBtn.addEventListener('lostpointercapture', stopTalking)
-    // Safety net: release the mic if the window loses focus while held.
-    window.addEventListener('blur', stopTalking)
-    // Keyboard (Shift+1): toggle talking on / off instead of holding.
-    micBtn.addEventListener('wp-mic-toggle', function () {
-      if (isTalking) stopTalking()
-      else startTalking()
+    function toggleLive() {
+      if (micBtn.disabled) return
+      if (isTalking) stopLive()
+      else startLive()
+    }
+
+    // Click, the M key (micBtn.click()) and Shift+1 ('wp-mic-toggle') all toggle.
+    micBtn.addEventListener('click', toggleLive)
+    micBtn.addEventListener('wp-mic-toggle', toggleLive)
+    // Leaving the page closes the mic.
+    window.addEventListener('pagehide', function () {
+      if (isTalking) stopLive()
     })
 
-    /* ---- Receiving: play remote speakers through MediaSource ------------ */
+    /* ---- Receiving: who is talking (live + old clips) -------------------- */
 
-    var voicePlayers = {} // speaker socket id -> playback pipeline
+    var voicePlayers = {} // old clips: speaker socket id -> playback pipeline
+    var liveSpeakers = {} // live talk: socket id -> { name, speaking, timer }
 
     function refreshIndicator() {
-      var ids = Object.keys(voicePlayers)
-      Room.emit('speakers', ids)
-      voiceIndicator.classList.toggle('is-visible', ids.length > 0)
-      if (ids.length === 0) {
-        if (voiceSpeakerName) voiceSpeakerName.textContent = ''
-      } else if (ids.length === 1) {
-        if (voiceSpeakerName) voiceSpeakerName.textContent = voicePlayers[ids[0]].name + ' ' + T('app.speaking')
-      } else if (ids.length === 2) {
-        if (voiceSpeakerName) voiceSpeakerName.textContent = T('room.twoSpeaking', { a: voicePlayers[ids[0]].name, b: voicePlayers[ids[1]].name })
+      var list = []
+      Object.keys(voicePlayers).forEach(function (id) {
+        list.push({ id: id, name: voicePlayers[id].name })
+      })
+      Object.keys(liveSpeakers).forEach(function (id) {
+        if (liveSpeakers[id].speaking && !voicePlayers[id]) list.push({ id: id, name: liveSpeakers[id].name })
+      })
+      Room.emit(
+        'speakers',
+        list.map(function (s) {
+          return s.id
+        })
+      )
+      voiceIndicator.classList.toggle('is-visible', list.length > 0)
+      if (!voiceSpeakerName) return
+      if (list.length === 0) {
+        voiceSpeakerName.textContent = ''
+      } else if (list.length === 1) {
+        voiceSpeakerName.textContent = list[0].name + ' ' + T('app.speaking')
+      } else if (list.length === 2) {
+        voiceSpeakerName.textContent = T('room.twoSpeaking', { a: list[0].name, b: list[1].name })
       } else {
-        if (voiceSpeakerName) voiceSpeakerName.textContent = T('room.othersSpeaking', { name: voicePlayers[ids[0]].name, n: ids.length - 1 })
+        voiceSpeakerName.textContent = T('room.othersSpeaking', { name: list[0].name, n: list.length - 1 })
       }
     }
+
+    /* ---- Receiving: live talk -------------------------------------------- */
+
+    var mixPost = null // function (msg, transfer) once the mixer runs
+    var mixStarting = false
+    var mixScript = null // keeps the ScriptProcessor fallback alive
+
+    function ensureMixer() {
+      if (mixPost || mixStarting) return
+      var ctx = audioCtx()
+      if (!ctx) return
+      mixStarting = true
+      loadWorklet(ctx)
+        .then(function () {
+          var node = new AudioWorkletNode(ctx, 'tc-live-mix', {
+            numberOfInputs: 0,
+            numberOfOutputs: 1,
+            outputChannelCount: [1],
+          })
+          node.connect(ctx.destination)
+          mixPost = function (msg, transfer) {
+            node.port.postMessage(msg, transfer || [])
+          }
+        })
+        .catch(function () {
+          var mix = createLiveMixer(ctx.sampleRate)
+          mixScript = ctx.createScriptProcessor(1024, 1, 1)
+          mixScript.onaudioprocess = function (e) {
+            mix.process(e.outputBuffer.getChannelData(0))
+          }
+          mixScript.connect(ctx.destination)
+          mixPost = function (msg) {
+            if (msg.t === 'push') mix.push(msg.id, msg.pcm)
+            else if (msg.t === 'end') mix.end(msg.id)
+            else if (msg.t === 'clear') mix.clear()
+          }
+        })
+        .then(function () {
+          mixStarting = false
+        })
+    }
+
+    function presenceName(id) {
+      for (var i = 0; i < currentUsers.length; i++) {
+        if (currentUsers[i] && currentUsers[i].id === id && currentUsers[i].name) return currentUsers[i].name
+      }
+      return T('app.anonymous')
+    }
+
+    // Idempotent: a repeated live_start (or live_talkers) never resets audio.
+    function liveSpeaker(id, name) {
+      var s = liveSpeakers[id]
+      if (!s) s = liveSpeakers[id] = { name: name || presenceName(id), speaking: false, timer: null }
+      else if (name) s.name = name
+      return s
+    }
+
+    // "Speaking" follows the frames (the sender stops them in silence), so
+    // an always-on mic does not show "X speaking" all film long.
+    function markSpeaking(id, s) {
+      clearTimeout(s.timer)
+      s.timer = setTimeout(function () {
+        if (liveSpeakers[id] !== s) return
+        s.speaking = false
+        refreshIndicator()
+      }, 600)
+      if (!s.speaking) {
+        s.speaking = true
+        refreshIndicator()
+      }
+    }
+
+    function removeLiveSpeaker(id) {
+      var s = liveSpeakers[id]
+      if (!s) return
+      clearTimeout(s.timer)
+      delete liveSpeakers[id]
+      if (mixPost) mixPost({ t: 'end', id: id })
+      if (s.speaking) refreshIndicator()
+    }
+
+    // Int16 LE bytes → Float32 samples (works for any byte offset).
+    function pcmToFloat(bytes) {
+      var n = bytes.length >> 1
+      var out = new Float32Array(n)
+      for (var i = 0; i < n; i++) {
+        var v = bytes[2 * i] | (bytes[2 * i + 1] << 8)
+        if (v >= 0x8000) v -= 0x10000
+        out[i] = v / 32768
+      }
+      return out
+    }
+
+    function playLiveFrame(id, data) {
+      var bytes = null
+      if (data instanceof ArrayBuffer) bytes = new Uint8Array(data)
+      else if (ArrayBuffer.isView(data)) bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+      else if (Array.isArray(data)) bytes = new Uint8Array(data)
+      if (!bytes || bytes.length < 2) return
+      var ctx = actx
+      // Not unlocked yet (no gesture): skip quietly; the next gesture resumes.
+      if (!ctx || ctx.state !== 'running') return
+      ensureMixer()
+      if (!mixPost) return
+      var pcm = pcmToFloat(bytes)
+      mixPost({ t: 'push', id: id, pcm: pcm }, [pcm.buffer])
+    }
+
+    socket.on('live_start', function (data) {
+      if (!data || typeof data.id !== 'string' || data.id === socket.id) return
+      liveSpeaker(data.id, data.name)
+      // Get the audio path ready before the first frame, if already unlocked.
+      if (actx && actx.state === 'running') ensureMixer()
+    })
+
+    socket.on('live_talkers', function (data) {
+      var items = data && Array.isArray(data.items) ? data.items : []
+      items.forEach(function (it) {
+        if (it && typeof it.id === 'string' && it.id !== socket.id) liveSpeaker(it.id, it.name)
+      })
+      // Sent right after every (re)join: announce our open mic again.
+      if (isTalking) announceLive()
+    })
+
+    socket.on('live_frame', function (data) {
+      if (!data || typeof data.id !== 'string' || data.id === socket.id) return
+      var id = data.id
+      // Unknown id (missed live_start): create the speaker on the fly.
+      var s = liveSpeaker(id)
+      markSpeaking(id, s)
+      if (typeof Blob !== 'undefined' && data.data instanceof Blob) {
+        data.data.arrayBuffer().then(function (buf) {
+          if (liveSpeakers[id]) playLiveFrame(id, buf)
+        })
+      } else {
+        playLiveFrame(id, data.data)
+      }
+    })
+
+    socket.on('live_end', function (data) {
+      if (!data || typeof data.id !== 'string') return
+      removeLiveSpeaker(data.id)
+    })
+
+    socket.on('disconnect', function () {
+      // Socket ids change on reconnect: drop every remote live speaker. Our
+      // own mic stays on; `live_talkers` after the rejoin re-announces it.
+      liveAnnounced = false
+      Object.keys(liveSpeakers).forEach(function (id) {
+        clearTimeout(liveSpeakers[id].timer)
+      })
+      liveSpeakers = {}
+      if (mixPost) mixPost({ t: 'clear' })
+      refreshIndicator()
+    })
+
+    /* ---- Receiving: old push-to-talk clips (unchanged) ------------------- */
+
+    if (typeof window.MediaSource === 'undefined') return
 
     function pump(id) {
       var p = voicePlayers[id]
@@ -5158,7 +5598,8 @@
      ------------------------------------------------------------------------ */
 
   var SHIFT_ACTIONS = {
-    Digit1: function () {
+    Digit1: function (e) {
+      if (e && e.repeat) return // a held key would toggle the mic on and off
       var mic = document.getElementById('micBtn')
       if (mic) mic.dispatchEvent(new Event('wp-mic-toggle'))
     },
@@ -5185,7 +5626,7 @@
     if (chat && chat.classList.contains('is-open')) return
     if (document.querySelector('.modal[aria-hidden="false"], .modal.is-open')) return
     e.preventDefault()
-    if (typeof action === 'function') return action()
+    if (typeof action === 'function') return action(e)
     var ids = Array.isArray(action) ? action : [action]
     for (var i = 0; i < ids.length; i++) {
       var btn = document.getElementById(ids[i])

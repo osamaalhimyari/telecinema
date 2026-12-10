@@ -1,0 +1,123 @@
+@admin.shell({ title: 'Send notification', active: 'notifications' })
+  @if(status !== 'ok')
+    <div class="notice notice-warn">
+      <strong>{{ status === 'disabled' ? 'Notifications are turned off.' : 'Notifications are not configured.' }}</strong>
+      <a href="/admin/settings#notifications">Open settings</a>
+    </div>
+  @end
+
+  <div class="compose">
+    <form class="admin-card compose-form" method="POST" action="/admin/notifications" id="composeForm">
+      {{ csrfField() }}
+
+      <section class="form-section">
+        <h3 class="section-title">Audience</h3>
+        @let(aud = old('audience') || 'all')
+        <div class="segmented" role="radiogroup" aria-label="Audience">
+          <label><input type="radio" name="audience" value="all" {{ aud === 'all' ? 'checked' : '' }} /><span>Everyone</span></label>
+          <label><input type="radio" name="audience" value="group" {{ aud === 'group' ? 'checked' : '' }} /><span>Group</span></label>
+          <label><input type="radio" name="audience" value="user" {{ aud === 'user' ? 'checked' : '' }} /><span>One user</span></label>
+        </div>
+
+        <div class="field" data-audience="group" {{ aud === 'group' ? '' : 'hidden' }}>
+          <label class="field-label" for="group_id">Group</label>
+          <select class="input" id="group_id" name="group_id">
+            <option value="">Choose a group</option>
+            @each(g in groups)
+              <option value="{{ g.id }}" {{ String(old('group_id')) === String(g.id) ? 'selected' : '' }}>{{ g.name }}</option>
+            @end
+          </select>
+        </div>
+
+        <div class="field" data-audience="user" {{ aud === 'user' ? '' : 'hidden' }}>
+          <label class="field-label" for="user_id">User</label>
+          <select class="input" id="user_id" name="user_id">
+            <option value="">Choose a user</option>
+            @each(u in users)
+              <option value="{{ u.id }}" {{ String(old('user_id')) === String(u.id) ? 'selected' : '' }}>{{ u.label }}</option>
+            @end
+          </select>
+        </div>
+        <p class="field-hint">{{ deviceCount }} {{ deviceCount === 1 ? 'device is' : 'devices are' }} registered for notifications.</p>
+      </section>
+
+      <section class="form-section">
+        <h3 class="section-title">Message</h3>
+        <div class="field">
+          <label class="field-label" for="title">Title <span class="counter" data-for="title">0/{{ titleMax }}</span></label>
+          <input class="input" id="title" name="title" maxlength="{{ titleMax }}" required value="{{ old('title') || '' }}" />
+        </div>
+        <div class="field">
+          <label class="field-label" for="body">Text <span class="counter" data-for="body">0/{{ bodyMax }}</span></label>
+          <textarea class="input" id="body" name="body" rows="4" maxlength="{{ bodyMax }}">{{ old('body') || '' }}</textarea>
+        </div>
+      </section>
+
+      <section class="form-section">
+        <h3 class="section-title">Options</h3>
+        <div class="field">
+          <label class="field-label" for="image">Image link <span class="muted">optional</span></label>
+          <input class="input" id="image" name="image" type="url" placeholder="https://…" value="{{ old('image') || '' }}" />
+        </div>
+        <div class="field">
+          <label class="field-label" for="room">Open room when pressed <span class="muted">optional</span></label>
+          <select class="input" id="room" name="room">
+            <option value="">No room — open the app</option>
+            @each(r in rooms)
+              <option value="{{ r.slug }}" {{ old('room') === r.slug ? 'selected' : '' }}>{{ r.name }}</option>
+            @end
+          </select>
+        </div>
+      </section>
+
+      <div class="form-footer">
+        <button class="btn btn-primary" type="submit" {{ status === 'ok' ? '' : 'disabled' }}>Send</button>
+      </div>
+    </form>
+
+    <aside class="compose-preview" aria-label="Preview">
+      <div class="preview-label">Preview</div>
+      <div class="push-preview">
+        <div class="push-head">
+          <img src="/icon.png" alt="" class="push-icon" />
+          <span>TeleCinema</span>
+          <span class="push-time">now</span>
+        </div>
+        <div class="push-title" id="pvTitle">Title</div>
+        <div class="push-body" id="pvBody"></div>
+        <img class="push-image" id="pvImage" alt="" hidden />
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    (function () {
+      var form = document.getElementById('composeForm')
+      function sync() {
+        var aud = form.querySelector('input[name=audience]:checked').value
+        form.querySelectorAll('[data-audience]').forEach(function (el) {
+          el.hidden = el.getAttribute('data-audience') !== aud
+        })
+        form.querySelectorAll('.counter').forEach(function (c) {
+          var input = document.getElementById(c.getAttribute('data-for'))
+          c.textContent = input.value.length + '/' + input.maxLength
+        })
+        var t = document.getElementById('title').value.trim()
+        document.getElementById('pvTitle').textContent = t || 'Title'
+        document.getElementById('pvBody').textContent = document.getElementById('body').value.trim()
+        var img = document.getElementById('image').value.trim()
+        var pv = document.getElementById('pvImage')
+        if (/^https:\/\//i.test(img)) { pv.src = img; pv.hidden = false } else { pv.hidden = true; pv.removeAttribute('src') }
+      }
+      document.getElementById('pvImage').addEventListener('error', function () { this.hidden = true })
+      form.addEventListener('input', sync)
+      form.addEventListener('change', sync)
+      form.addEventListener('submit', function () {
+        var btn = form.querySelector('button[type=submit]')
+        btn.disabled = true
+        btn.textContent = 'Sending…'
+      })
+      sync()
+    })()
+  </script>
+@end

@@ -28,5 +28,8 @@
   "unmuteGroup": "Unmute notifications",
   "groupMuted": "Group notifications muted",
   "groupUnmuted": "Group notifications on",
-  "mutedBadge": "Muted"
+  "mutedBadge": "Muted",
+  "invite": "Invite",
+  "groupOptions": "Group options",
+  "inviteOff": "The invite link is off. Create one to let people join."
 }

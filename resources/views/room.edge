@@ -272,7 +272,7 @@
                 <button class="ctrl-btn" id="prevEpBtn" type="button" aria-label="{{ t('room.prevEpisode') }}" title="{{ t('room.prevEpisode') }}" hidden>{{ icon('skip-back') }}</button>
                 <button class="ctrl-btn" id="back10" type="button" aria-label="{{ t('room.back10') }}">« 10s</button>
                 <button class="ctrl-btn" id="playPause" type="button" aria-label="{{ t('room.playPause') }}" title="{{ t('room.playPause') }}">{{ icon('play') }}</button>
-                <button class="ctrl-btn mic-btn" id="micBtn" type="button" aria-label="{{ t('app.holdToTalk') }}" title="{{ t('app.holdToTalk') }} (Shift+1)">{{ icon('mic') }}</button>
+                <button class="ctrl-btn mic-btn" id="micBtn" type="button" aria-pressed="false" aria-label="{{ t('room.micToggle') }}" title="{{ t('room.micToggle') }} (Shift+1)">{{ icon('mic') }}</button>
                 <button class="ctrl-btn" id="fwd10" type="button" aria-label="{{ t('room.fwd10') }}">10s »</button>
                 <button class="ctrl-btn" id="nextEpBtn" type="button" aria-label="{{ t('room.nextEpisode') }}" title="{{ t('room.nextEpisode') }}" hidden>{{ icon('skip-forward') }}</button>
               </div>
@@ -797,7 +797,7 @@
     </script>
     <script src="/js/qr.js?v=1"></script>
     <script src="/js/local_media.js?v=1"></script>
-    <script src="/js/room.js?v=45"></script>
+    <script src="/js/room.js?v=46"></script>
     <script src="/js/room_reactions.js?v=3"></script>
     <script src="/js/room_bookmarks.js?v=3"></script>
     <script src="/js/room_memes.js?v=3"></script>

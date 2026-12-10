@@ -148,9 +148,10 @@ export default class CatalogController {
   async topcinemaMoviePages({ request, response }: HttpContext) {
     const name = String(request.input('name') ?? '').trim()
     const host = String(request.input('host') ?? '').trim()
+    const year = String(request.input('year') ?? '').trim().slice(0, 4)
     if (!name || name.length > 120 || !host) return this.bad(response)
     try {
-      return response.json({ success: true, data: { pages: await topcinemaMoviePages(name, host) } })
+      return response.json({ success: true, data: { pages: await topcinemaMoviePages(name, host, year) } })
     } catch (e) {
       return this.fail(response, e)
     }

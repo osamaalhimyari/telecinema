@@ -119,6 +119,8 @@ export type ScannedRoutes = {
     'admin.rooms.move': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.rooms.unlock': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.rooms.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.notifications.create': { paramsTuple?: []; params?: {} }
+    'admin.notifications.store': { paramsTuple?: []; params?: {} }
     'admin.settings.index': { paramsTuple?: []; params?: {} }
     'admin.settings.update': { paramsTuple: [ParamValue]; params: {'section': ParamValue} }
     'admin.versions.create': { paramsTuple?: []; params?: {} }
@@ -209,6 +211,7 @@ export type ScannedRoutes = {
     'admin.groups.index': { paramsTuple?: []; params?: {} }
     'admin.groups.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.rooms.index': { paramsTuple?: []; params?: {} }
+    'admin.notifications.create': { paramsTuple?: []; params?: {} }
     'admin.settings.index': { paramsTuple?: []; params?: {} }
     'admin.versions.create': { paramsTuple?: []; params?: {} }
     'admin.versions.edit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -280,6 +283,7 @@ export type ScannedRoutes = {
     'admin.groups.index': { paramsTuple?: []; params?: {} }
     'admin.groups.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.rooms.index': { paramsTuple?: []; params?: {} }
+    'admin.notifications.create': { paramsTuple?: []; params?: {} }
     'admin.settings.index': { paramsTuple?: []; params?: {} }
     'admin.versions.create': { paramsTuple?: []; params?: {} }
     'admin.versions.edit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -335,6 +339,7 @@ export type ScannedRoutes = {
     'admin.rooms.move': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.rooms.unlock': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.rooms.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.notifications.store': { paramsTuple?: []; params?: {} }
     'admin.settings.update': { paramsTuple: [ParamValue]; params: {'section': ParamValue} }
     'admin.versions.store': { paramsTuple?: []; params?: {} }
     'admin.versions.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

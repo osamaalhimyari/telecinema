@@ -3,7 +3,7 @@
   <head>
     @include('partials/page_head')
     <title>TeleCinema — {{ t('app.group') }}</title>
-    <link rel="stylesheet" href="/css/groups.css?v=4" />
+    <link rel="stylesheet" href="/css/groups.css?v=5" />
   </head>
   <body class="page-group">
     @let(active = 'groups')
@@ -17,7 +17,13 @@
           <span class="avatar-stack" id="memberAvatars"></span>
           <span id="memberCount"></span>
         </button>
+        <button class="btn" type="button" id="inviteBtn" hidden>{{ icon('link') }} {{ t('groups2.invite') }}</button>
         <button class="btn" type="button" id="muteBtn" aria-pressed="false" aria-label="{{ t('groups2.muteGroup') }}" title="{{ t('groups2.muteGroup') }}" hidden>{{ icon('bell') }}</button>
+        <div class="menu-wrap">
+          <button class="btn" type="button" id="groupMenuBtn" aria-haspopup="menu" aria-expanded="false"
+            aria-label="{{ t('groups2.groupOptions') }}" title="{{ t('groups2.groupOptions') }}" hidden>{{ icon('dots') }}</button>
+          <div class="menu-pop" id="groupMenu" role="menu" hidden></div>
+        </div>
         <a class="btn btn--primary" id="createRoomLink" href="/create?groupId={{ groupId }}">{{ icon('plus') }} {{ t('app.createRoom') }}</a>
       </div>
 
@@ -47,6 +53,14 @@
       <div class="sheet-body" id="membersBody"></div>
     </dialog>
 
+    <dialog class="sheet" id="inviteSheet">
+      <div class="sheet-head">
+        <h2>{{ t('app.inviteMembers') }}</h2>
+        <button class="btn btn--small" type="button" data-close aria-label="{{ t('app.close') }}" title="{{ t('app.close') }}">{{ icon('x') }}</button>
+      </div>
+      <div class="sheet-body" id="inviteBody"></div>
+    </dialog>
+
     <dialog class="sheet" id="promptSheet">
       <form method="dialog" id="promptForm">
         <div class="sheet-head"><h2 id="promptTitle"></h2></div>
@@ -63,6 +77,6 @@
 
     <script src="/socket.io/socket.io.js"></script>
     <script src="/js/qr.js?v=1"></script>
-    <script src="/js/group.js?v=6"></script>
+    <script src="/js/group.js?v=7"></script>
   </body>
 </html>

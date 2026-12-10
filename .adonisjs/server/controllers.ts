@@ -10,6 +10,7 @@ export const controllers = {
     Emojis: () => import('#controllers/admin/emojis_controller'),
     Groups: () => import('#controllers/admin/groups_controller'),
     Memes: () => import('#controllers/admin/memes_controller'),
+    Notifications: () => import('#controllers/admin/notifications_controller'),
     Rooms: () => import('#controllers/admin/rooms_controller'),
     ScraperSites: () => import('#controllers/admin/scraper_sites_controller'),
     Settings: () => import('#controllers/admin/settings_controller'),

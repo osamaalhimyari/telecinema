@@ -1,70 +1,113 @@
 @admin.shell({ title: 'Settings', active: 'settings' })
-  <div class="toolbar">
-    <p class="muted">
-      Project configuration. A saved value wins over <code>.env</code>; an empty field falls back to
-      <code>.env</code>, then to the default. Secret values are never shown again after saving.
-    </p>
-  </div>
-
-  <div class="settings-grid">
-    @each(s in sections)
-      <form id="{{ s.key }}" class="admin-card card-pad" method="POST" action="/admin/settings/{{ s.key }}" enctype="multipart/form-data">
-        {{ csrfField() }}
-        <div class="card-head">
-          <h3 class="card-title">{{ s.title }}</h3>
+  <div class="settings-layout">
+    <nav class="settings-nav" aria-label="Settings sections">
+      @each(s in sections)
+        <a href="#{{ s.key }}" class="settings-nav-link" data-section="{{ s.key }}">
+          <span>{{ s.title }}</span>
           @if(s.enabled !== null)
-            <span class="badge {{ s.enabled ? 'badge-ok' : '' }}">{{ s.enabled ? 'Enabled' : 'Disabled' }}</span>
+            <span class="status-dot {{ s.enabled ? 'is-on' : '' }}" title="{{ s.enabled ? 'Enabled' : 'Disabled' }}"></span>
           @end
-        </div>
-        <p class="muted">{{ s.description }}</p>
+        </a>
+      @end
+      <p class="settings-note">Saved values override <code>.env</code>. Secrets are never shown after saving.</p>
+    </nav>
 
-        @each(f in s.fields)
-          <div class="field">
-            @if(f.type === 'bool')
-              <label class="checkbox">
-                <input type="checkbox" name="{{ f.name }}" value="1" {{ f.checked ? 'checked' : '' }} />
-                {{ f.label }}
-              </label>
-            @else
-              <label class="field-label" for="{{ f.name }}">
-                {{ f.label }}
-                @if(f.fromEnv)
-                  <span class="badge">from .env</span>
-                @end
-                @if((f.type === 'secret' || f.type === 'file') && f.isSaved)
-                  <span class="badge badge-ok">saved</span>
-                @end
-              </label>
-              @if(f.type === 'list')
-                <textarea class="input" id="{{ f.name }}" name="{{ f.name }}" rows="3">{{ f.value }}</textarea>
-              @elseif(f.type === 'secret')
-                <input class="input" id="{{ f.name }}" name="{{ f.name }}" type="password" autocomplete="new-password"
-                  placeholder="{{ f.isSaved ? 'Saved — type to replace' : 'Not set' }}" />
-                @if(f.isSaved)
-                  <label class="checkbox"><input type="checkbox" name="{{ f.name }}__clear" value="1" /> Clear</label>
-                @end
-              @elseif(f.type === 'file')
-                <input class="input" id="{{ f.name }}" name="{{ f.name }}" type="file" accept=".txt" />
-                @if(f.isSaved)
-                  <label class="checkbox"><input type="checkbox" name="{{ f.name }}__clear" value="1" /> Remove file</label>
-                @end
-              @elseif(f.type === 'number')
-                <input class="input" id="{{ f.name }}" name="{{ f.name }}" type="number" value="{{ f.value }}"
-                  min="{{ f.min ?? '' }}" max="{{ f.max ?? '' }}" />
-              @else
-                <input class="input" id="{{ f.name }}" name="{{ f.name }}" type="text" value="{{ f.value }}" />
-              @end
+    <div class="settings-panels">
+      @each(s in sections)
+        <form id="{{ s.key }}" class="admin-card settings-panel" data-panel="{{ s.key }}" method="POST"
+          action="/admin/settings/{{ s.key }}" enctype="multipart/form-data">
+          {{ csrfField() }}
+          <header class="panel-head">
+            <div>
+              <h2 class="panel-title">{{ s.title }}</h2>
+              <p class="panel-desc">{{ s.description }}</p>
+            </div>
+            @if(s.enabled !== null)
+              <span class="badge {{ s.enabled ? 'badge-ok' : '' }}">{{ s.enabled ? 'Enabled' : 'Disabled' }}</span>
             @end
-            @if(f.help)
-              <span class="field-hint">{{ f.help }}</span>
+          </header>
+
+          <div class="panel-body">
+            @each(f in s.fields)
+              <div class="setting-row">
+                <div class="setting-meta">
+                  <label class="setting-label" for="{{ f.name }}">
+                    {{ f.label }}
+                    @if(f.fromEnv)
+                      <span class="badge">.env</span>
+                    @end
+                    @if((f.type === 'secret' || f.type === 'file') && f.isSaved)
+                      <span class="badge badge-ok">Saved</span>
+                    @end
+                  </label>
+                  @if(f.help)
+                    <p class="setting-help">{{ f.help }}</p>
+                  @end
+                </div>
+
+                <div class="setting-control">
+                  @if(f.type === 'bool')
+                    <label class="switch">
+                      <input type="checkbox" id="{{ f.name }}" name="{{ f.name }}" value="1" {{ f.checked ? 'checked' : '' }} />
+                      <span class="switch-track"></span>
+                    </label>
+                  @elseif(f.type === 'list')
+                    <textarea class="input" id="{{ f.name }}" name="{{ f.name }}" rows="3">{{ f.value }}</textarea>
+                  @elseif(f.type === 'secret')
+                    <input class="input" id="{{ f.name }}" name="{{ f.name }}" type="password" autocomplete="new-password"
+                      placeholder="{{ f.isSaved ? 'Saved — type to replace' : 'Not set' }}" />
+                    @if(f.isSaved)
+                      <label class="inline-check"><input type="checkbox" name="{{ f.name }}__clear" value="1" /> Clear saved value</label>
+                    @end
+                  @elseif(f.type === 'file')
+                    <input class="input" id="{{ f.name }}" name="{{ f.name }}" type="file" accept=".txt" />
+                    @if(f.isSaved)
+                      <label class="inline-check"><input type="checkbox" name="{{ f.name }}__clear" value="1" /> Remove file</label>
+                    @end
+                  @elseif(f.type === 'number')
+                    <input class="input input-number" id="{{ f.name }}" name="{{ f.name }}" type="number" value="{{ f.value }}"
+                      min="{{ f.min ?? '' }}" max="{{ f.max ?? '' }}" />
+                  @else
+                    <input class="input" id="{{ f.name }}" name="{{ f.name }}" type="text" value="{{ f.value }}" />
+                  @end
+                </div>
+              </div>
             @end
           </div>
-        @end
 
-        <div class="form-actions">
-          <button class="btn btn-primary">Save {{ s.title }}</button>
-        </div>
-      </form>
-    @end
+          <footer class="panel-foot">
+            <button class="btn btn-primary">Save changes</button>
+          </footer>
+        </form>
+      @end
+    </div>
   </div>
+
+  <script>
+    (function () {
+      var panels = document.querySelectorAll('[data-panel]')
+      var links = document.querySelectorAll('[data-section]')
+      if (!panels.length) return
+      document.documentElement.classList.add('settings-js')
+      function show() {
+        var key = (location.hash || '').slice(1)
+        var found = false
+        panels.forEach(function (p) { if (p.getAttribute('data-panel') === key) found = true })
+        if (!found) key = panels[0].getAttribute('data-panel')
+        panels.forEach(function (p) { p.classList.toggle('is-active', p.getAttribute('data-panel') === key) })
+        links.forEach(function (a) { a.classList.toggle('is-active', a.getAttribute('data-section') === key) })
+      }
+      links.forEach(function (a) {
+        a.addEventListener('click', function (e) {
+          e.preventDefault()
+          history.replaceState(null, '', '#' + a.getAttribute('data-section'))
+          show()
+          window.scrollTo(0, 0)
+        })
+      })
+      window.addEventListener('hashchange', show)
+      show()
+      window.scrollTo(0, 0)
+    })()
+  </script>
 @end

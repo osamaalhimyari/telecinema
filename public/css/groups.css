@@ -311,3 +311,41 @@
   color: var(--text-dim);
   margin-inline-start: 6px;
 }
+
+/* Group header: options menu */
+.menu-wrap { position: relative; }
+.menu-pop {
+  position: absolute; inset-inline-end: 0; top: calc(100% + 6px); z-index: 30; min-width: 220px;
+  padding: 6px; border-radius: 12px; background: var(--surface, #fff); border: 1px solid var(--border, #e2e8f0);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.14);
+}
+.menu-pop[hidden] { display: none; }
+.menu-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px;
+  background: none; color: inherit; font: inherit; text-align: start; cursor: pointer;
+}
+.menu-item > span:first-of-type { flex: 1; }
+.menu-item:hover, .menu-item:focus-visible { background: var(--surface-2, rgba(127, 127, 127, 0.1)); outline: none; }
+.menu-item--danger { color: var(--danger, #dc2626); }
+.menu-item:disabled { opacity: 0.6; cursor: default; }
+.menu-sep { height: 1px; margin: 6px 4px; background: var(--border, #e2e8f0); }
+.switch--sm { transform: scale(0.8); pointer-events: none; }
+
+/* Group header: options menu */
+.menu-wrap { position: relative; }
+.menu-pop {
+  position: absolute; inset-inline-end: 0; top: calc(100% + 6px); z-index: 30; min-width: 220px;
+  padding: 6px; border-radius: 12px; background: var(--surface, #fff); border: 1px solid var(--border, #e2e8f0);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.14);
+}
+.menu-pop[hidden] { display: none; }
+.menu-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px;
+  background: none; color: inherit; font: inherit; text-align: start; cursor: pointer;
+}
+.menu-item > span:first-of-type { flex: 1; }
+.menu-item:hover, .menu-item:focus-visible { background: var(--surface-2, rgba(127, 127, 127, 0.1)); outline: none; }
+.menu-item--danger { color: var(--danger, #dc2626); }
+.menu-item:disabled { opacity: 0.6; cursor: default; }
+.menu-sep { height: 1px; margin: 6px 4px; background: var(--border, #e2e8f0); }
+.switch--sm { transform: scale(0.8); pointer-events: none; }

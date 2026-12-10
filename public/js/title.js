@@ -28,6 +28,12 @@
   function name() {
     return (st.detail && st.detail.name) || (initial && initial.name) || ''
   }
+  /** First 4-digit year of the release info ("2010", "2010–2015"), else ''. */
+  function releaseYear() {
+    var info = String((st.detail && st.detail.releaseInfo) || (initial && initial.releaseInfo) || '')
+    var m = /\d{4}/.exec(info)
+    return m ? m[0] : ''
+  }
   function poster() {
     return (st.detail && st.detail.poster) || (initial && initial.poster) || null
   }
@@ -122,7 +128,7 @@
         },
       })
     } else if (act === 'topcinema') {
-      C.pickTopcinema({ title: name(), isSeries: isSeries, category: category, imdbId: id, poster: poster() })
+      C.pickTopcinema({ title: name(), year: releaseYear(), isSeries: isSeries, category: category, imdbId: id, poster: poster() })
     } else if (act === 'iwaatch') {
       C.pickIwaatch({ title: name(), category: 'movies', imdbId: id, poster: poster() })
     }

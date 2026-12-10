@@ -820,7 +820,7 @@
           if (!host) return
           if (opts.isSeries) return seasonsSheet({ name: input, title: opts.title, host: host }).then(finish)
           return withLoading(function () {
-            return api('GET', '/api/catalog/topcinema/movie-pages?name=' + encodeURIComponent(input) + '&host=' + encodeURIComponent(host)).then(function (d) {
+            return api('GET', '/api/catalog/topcinema/movie-pages?name=' + encodeURIComponent(input) + '&host=' + encodeURIComponent(host) + (opts.year ? '&year=' + encodeURIComponent(opts.year) : '')).then(function (d) {
               var pages = d.pages || []
               // Try each candidate; a "not found" moves on, anything else stops.
               var i = 0

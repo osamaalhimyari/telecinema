@@ -149,5 +149,6 @@
   "replayOffNotice": "Reactions replay off",
   "replayedTitle": "From an earlier watch",
   "attachSizeDiffers": "This file is a different size from the room's video. Use it anyway?",
-  "useAnyway": "Use anyway"
+  "useAnyway": "Use anyway",
+  "micToggle": "Microphone on / off"
 }

@@ -33,6 +33,7 @@ const AdminUsersController = () => import('#controllers/admin/users_controller')
 const AdminGroupsController = () => import('#controllers/admin/groups_controller')
 const AdminRoomsController = () => import('#controllers/admin/rooms_controller')
 const AdminSettingsController = () => import('#controllers/admin/settings_controller')
+const AdminNotificationsController = () => import('#controllers/admin/notifications_controller')
 const BrowseController = () => import('#controllers/browse_controller')
 const WebAuthController = () => import('#controllers/web_auth_controller')
 const AuthApiController = () => import('#controllers/api/auth_api_controller')
@@ -333,6 +334,8 @@ router
     router.post('/admin/rooms/:id/delete', [AdminRoomsController, 'destroy']).as('admin.rooms.destroy')
 
     // Project settings (Google, YouTube, Telegram, limits…), rendered from the registry.
+    router.get('/admin/notifications', [AdminNotificationsController, 'create']).as('admin.notifications.create')
+    router.post('/admin/notifications', [AdminNotificationsController, 'store']).as('admin.notifications.store')
     router.get('/admin/settings', [AdminSettingsController, 'index']).as('admin.settings.index')
     router.post('/admin/settings/:section', [AdminSettingsController, 'update']).as('admin.settings.update')
     router.get('/admin/versions/create', [AdminVersionsController, 'create']).as('admin.versions.create')

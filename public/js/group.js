@@ -86,6 +86,7 @@
         document.getElementById('memberCount').textContent =
           group.memberCount <= 1 ? T('app.justMe') : group.memberCount + ' ' + T('app.membersCount')
         renderMute()
+        renderHeaderActions()
         if (document.getElementById('membersSheet').open) renderMembers()
       })
       .catch(function (err) {
@@ -423,12 +424,33 @@
     membersSheet.showModal()
   }
 
-  function renderMembers() {
+  /* ---- Header: invite sheet + options menu --------------------------------- */
+
+  var inviteSheet = document.getElementById('inviteSheet')
+  var inviteBtn = document.getElementById('inviteBtn')
+  var menuBtn = document.getElementById('groupMenuBtn')
+  var menu = document.getElementById('groupMenu')
+  inviteSheet.querySelector('[data-close]').onclick = function () {
+    inviteSheet.close()
+  }
+  inviteBtn.onclick = function () {
+    if (!group) return
+    renderInvite()
+    inviteSheet.showModal()
+  }
+
+  /** Header buttons that depend on the role (called after every group load). */
+  function renderHeaderActions() {
     var owner = group.role === 'owner'
+    inviteBtn.hidden = !owner
+    menuBtn.hidden = false
+    if (inviteSheet.open) renderInvite()
+    if (!menu.hidden) renderMenu()
+  }
+
+  function renderInvite() {
     var html = ''
-    if (owner) {
-      html += '<div class="invite-box card"><div class="list-row-title">' + esc(T('app.inviteMembers')) + '</div>'
-      if (group.invite) {
+    if (group.invite) {
         html +=
           '<p class="muted">' + esc(T('app.inviteHint')) + '</p>' +
           '<div class="invite-link"><input class="input" readonly value="' + esc(group.invite.url) + '" /></div>' +
@@ -439,21 +461,58 @@
           '<button class="btn btn--small" data-act="reset">' + esc(T('app.resetInvite')) + '</button>' +
           '<button class="btn btn--small btn--danger" data-act="disable">' + esc(T('app.disableInvite')) + '</button>' +
           '</div>'
-      } else {
-        html += '<button class="btn btn--primary" data-act="reset">' + esc(T('app.createInvite')) + '</button>'
-      }
-      html += '</div>'
+    } else {
+      html += '<p class="muted">' + esc(T('groups2.inviteOff')) + '</p>' +
+        '<button class="btn btn--primary" data-act="reset">' + esc(T('app.createInvite')) + '</button>'
+    }
+    document.getElementById('inviteBody').innerHTML = html
+    if (group.invite && window.QR) {
+      var box = document.getElementById('inviteQr')
+      if (box) box.innerHTML = window.QR.svg(group.invite.url, 4)
+    }
+  }
+
+  function renderMenu() {
+    var owner = group.role === 'owner'
+    var html = ''
+    if (owner) {
+      html += '<button class="menu-item" role="menuitem" data-act="rename">' + icon('pencil') + '<span>' + esc(T('app.renameGroup')) + '</span></button>'
       if (!group.isLegacy) {
         html +=
-          '<div class="public-box card"><div class="public-row">' +
-          '<div class="list-row-main"><div class="list-row-title" id="publicLabel">' + icon('globe') + ' ' + esc(T('groups2.publicSwitch')) + '</div>' +
-          '<p class="muted">' + esc(T('groups2.publicSwitchHint')) + '</p></div>' +
-          '<button class="switch" type="button" role="switch" data-act="public" aria-labelledby="publicLabel" aria-checked="' +
-          (group.isPublic ? 'true' : 'false') + '"></button>' +
-          '</div></div>'
+          '<button class="menu-item" role="menuitemcheckbox" data-act="public" aria-checked="' + (group.isPublic ? 'true' : 'false') + '">' +
+          icon('globe') + '<span>' + esc(T('groups2.publicSwitch')) + '</span>' +
+          '<span class="switch switch--sm" aria-hidden="true" aria-checked="' + (group.isPublic ? 'true' : 'false') + '"></span></button>'
       }
+      html += '<div class="menu-sep"></div>' +
+        '<button class="menu-item menu-item--danger" role="menuitem" data-act="delete">' + icon('trash') + '<span>' + esc(T('app.deleteGroup')) + '</span></button>'
+    } else {
+      html += '<button class="menu-item menu-item--danger" role="menuitem" data-act="leave">' + icon('logout') + '<span>' + esc(T('app.leaveGroup')) + '</span></button>'
     }
-    html += '<div class="list card">'
+    menu.innerHTML = html
+  }
+
+  function closeMenu() {
+    menu.hidden = true
+    menuBtn.setAttribute('aria-expanded', 'false')
+  }
+  menuBtn.onclick = function (e) {
+    e.stopPropagation()
+    if (!group) return
+    if (!menu.hidden) return closeMenu()
+    renderMenu()
+    menu.hidden = false
+    menuBtn.setAttribute('aria-expanded', 'true')
+  }
+  document.addEventListener('click', function (e) {
+    if (!menu.hidden && !e.target.closest('.menu-wrap')) closeMenu()
+  })
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !menu.hidden) closeMenu()
+  })
+
+  function renderMembers() {
+    var owner = group.role === 'owner'
+    var html = '<div class="list card">'
     group.members.forEach(function (m) {
       var you = String(m.id) === String(userId)
       html +=
@@ -463,23 +522,12 @@
         (owner && !you ? '<button class="btn btn--small btn--danger" data-remove="' + m.id + '" data-name="' + esc(m.name) + '">' + esc(T('app.remove')) + '</button>' : '') +
         '</div>'
     })
-    html += '</div><div class="member-actions">'
-    if (owner) {
-      html +=
-        '<button class="btn" data-act="rename">' + icon('pencil') + ' ' + esc(T('app.renameGroup')) + '</button>' +
-        '<button class="btn btn--danger" data-act="delete" title="' + esc(T('app.deleteGroupHint')) + '">' + icon('trash') + ' ' + esc(T('app.deleteGroup')) + '</button>'
-    } else {
-      html += '<button class="btn btn--danger" data-act="leave">' + icon('logout') + ' ' + esc(T('app.leaveGroup')) + '</button>'
-    }
     html += '</div>'
     document.getElementById('membersBody').innerHTML = html
-    if (group.invite && window.QR) {
-      var box = document.getElementById('inviteQr')
-      if (box) box.innerHTML = window.QR.svg(group.invite.url, 4)
-    }
   }
 
-  document.getElementById('membersBody').addEventListener('click', function (e) {
+  /** One handler for the members sheet, the invite sheet and the options menu. */
+  function onGroupAction(e) {
     var rm = e.target.closest('[data-remove]')
     if (rm) {
       var uid = rm.getAttribute('data-remove')
@@ -496,6 +544,7 @@
     var btn = e.target.closest('[data-act]')
     if (!btn) return
     var act = btn.getAttribute('data-act')
+    if (btn.closest('#groupMenu') && act !== 'public') closeMenu()
     if (act === 'copy') {
       navigator.clipboard.writeText(group.invite.url).then(function () {
         toast(T('common.copied'), 'success')
@@ -557,7 +606,10 @@
         },
       })
     }
-  })
+  }
+  document.getElementById('membersBody').addEventListener('click', onGroupAction)
+  document.getElementById('inviteBody').addEventListener('click', onGroupAction)
+  menu.addEventListener('click', onGroupAction)
 
   loadGroup().then(loadRooms).catch(function () {})
 })()

@@ -209,14 +209,39 @@ export async function topcinemaSeasonPage(url: string): Promise<TcSeries> {
 }
 
 /** Candidate movie pages (best guess first) for the server to try resolving. */
-export async function topcinemaMoviePages(name: string, host: string): Promise<string[]> {
+export async function topcinemaMoviePages(name: string, host: string, year?: string): Promise<string[]> {
   const base = await assertTopcinemaHost(host)
   const slug = slugify(name)
-  const candidates = [`${base}/${encodeURIComponent(`فيلم-${slug}-مترجم`)}/`]
-  const results = await get(`${base}/?s=${encodeURIComponent(slug.replace(/-/g, ' '))}`)
-  if (results) {
-    const film = links(results).find((l) => l.dec.includes('فيلم-') && !l.dec.includes('الحلقة'))
-    if (film && !candidates.includes(film.raw)) candidates.push(film.raw)
-  }
-  return candidates
+  const y = /^\d{4}$/.test(year ?? '') && !slug.endsWith(`-${year}`) ? year : null
+
+  /* The site's own search (may be blocked for server IPs — then it is simply skipped). */
+  const searchP = get(`${base}/?s=${encodeURIComponent(slug.replace(/-/g, ' '))}`)
+    .then((html) => {
+      const film = html ? links(html).find((l) => l.dec.includes('فيلم-') && !l.dec.includes('الحلقة')) : null
+      return film ? film.raw : null
+    })
+    .catch(() => null)
+
+  /* Address patterns the site uses — current ones first ("…-2026-مترجم-اون-لاين"),
+     then the older "فيلم-…-مترجم". Checked in parallel; only pages that exist are kept. */
+  const guesses = [
+    y ? `فيلم-${slug}-${y}-مترجم-اون-لاين` : null,
+    `فيلم-${slug}-مترجم-اون-لاين`,
+    y ? `فيلم-${slug}-${y}-مترجم` : null,
+    `فيلم-${slug}-مترجم`,
+  ]
+    .filter((g): g is string => !!g)
+    .map((g) => `${base}/${encodeURIComponent(g)}/`)
+  const exists = await Promise.all(guesses.map((u) => get(u).then((html) => !!html).catch(() => false)))
+
+  const pages: string[] = []
+  const found = await searchP
+  if (found) pages.push(found)
+  guesses.forEach((u, i) => {
+    if (exists[i] && !pages.includes(u)) pages.push(u)
+  })
+  /* Nothing confirmed: still hand back the classic guess, so the caller's
+     "not found" message stays the same as before. */
+  if (!pages.length) pages.push(guesses[guesses.length - 1])
+  return pages
 }
