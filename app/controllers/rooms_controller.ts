@@ -145,7 +145,8 @@ export default class RoomsController {
     }
 
     // Empty rooms: only the host sees "Add video".
-    const isHost = room.roomType === 'empty' && user ? await isRoomHost(user, room) : false
+    // The host adds the video to an empty room, or deletes the room's video.
+    const isHost = user ? await isRoomHost(user, room) : false
     return view.render('room', { room, roomUnlocked, isHost, wsToken: await webSocketToken(user, session) })
   }
 

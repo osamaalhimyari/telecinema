@@ -69,6 +69,7 @@ export type ScannedRoutes = {
     'api.rooms.source': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.streamRefresh': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.destroy': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'api.rooms.video.destroy': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.subtitle': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.voice': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.push.config': { paramsTuple?: []; params?: {} }
@@ -410,6 +411,7 @@ export type ScannedRoutes = {
     'api.groups.revokeInvite': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'api.groups.removeMember': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'userId': ParamValue} }
     'api.rooms.destroy': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'api.rooms.video.destroy': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.episodes.destroy': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
     'api.favorites.destroy': { paramsTuple: [ParamValue]; params: {'mediaId': ParamValue} }
     'browse.proxy': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }

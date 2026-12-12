@@ -156,5 +156,11 @@
   "voiceUnsupported": "Voice chat is not supported by this browser",
   "watchTime": "Watch time",
   "watchTimeHint": "The group gets a reminder shortly before it starts.",
-  "youSlow": "Your connection is slow — the room is waiting for you…"
+  "youSlow": "Your connection is slow — the room is waiting for you…",
+  "deleteVideo": "Delete video",
+  "deleteVideoHint": "The video is deleted from the server. The room stays: you can add another video later.",
+  "deleteVideoChoose": "Choose the episode whose video to delete. The room stays.",
+  "deleteVideoCurrent": "Playing now — the room moves to the next episode.",
+  "deleteVideoLast": "This is the last video — the room becomes empty.",
+  "videoDeleted": "Video deleted"
 }

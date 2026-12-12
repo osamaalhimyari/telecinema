@@ -231,6 +231,7 @@ router
     router.post('/rooms/:slug/source', [RoomsApiController, 'setSource']).as('api.rooms.source')
     router.post('/rooms/:slug/stream/refresh', [RoomsApiController, 'refreshStream']).as('api.rooms.streamRefresh')
     router.delete('/rooms/:slug', [RoomsApiController, 'destroy']).as('api.rooms.destroy')
+    router.delete('/rooms/:slug/video', [RoomEpisodesApiController, 'destroyVideo']).as('api.rooms.video.destroy')
     router
       .post('/rooms/:slug/subtitle', [RoomsApiController, 'uploadSubtitle'])
       .as('api.rooms.subtitle')

@@ -12,10 +12,10 @@ import { startUrlDownload } from '#services/video_downloader'
 import { isYoutubeUrl } from '#services/youtube_downloader'
 import { isTelegramUrl, resolveTelegramPost, TelegramError } from '#services/telegram_resolver'
 import { getSetting } from '#services/app_settings'
-import { removeEpisodeFiles } from '#services/room_remover'
+import { releaseRoomSource, removeEpisodeFiles, unlinkSubtitleIfUnused } from '#services/room_remover'
 import { clearEpisodeEvents, flushRoomEvents, setRoomEpisode } from '#services/room_events'
 import { removeHls } from '#services/hls_transcoder'
-import { episodeSwitched, episodesChanged, roomPosition } from '#start/socket'
+import { episodeSwitched, episodesChanged, roomPosition, roomVideoReady } from '#start/socket'
 
 /** Room types whose video is a file on the server — the only ones that can hold episodes. */
 const SERIES_ROOM_TYPES = ['upload', 'download', 'local']
@@ -102,6 +102,56 @@ async function addEpisode(room: Room, title: string, videoFilename: string): Pro
   })
   episodesChanged(room.slug)
   return episode
+}
+
+/**
+ * Makes `episode` the room's current one (saving where the outgoing episode
+ * stopped). Call inside the room lock; announce with `announceSwitch`.
+ */
+async function switchToEpisode(room: Room, episode: RoomEpisode, saveOutgoing = true): Promise<void> {
+  if (saveOutgoing && room.currentEpisodeId) {
+    const live = roomPosition(room.slug)
+    const position = live ?? (room.lastPosition === null ? null : Number(room.lastPosition))
+    await RoomEpisode.query()
+      .where('room_id', room.id)
+      .where('id', room.currentEpisodeId)
+      .update({
+        last_position: position === null ? null : Math.max(0, Math.round(position)),
+        subtitle_filename: room.subtitleFilename ?? null,
+      })
+  }
+  room.videoFilename = episode.videoFilename ?? ''
+  room.subtitleFilename = episode.subtitleFilename ?? null
+  room.subtitleOffset = 0
+  room.currentEpisodeId = episode.id
+  room.lastPosition = episode.lastPosition === null ? null : Number(episode.lastPosition)
+  await room.save()
+  // The HLS cache is per room slug — it must be rebuilt for the new file.
+  await removeHls(room.slug).catch(() => {})
+}
+
+function announceSwitch(room: Room, episode: RoomEpisode): void {
+  episodeSwitched(room.slug, {
+    roomId: room.id,
+    episodeId: episode.id,
+    title: episode.title,
+    position: room.lastPosition === null ? 0 : Number(room.lastPosition),
+    videoFilename: room.videoFilename || null,
+    subtitleFilename: room.subtitleFilename ?? null,
+    subtitleWeight: room.subtitleWeight ?? 500,
+    subtitleSize: room.subtitleSize ?? 28,
+  })
+}
+
+/** Deletes an episode row and its files, then closes the gap in the numbering. Inside the room lock. */
+async function deleteEpisode(room: Room, episode: RoomEpisode): Promise<void> {
+  await episode.delete()
+  await removeEpisodeFiles(episode, room)
+  await clearEpisodeEvents(room.id, episode.id)
+  const rows = await RoomEpisode.query().where('room_id', room.id).orderBy('position', 'asc').orderBy('id', 'asc')
+  for (const [i, row] of rows.entries()) {
+    if (row.position !== i + 1) await RoomEpisode.query().where('id', row.id).update({ position: i + 1 })
+  }
 }
 
 function serializeEpisode(ep: RoomEpisode, currentId: number | null) {
@@ -311,14 +361,7 @@ export default class RoomEpisodesApiController {
       const episode = await this.episodeOf(room, ctx.params.id)
       if (!episode) return 'episode_not_found'
       if (episode.id === room.currentEpisodeId) return 'episode_is_current'
-      await episode.delete()
-      await removeEpisodeFiles(episode, room)
-      await clearEpisodeEvents(room.id, episode.id)
-      // Close the gap in the numbering.
-      const rows = await RoomEpisode.query().where('room_id', room.id).orderBy('position', 'asc').orderBy('id', 'asc')
-      for (const [i, row] of rows.entries()) {
-        if (row.position !== i + 1) await RoomEpisode.query().where('id', row.id).update({ position: i + 1 })
-      }
+      await deleteEpisode(room, episode)
       return null
     })
     if (result === 'episode_not_found') return fail(ctx, 404, result)
@@ -344,45 +387,89 @@ export default class RoomEpisodesApiController {
       const episode = await this.episodeOf(room, ctx.params.id)
       if (!episode) return null
       if (episode.id === room.currentEpisodeId) return { episode, switched: false }
-
-      // Snapshot the outgoing episode: where the group is and its subtitle.
-      if (room.currentEpisodeId) {
-        const live = roomPosition(room.slug)
-        const position = live ?? (room.lastPosition === null ? null : Number(room.lastPosition))
-        await RoomEpisode.query()
-          .where('room_id', room.id)
-          .where('id', room.currentEpisodeId)
-          .update({
-            last_position: position === null ? null : Math.max(0, Math.round(position)),
-            subtitle_filename: room.subtitleFilename ?? null,
-          })
-      }
-
-      room.videoFilename = episode.videoFilename ?? ''
-      room.subtitleFilename = episode.subtitleFilename ?? null
-      room.subtitleOffset = 0
-      room.currentEpisodeId = episode.id
-      room.lastPosition = episode.lastPosition === null ? null : Number(episode.lastPosition)
-      await room.save()
-      // The HLS cache is per room slug — it must be rebuilt for the new file.
-      await removeHls(room.slug).catch(() => {})
+      await switchToEpisode(room, episode)
       return { episode, switched: true }
     })
     if (!result) return fail(ctx, 404, 'episode_not_found')
     // Already playing it: nothing to do (don't yank everyone back).
     if (!result.switched) return ctx.response.json({ success: true, data: await this.list(room) })
 
-    episodeSwitched(room.slug, {
-      roomId: room.id,
-      episodeId: result.episode.id,
-      title: result.episode.title,
-      position: room.lastPosition === null ? 0 : Number(room.lastPosition),
-      videoFilename: room.videoFilename || null,
-      subtitleFilename: room.subtitleFilename ?? null,
-      subtitleWeight: room.subtitleWeight ?? 500,
-      subtitleSize: room.subtitleSize ?? 28,
-    })
+    announceSwitch(room, result.episode)
     episodesChanged(room.slug)
     return ctx.response.json({ success: true, data: await this.list(room) })
+  }
+
+  /**
+   * DELETE /api/rooms/:slug/video[?episodeId=] — deletes the room's video but
+   * keeps the room (host only).
+   *
+   * - Series room: deletes the chosen episode (default: the current one). The
+   *   current one first switches the room to the next episode (or the one
+   *   before); the last one left makes the room empty.
+   * - Other rooms: frees the file / torrent / link and the room becomes
+   *   `empty` — the host can add a new video, viewers reload.
+   */
+  async destroyVideo(ctx: Ctx) {
+    const found = await this.loadManaged(ctx)
+    if (!found) return
+    const { room } = found
+    const wanted = ctx.request.input('episodeId')
+    const result = await withRoomLock(room.id, async () => {
+      await room.refresh()
+      if (room.roomType === 'empty' || room.roomType === 'tv') return { error: 'room_has_no_video' as const }
+      const episodes = await RoomEpisode.query().where('room_id', room.id).orderBy('position', 'asc').orderBy('id', 'asc')
+
+      if (episodes.length) {
+        const target = wanted ? episodes.find((e) => e.id === Number(wanted)) : episodes.find((e) => e.id === room.currentEpisodeId)
+        if (!target) return { error: 'episode_not_found' as const }
+        const others = episodes.filter((e) => e.id !== target.id)
+        if (target.id !== room.currentEpisodeId) {
+          await deleteEpisode(room, target)
+          return { kind: 'episode' as const }
+        }
+        if (others.length) {
+          // Switch first, so nobody plays a file that is about to go.
+          const next = others.find((e) => e.position > target.position) ?? others[others.length - 1]
+          await switchToEpisode(room, next, false)
+          await deleteEpisode(room, target)
+          return { kind: 'switched' as const, next }
+        }
+        // The last episode: the room becomes empty.
+        await target.delete()
+        await clearEpisodeEvents(room.id, target.id)
+        if (target.subtitleFilename && target.subtitleFilename !== room.subtitleFilename) {
+          await unlinkSubtitleIfUnused(target.subtitleFilename, room.id)
+        }
+        room.currentEpisodeId = null
+      }
+
+      await releaseRoomSource(room)
+      if (room.subtitleFilename) await unlinkSubtitleIfUnused(room.subtitleFilename, room.id)
+      await removeHls(room.slug).catch(() => {})
+      room.merge({
+        roomType: 'empty',
+        videoFilename: '',
+        torrentDir: null,
+        magnet: null,
+        externalUrl: null,
+        subtitleFilename: null,
+        subtitleOffset: 0,
+        lastPosition: null,
+        currentEpisodeId: null,
+        streamKind: null,
+        streamSource: null,
+        streamRef: null,
+        streamHeaders: null,
+        streamRelay: false,
+      })
+      await room.save()
+      return { kind: 'emptied' as const }
+    })
+
+    if ('error' in result) return fail(ctx, result.error === 'episode_not_found' ? 404 : 409, result.error!)
+    if (result.kind === 'switched') announceSwitch(room, result.next)
+    if (result.kind === 'emptied') roomVideoReady(room.slug, 'empty')
+    else episodesChanged(room.slug)
+    return ctx.response.json({ success: true, data: { roomType: room.roomType, ...(await this.list(room)) } })
   }
 }

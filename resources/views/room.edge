@@ -69,6 +69,9 @@
           <button class="room-delete-btn" id="replaceLocalBtn" type="button" title="{{ t('room.replaceLocalHint') }}">{{ t('app.replaceLocalFile') }}</button>
         @end
         <button class="room-delete-btn" id="editBtn" type="button">{{ t('room.edit') }}</button>
+        @if(isHost && room.roomType !== 'empty' && room.roomType !== 'tv')
+          <button class="room-delete-btn" id="deleteVideoBtn" type="button">{{ t('room.deleteVideo') }}</button>
+        @end
         <button class="room-delete-btn" id="deleteBtn" type="button">{{ t('app.delete') }}</button>
         <button class="room-delete-btn room-icon-btn" type="button" data-set-lang="{{ lang === 'ar' ? 'en' : 'ar' }}" title="{{ t('app.language') }}">{{ lang === 'ar' ? 'EN' : 'ع' }}</button>
         <button class="room-delete-btn room-icon-btn" type="button" data-toggle-theme title="{{ t('app.theme') }}" aria-label="{{ t('app.theme') }}">{{ icon(theme === 'light' ? 'moon' : 'sun') }}</button>
@@ -780,6 +783,25 @@
       </dialog>
     @end
 
+    @if(isHost && room.roomType !== 'empty' && room.roomType !== 'tv')
+      {{-- Delete the video but keep the room; a series room picks the episode (room_video_delete.js). --}}
+      <dialog class="sheet room-sheet" id="deleteVideoSheet">
+        <div class="sheet-head">
+          <h2>{{ t('room.deleteVideo') }}</h2>
+          <button class="btn btn--small" type="button" data-close aria-label="{{ t('app.close') }}" title="{{ t('app.close') }}">{{ icon('x') }}</button>
+        </div>
+        <div class="sheet-body">
+          <p class="muted" id="dvHint"></p>
+          <div class="list card ep-list" id="dvList" hidden></div>
+          <p class="field-error" id="dvError" hidden></p>
+        </div>
+        <div class="sheet-foot">
+          <button class="btn" type="button" data-close>{{ t('app.cancel') }}</button>
+          <button class="btn btn-danger" type="button" id="dvConfirm">{{ t('room.deleteVideo') }}</button>
+        </div>
+      </dialog>
+    @end
+
     @if(room.roomType === 'empty' && isHost)
       {{-- Empty room: the host adds the video (room_empty.js). --}}
       <dialog class="sheet room-sheet" id="addVideoSheet">
@@ -879,6 +901,9 @@
         <script src="/js/catalog.js?v=7"></script>
       @end
       <script src="/js/room_empty.js?v=3"></script>
+    @end
+    @if(isHost && room.roomType !== 'empty' && room.roomType !== 'tv')
+      <script src="/js/room_video_delete.js?v=2"></script>
     @end
     <script src="/js/room_reactions.js?v=3"></script>
     <script src="/js/room_bookmarks.js?v=3"></script>

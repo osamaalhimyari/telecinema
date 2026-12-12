@@ -1758,6 +1758,17 @@ export function episodeSwitched(
  * new URL for external rooms and episodes).
  */
 export function roomVideoReady(slug: string, roomType: string): void {
+  // A different video (or none): playback starts over, paused at 0.
+  positionSavedAt.delete(slug)
+  roomBuffering.delete(slug)
+  const state = rooms.get(slug)
+  if (state) {
+    state.isPlaying = false
+    state.currentTime = 0
+    state.lastUpdated = Date.now()
+    state.playbackRate = 1
+    state.autoPausedForBuffering = false
+  }
   io?.to(slug).emit('room_video_ready', { roomType })
 }
 
