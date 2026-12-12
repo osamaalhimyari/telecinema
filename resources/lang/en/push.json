@@ -11,5 +11,6 @@
   "inviteNoDevices": "Nobody has notifications turned on yet.",
   "notifyGroup": "Notify the group",
   "startsIn": "Starts in {minutes} min",
-  "startsNow": "Starting now"
+  "startsNow": "Starting now",
+  "inviteFailed": "The invite could not be delivered. Ask them to open the app once and allow notifications."
 }

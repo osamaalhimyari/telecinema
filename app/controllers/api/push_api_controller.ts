@@ -1,4 +1,5 @@
 import type { HttpContext } from '@adonisjs/core/http'
+import logger from '@adonisjs/core/services/logger'
 import DeviceToken from '#models/device_token'
 import type { DevicePlatform } from '#models/device_token'
 import { apiUser, findRoomForUser } from '#services/access'
@@ -79,6 +80,10 @@ export default class PushApiController {
     if (lastInvite.size > 5000) lastInvite.clear()
 
     const result = await inviteToRoom(room, user, userIds)
+    logger.info(
+      { room: room.slug, from: user.id, to: userIds ?? 'all', status: result.status, devices: result.devices, sent: result.sent },
+      '[push] invite'
+    )
     if (result.status !== 'ok') {
       return ctx.response.status(503).json({ success: false, message: 'push_not_configured' })
     }

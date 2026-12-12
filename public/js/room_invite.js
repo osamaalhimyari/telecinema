@@ -58,6 +58,7 @@
     api('POST', '/api/rooms/' + encodeURIComponent(slug) + '/invite', body)
       .then(function (d) {
         if (d && d.devices === 0) toast(T('push.inviteNoDevices'))
+        else if (d && d.sent === 0) toast(T('push.inviteFailed'), 'error')
         else toast(T('push.inviteSent'), 'success')
       })
       .catch(function (err) {
