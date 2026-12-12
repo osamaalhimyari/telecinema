@@ -79,7 +79,7 @@ export default class RoomsController {
    * Home page — the app's Groups screen: my groups (the list itself is loaded
    * by public/js/groups.js from /api/groups), or the Google sign-in.
    */
-  async index({ view, auth }: HttpContext) {
+  async index({ view, auth, session }: HttpContext) {
     const user = webUser(auth)
     // The newest published Android build, so the header can offer a direct
     // APK download. Null when nothing has been published yet (button hidden).
@@ -89,7 +89,7 @@ export default class RoomsController {
       user,
       signInRequired: !user && authEnforced(),
       googleClientId: await getSetting<string>('google', 'web_client_id'),
-      wsToken: await webSocketToken(user),
+      wsToken: await webSocketToken(user, session),
     })
   }
 
@@ -146,20 +146,20 @@ export default class RoomsController {
 
     // Empty rooms: only the host sees "Add video".
     const isHost = room.roomType === 'empty' && user ? await isRoomHost(user, room) : false
-    return view.render('room', { room, roomUnlocked, isHost, wsToken: await webSocketToken(user) })
+    return view.render('room', { room, roomUnlocked, isHost, wsToken: await webSocketToken(user, session) })
   }
 
   /**
    * Create-room page — the form for naming a room, uploading its video and
    * optionally protecting it with a password.
    */
-  async create({ view, auth }: HttpContext) {
+  async create({ view, auth, session }: HttpContext) {
     const user = webUser(auth)
     return view.render('pages/create_room', {
       groups: await groupsOf(user),
       user,
       latestApp: await AppVersion.latestPublished(),
-      wsToken: await webSocketToken(user),
+      wsToken: await webSocketToken(user, session),
       // Upload limits from the admin settings, for the file picker's hint.
       maxVideoSize: (await videoSizeLimit()).toUpperCase(),
       videoExts: await videoExtensions(),

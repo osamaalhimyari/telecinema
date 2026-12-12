@@ -43,21 +43,62 @@ export interface SourceResponse {
 
 /** True for loopback, private, link-local, CGNAT and other non-public addresses. */
 export function isPrivateAddress(ip: string): boolean {
-  if (isIP(ip) === 4) {
-    const [a, b] = ip.split('.').map(Number)
-    return (
-      a === 0 || a === 10 || a === 127 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      a >= 224
-    )
+  const addr = ip.replace(/^\[|\]$/g, '').split('%')[0]
+  if (isIP(addr) === 4) return isPrivateV4(addr)
+  if (isIP(addr) !== 6) return true // not an address: never treat as public
+  const h = expandV6(addr)
+  if (!h) return true
+  const embedded = (hi: number, lo: number) => `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`
+  // ::/96 (unspecified, loopback, IPv4-compatible) and ::ffff:0:0/96 (IPv4-mapped).
+  if (h.slice(0, 5).every((x) => x === 0) && (h[5] === 0 || h[5] === 0xffff)) {
+    return h[5] === 0 && h[6] === 0 ? true : isPrivateV4(embedded(h[6], h[7]))
   }
-  const v6 = ip.toLowerCase()
-  if (v6 === '::' || v6 === '::1') return true
-  if (v6.startsWith('::ffff:')) return isPrivateAddress(v6.slice(7))
-  return /^(fc|fd|fe8|fe9|fea|feb)/.test(v6)
+  // 64:ff9b::/96 NAT64 carries an IPv4 address; 64:ff9b:1::/48 is local NAT64.
+  if (h[0] === 0x64 && h[1] === 0xff9b) return h[2] === 1 || isPrivateV4(embedded(h[6], h[7]))
+  // 2002::/16 6to4 carries an IPv4 address in the next 32 bits.
+  if (h[0] === 0x2002) return isPrivateV4(embedded(h[1], h[2]))
+  return (
+    (h[0] & 0xfe00) === 0xfc00 || // fc00::/7 unique local
+    (h[0] & 0xffc0) === 0xfe80 || // fe80::/10 link-local
+    (h[0] & 0xffc0) === 0xfec0 || // fec0::/10 site-local
+    (h[0] & 0xff00) === 0xff00 || // ff00::/8 multicast
+    (h[0] === 0x2001 && h[1] === 0) || // 2001::/32 Teredo
+    (h[0] === 0x2001 && h[1] === 0x0db8) || // documentation
+    (h[0] === 0x0100 && h[1] === 0 && h[2] === 0 && h[3] === 0) // 100::/64 discard
+  )
+}
+
+function isPrivateV4(ip: string): boolean {
+  const [a, b] = ip.split('.').map(Number)
+  return (
+    a === 0 || a === 10 || a === 127 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 192 && b === 0) ||
+    (a === 198 && (b === 18 || b === 19)) ||
+    a >= 224
+  )
+}
+
+/** An IPv6 address as its 8 16-bit groups (handles `::` and a dotted IPv4 tail), or null. */
+function expandV6(ip: string): number[] | null {
+  let s = ip.toLowerCase()
+  const v4 = s.match(/(\d+\.\d+\.\d+\.\d+)$/)
+  if (v4) {
+    const p = v4[1].split('.').map(Number)
+    s = s.slice(0, -v4[1].length) + `${((p[0] << 8) | p[1]).toString(16)}:${((p[2] << 8) | p[3]).toString(16)}`
+  }
+  const halves = s.split('::')
+  if (halves.length > 2) return null
+  const left = halves[0] ? halves[0].split(':') : []
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : []
+  const fill = halves.length === 2 ? 8 - left.length - right.length : 0
+  const groups = [...left, ...Array(Math.max(fill, 0)).fill('0'), ...right]
+  if (groups.length !== 8) return null
+  const out = groups.map((g) => Number.parseInt(g, 16))
+  return out.every((n) => Number.isInteger(n) && n >= 0 && n <= 0xffff) ? out : null
 }
 
 /** Refuses a hostname that is, or resolves to, a non-public address. */

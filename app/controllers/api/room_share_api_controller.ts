@@ -43,7 +43,7 @@ export default class RoomShareApiController {
           roomType: room.roomType,
           thumbnailFilename: room.thumbnailFilename,
           category: room.category,
-          hasPassword: false,
+          hasPassword: !!room.passwordHash,
         },
       },
     })

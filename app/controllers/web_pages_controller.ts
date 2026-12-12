@@ -24,7 +24,7 @@ export default class WebPagesController {
     return ctx.view.render(view, {
       user,
       latestApp: await AppVersion.latestPublished(),
-      wsToken: await webSocketToken(user),
+      wsToken: await webSocketToken(user, ctx.session),
       googleClientId: await getSetting<string>('google', 'web_client_id'),
       ...extra,
     })

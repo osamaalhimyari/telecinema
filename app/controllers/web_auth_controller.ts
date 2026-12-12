@@ -1,4 +1,5 @@
 import type { HttpContext } from '@adonisjs/core/http'
+import { revokeWebSocketToken } from '#services/web_socket_token'
 import User from '#models/user'
 import Group from '#models/group'
 import GroupMember from '#models/group_member'
@@ -16,7 +17,7 @@ import { roomFromShareToken } from '#services/room_share'
  */
 export default class WebAuthController {
   /** POST /auth/google { credential } — the GIS button posts the ID token here. */
-  async google({ request, response, auth }: HttpContext) {
+  async google({ request, response, auth, session }: HttpContext) {
     const credential = String(request.input('credential') ?? '')
     if (credential.length < 20) return response.status(422).json({ error: 'Missing Google credential.' })
 
@@ -36,6 +37,9 @@ export default class WebAuthController {
     if (user.isBlocked) return response.status(403).json({ error: 'Your account is blocked.' })
 
     await auth.use('web').login(user)
+    // When this website session signed in (an admin "sign out everywhere"
+    // later than this ends it — see silent auth).
+    session.put('auth_at', Date.now())
     // Only same-site paths, never `//host` or absolute URLs (open redirect).
     const next = String(request.input('next') ?? '')
     const safe = next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next : '/'
@@ -43,7 +47,8 @@ export default class WebAuthController {
   }
 
   /** POST /logout */
-  async logout({ auth, response }: HttpContext) {
+  async logout({ auth, response, session }: HttpContext) {
+    await revokeWebSocketToken(session)
     await auth.use('web').logout()
     return response.redirect('/')
   }

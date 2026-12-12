@@ -189,8 +189,8 @@ function handsList(slug: string) {
  */
 const roomHosts = new Map<string, { hostOnly: boolean; hosts: number[] }>()
 
-async function hostInfo(slug: string): Promise<{ hostOnly: boolean; hosts: number[] }> {
-  const cached = roomHosts.get(slug)
+async function hostInfo(slug: string, fresh = false): Promise<{ hostOnly: boolean; hosts: number[] }> {
+  const cached = fresh ? undefined : roomHosts.get(slug)
   if (cached) return cached
   const room = await Room.findBy('slug', slug)
   /* The host is the room's creator. Old rooms with no recorded creator fall
@@ -206,18 +206,24 @@ async function hostInfo(slug: string): Promise<{ hostOnly: boolean; hosts: numbe
   return info
 }
 
-/** Whether this socket may control playback in `slug` (always, unless host-only). */
+/**
+ * Whether this socket may control playback in `slug` (always, unless
+ * host-only). Host info is loaded before a socket joins, so missing info
+ * means the room was just deleted: refuse.
+ */
 function mayControl(socket: Socket, slug: string): boolean {
   const info = roomHosts.get(slug)
-  if (!info || !info.hostOnly) return true
+  if (!info) return false
+  if (!info.hostOnly) return true
   const uid = socket.data.userId
   return typeof uid === 'number' && info.hosts.includes(uid)
 }
 
 /** Room options changed (host-only, group owner): reload and tell the room. */
 export async function refreshRoomHost(slug: string): Promise<void> {
-  roomHosts.delete(slug)
-  const info = await hostInfo(slug)
+  // Reload over the old entry (never empty it first: controls arriving
+  // meanwhile are still checked against the previous hosts).
+  const info = await hostInfo(slug, true)
   io?.to(slug).emit('room_host', { hostOnly: info.hostOnly, hostUserIds: info.hosts })
 }
 
@@ -820,6 +826,14 @@ function registerHandlers(server: Server, socket: Socket) {
      * example after clearing the autoplay gate) and must not be counted
      * twice for the same socket.
      */
+    /* Who may control playback — loaded before the socket can send controls. */
+    const host = await hostInfo(slug)
+
+    /* One room per socket: leave the previous one first, so losing access to
+       it (removed from its group, room moved) really takes the socket out. */
+    const previous = socket.data.roomSlug
+    if (typeof previous === 'string' && previous !== slug) leaveCurrentRoom(server, socket)
+
     const alreadyInRoom = socket.rooms.has(slug)
     socket.join(slug)
     socket.data.roomSlug = slug
@@ -849,7 +863,6 @@ function registerHandlers(server: Server, socket: Socket) {
     socket.emit('hands', { users: handsList(slug) })
 
     /* Who may control playback (host-only rooms). */
-    const host = await hostInfo(slug)
     socket.emit('room_host', { hostOnly: host.hostOnly, hostUserIds: host.hosts })
 
     /* Open live mics, so a late joiner hears the talk already in progress. */
@@ -990,7 +1003,9 @@ function registerHandlers(server: Server, socket: Socket) {
         ? socket.data.displayName
         : 'Anonymous'
 
-    if (payload?.buffering === true) {
+    /* Host-only rooms: only a host's buffering may hold the room paused —
+       otherwise a viewer could freeze playback they may not control. */
+    if (payload?.buffering === true && mayControl(socket, slug)) {
       markBuffering(slug, socket.id, name)
     } else {
       clearBuffering(slug, socket.id)

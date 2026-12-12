@@ -1,4 +1,5 @@
 import type { HttpContext } from '@adonisjs/core/http'
+import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import User from '#models/user'
 import Group from '#models/group'
@@ -81,9 +82,12 @@ export default class AdminUsersController {
     return response.redirect('/admin/users')
   }
 
-  /** Deletes every access token and drops live sockets. */
+  /** Deletes every access token, ends website sessions and drops live sockets. */
   private async signOut(user: User) {
     await db.from('auth_access_tokens').where('tokenable_id', user.id).delete()
+    // Website sessions that signed in before now are ended on their next request.
+    user.signedOutAt = DateTime.now()
+    await user.save()
     disconnectUser(user.id)
   }
 }

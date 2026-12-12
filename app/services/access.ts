@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { isSocketOnlyToken } from '#services/web_socket_token'
 import db from '@adonisjs/lucid/services/db'
 import type { HttpContext } from '@adonisjs/core/http'
 import Room from '#models/room'
@@ -69,7 +70,9 @@ export function authEnforced(): boolean {
  * website's own pages, the session user the `apiAuth` middleware accepted.
  */
 export function apiUser(ctx: HttpContext): User | null {
-  return ((ctx.auth.use('api').user as unknown as User | undefined) ?? ctx.sessionApiUser ?? null) as User | null
+  const api = ctx.auth.use('api').user
+  const tokenUser = api && !isSocketOnlyToken(api) ? (api as unknown as User) : undefined
+  return (tokenUser ?? ctx.sessionApiUser ?? null) as User | null
 }
 
 /**
@@ -83,9 +86,10 @@ export async function requestUser(ctx: HttpContext): Promise<User | null> {
 
 async function resolveRequestUser(ctx: HttpContext): Promise<User | null> {
   const api = ctx.auth.use('api')
-  if (api.user) return (api.user ?? null) as unknown as User
-  if (ctx.request.header('authorization')) {
-    if (await api.check()) return (api.user ?? null) as unknown as User
+  // The web page's socket-only token never counts as an API user.
+  if (api.user && !isSocketOnlyToken(api.user)) return api.user as unknown as User
+  if (!api.user && ctx.request.header('authorization')) {
+    if ((await api.check()) && !isSocketOnlyToken(api.user)) return api.user as unknown as User
   }
   const web = ctx.auth.use('web')
   if (web.user) return (web.user ?? null) as unknown as User

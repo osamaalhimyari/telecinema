@@ -48,8 +48,10 @@ export async function removeRoom(room: Room): Promise<void> {
  * Frees the room's own video source (file, torrent swarm or YouTube cache),
  * unless a copy of the room still uses it. Used when deleting a room and when
  * its video is replaced (POST /api/rooms/:slug/source with `replace`).
+ * `replacing`: the room stays, so a file one of its own episodes still plays
+ * (a series room's current episode) is kept.
  */
-export async function releaseRoomSource(room: Room): Promise<void> {
+export async function releaseRoomSource(room: Room, { replacing = false } = {}): Promise<void> {
   if (room.roomType === 'youtube') {
     // Only an in-memory resolved-URL cache — no files on disk.
     dropYoutubeStream(room.slug)
@@ -58,7 +60,10 @@ export async function releaseRoomSource(room: Room): Promise<void> {
     // unless a copy of this room still streams the same torrent.
     if (!(await torrentStillUsed(room))) await removeRoomTorrent(room)
   } else if (room.videoFilename) {
-    await releaseVideo(room.videoFilename, room)
+    const ownEpisode =
+      replacing &&
+      (await db.from('room_episodes').where('room_id', room.id).where('video_filename', room.videoFilename).first())
+    if (!ownEpisode) await releaseVideo(room.videoFilename, room)
   }
 }
 

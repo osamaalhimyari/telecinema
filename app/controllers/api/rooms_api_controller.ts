@@ -812,7 +812,7 @@ export default class RoomsApiController {
     const done = async (target: Room, apply: (r: Room) => void) => {
       if (target.roomType !== 'empty') {
         const old = await Room.findOrFail(target.id)
-        await releaseRoomSource(old)
+        await releaseRoomSource(old, { replacing: true })
         target.torrentDir = null
         target.magnet = null
         target.externalUrl = null

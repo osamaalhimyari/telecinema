@@ -1,4 +1,5 @@
 import type { HttpContext } from '@adonisjs/core/http'
+import { revokeWebSocketToken } from '#services/web_socket_token'
 import type { NextFn } from '@adonisjs/core/types/http'
 
 /**
@@ -15,6 +16,15 @@ export default class SilentAuthMiddleware {
 
     const web = ctx.auth.use('web')
     if (web.user?.isBlocked) await web.logout()
+    // The admin signed this user out of every device after this session
+    // signed in (sessions from before this check have no sign-in time).
+    else if (web.user?.signedOutAt) {
+      const at = Number(ctx.session.get('auth_at') ?? 0)
+      if (at < web.user.signedOutAt.toMillis()) {
+        await revokeWebSocketToken(ctx.session)
+        await web.logout()
+      }
+    }
 
     return next()
   }

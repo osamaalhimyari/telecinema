@@ -2,6 +2,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import type User from '#models/user'
 import { authEnforced } from '#services/access'
+import { isSocketOnlyToken } from '#services/web_socket_token'
 
 /**
  * Authenticates app/API requests.
@@ -26,7 +27,7 @@ export default class ApiAuthMiddleware {
   async handle(ctx: HttpContext, next: NextFn, options: { allowSession?: boolean } = {}) {
     let user: User | null = null
     const api = ctx.auth.use('api')
-    if (await api.check()) {
+    if ((await api.check()) && !isSocketOnlyToken(api.user)) {
       user = api.user as unknown as User
     } else if (options.allowSession && !ctx.request.header('authorization')) {
       // The website's own pages: the session cookie stands in for the token.

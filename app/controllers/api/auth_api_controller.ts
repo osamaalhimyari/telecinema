@@ -19,7 +19,8 @@ import { getSetting } from '#services/app_settings'
 export async function upsertGoogleUser(identity: Awaited<ReturnType<typeof verifyGoogleIdToken>>) {
   let user = await User.findBy('google_sub', identity.sub)
   if (!user) {
-    user = await User.findBy('email', identity.email)
+    // Old accounts kept the email as typed (capitals); sqlite compares case-sensitively.
+    user = await User.query().whereRaw('lower(email) = ?', [identity.email.toLowerCase()]).first()
     if (user) user.googleSub = identity.sub
   }
   let created = false

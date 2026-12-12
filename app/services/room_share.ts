@@ -106,7 +106,8 @@ export async function copyRoom(source: Room, groupId: number, user: User): Promi
     subtitleOffset: source.subtitleOffset ?? 0,
     subtitleWeight: source.subtitleWeight ?? 500,
     subtitleSize: source.subtitleSize ?? 28,
-    passwordHash: null,
+    // A locked room stays locked: sharing must not remove its password.
+    passwordHash: source.passwordHash ?? null,
     isUserCreated: true,
     viewCount: 0,
     category: source.category,

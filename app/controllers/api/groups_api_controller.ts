@@ -27,8 +27,9 @@ const notFound = (response: HttpContext['response']) =>
  * Membership is by invite code only.
  */
 export default class GroupsApiController {
-  private user(ctx: HttpContext): User {
-    return apiUser(ctx) as User
+  /** Groups always need an account (also when sign-in is not enforced). */
+  private user(ctx: HttpContext): User | null {
+    return apiUser(ctx)
   }
 
   /** Member summaries for many groups in one query (no per-group loop). */
@@ -70,6 +71,7 @@ export default class GroupsApiController {
   /** GET /api/groups — my groups. */
   async index(ctx: HttpContext) {
     const user = this.user(ctx)
+    if (!user) return ctx.response.status(401).json({ success: false, message: 'unauthenticated' })
     const rows = await GroupMember.query().where('user_id', user.id).select('group_id')
     const data = await this.summaries(
       rows.map((r) => r.groupId),
@@ -81,6 +83,7 @@ export default class GroupsApiController {
   /** POST /api/groups { name } — the caller becomes owner. */
   async store(ctx: HttpContext) {
     const user = this.user(ctx)
+    if (!user) return ctx.response.status(401).json({ success: false, message: 'unauthenticated' })
     const { name } = await ctx.request.validateUsing(groupNameValidator)
     const group = await createGroup(name, user)
     const [summary] = await this.summaries([group.id], user.id)
@@ -90,6 +93,7 @@ export default class GroupsApiController {
   /** GET /api/groups/:id — group + full member list (+ invite code for the owner). */
   async show(ctx: HttpContext) {
     const user = this.user(ctx)
+    if (!user) return ctx.response.status(401).json({ success: false, message: 'unauthenticated' })
     const group = await findGroupForUser(Number(ctx.params.id), user)
     if (!group) return notFound(ctx.response)
     const [summary] = await this.summaries([group.id], user.id)
@@ -125,6 +129,7 @@ export default class GroupsApiController {
    */
   async update(ctx: HttpContext) {
     const user = this.user(ctx)
+    if (!user) return ctx.response.status(401).json({ success: false, message: 'unauthenticated' })
     const group = await findGroupForUser(Number(ctx.params.id), user)
     if (!group) return notFound(ctx.response)
     if ((await memberRole(user.id, group.id)) !== 'owner') {
@@ -143,6 +148,7 @@ export default class GroupsApiController {
   /** DELETE /api/groups/:id — owner only, and only when it has no rooms. */
   async destroy(ctx: HttpContext) {
     const user = this.user(ctx)
+    if (!user) return ctx.response.status(401).json({ success: false, message: 'unauthenticated' })
     const group = await findGroupForUser(Number(ctx.params.id), user)
     if (!group) return notFound(ctx.response)
     if ((await memberRole(user.id, group.id)) !== 'owner') {
@@ -160,6 +166,7 @@ export default class GroupsApiController {
   /** POST /api/groups/:id/invite — create or regenerate the invite code (owner). */
   async invite(ctx: HttpContext) {
     const user = this.user(ctx)
+    if (!user) return ctx.response.status(401).json({ success: false, message: 'unauthenticated' })
     const group = await findGroupForUser(Number(ctx.params.id), user)
     if (!group) return notFound(ctx.response)
     if ((await memberRole(user.id, group.id)) !== 'owner') {
@@ -176,6 +183,7 @@ export default class GroupsApiController {
   /** DELETE /api/groups/:id/invite — turn invites off (owner). */
   async revokeInvite(ctx: HttpContext) {
     const user = this.user(ctx)
+    if (!user) return ctx.response.status(401).json({ success: false, message: 'unauthenticated' })
     const group = await findGroupForUser(Number(ctx.params.id), user)
     if (!group) return notFound(ctx.response)
     if ((await memberRole(user.id, group.id)) !== 'owner') {
@@ -189,6 +197,7 @@ export default class GroupsApiController {
   /** POST /api/groups/join { code } — join by invite code or link. Idempotent. */
   async join(ctx: HttpContext) {
     const user = this.user(ctx)
+    if (!user) return ctx.response.status(401).json({ success: false, message: 'unauthenticated' })
     const { code: raw } = await ctx.request.validateUsing(joinGroupValidator)
     const code = raw.includes('/join/') ? raw.split('/join/').pop()!.split(/[?#/]/)[0] : raw
     const group = await Group.query().where('invite_code', code).first()
@@ -210,6 +219,7 @@ export default class GroupsApiController {
    */
   async publicIndex(ctx: HttpContext) {
     const user = this.user(ctx)
+    if (!user) return ctx.response.status(401).json({ success: false, message: 'unauthenticated' })
     const rows = await Group.query()
       .where('is_public', true)
       .where('is_legacy', false)
@@ -238,6 +248,7 @@ export default class GroupsApiController {
    */
   async joinPublic(ctx: HttpContext) {
     const user = this.user(ctx)
+    if (!user) return ctx.response.status(401).json({ success: false, message: 'unauthenticated' })
     const id = Number(ctx.params.id)
     const group = Number.isInteger(id) ? await Group.find(id) : null
     const member = group
@@ -259,6 +270,7 @@ export default class GroupsApiController {
    */
   async removeMember(ctx: HttpContext) {
     const user = this.user(ctx)
+    if (!user) return ctx.response.status(401).json({ success: false, message: 'unauthenticated' })
     const group = await findGroupForUser(Number(ctx.params.id), user)
     if (!group) return notFound(ctx.response)
     const targetId = Number(ctx.params.userId)
