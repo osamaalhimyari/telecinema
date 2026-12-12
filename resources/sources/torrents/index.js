@@ -91,7 +91,15 @@ function searchText(q) {
 }
 
 export async function find(ctx, q) {
-  const text = searchText(q)
+  const first = await search(ctx, searchText(q))
+  if (first.length || q.q || !q.imdbId || !q.name) return first
+  // apibay no longer answers IMDb-id searches: retry with the name (+ year for a movie).
+  const byName = q.type === 'movie' && q.year && !q.name.includes(q.year) ? `${q.name} ${q.year}` : q.name
+  const second = await search(ctx, byName)
+  return second.length || byName === q.name ? second : search(ctx, q.name)
+}
+
+async function search(ctx, text) {
   const ok = /^tt\d{5,10}$/.test(text) || (text.length >= 2 && text.length <= 120 && !/[\u0000-\u001f]/.test(text))
   if (!ok) ctx.fail('error_request_failed', 422)
 
