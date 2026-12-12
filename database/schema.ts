@@ -356,6 +356,45 @@ export class SoundMemeSchema extends BaseModel {
   declare updatedAt: DateTime | null
 }
 
+export class SourceSchema extends BaseModel {
+  static $columns = ['createdAt', 'deletedAt', 'hosts', 'icon', 'id', 'isActive', 'key', 'lastError', 'lastErrorAt', 'lastOkAt', 'nameAr', 'nameEn', 'sortOrder', 'supportsMovies', 'supportsSeries', 'updatedAt', 'version'] as const
+  $columns = SourceSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime | null
+  @column.dateTime()
+  declare deletedAt: DateTime | null
+  @column()
+  declare hosts: string | null
+  @column()
+  declare icon: string
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare isActive: boolean
+  @column()
+  declare key: string
+  @column()
+  declare lastError: string | null
+  @column.dateTime()
+  declare lastErrorAt: DateTime | null
+  @column.dateTime()
+  declare lastOkAt: DateTime | null
+  @column()
+  declare nameAr: string
+  @column()
+  declare nameEn: string
+  @column()
+  declare sortOrder: number
+  @column()
+  declare supportsMovies: boolean
+  @column()
+  declare supportsSeries: boolean
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+  @column()
+  declare version: number
+}
+
 export class UserSchema extends BaseModel {
   static $columns = ['avatarUrl', 'createdAt', 'email', 'fullName', 'googleSub', 'id', 'isBlocked', 'lastLoginAt', 'password', 'updatedAt'] as const
   $columns = UserSchema.$columns

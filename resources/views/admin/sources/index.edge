@@ -1,0 +1,264 @@
+@admin.shell({ title: 'Sources', active: 'sources' })
+  <div class="toolbar">
+    <p class="muted">
+      Each source is a script that finds the video links of a movie or series on one site.
+      Its button shows on every title page (website and app) when it is on.
+      To add a source, or a new version of one, drop its <code>.js</code> file below.
+      Scripts run on the server — upload only code you trust.
+      How to write one: <code>instructions/04-writing-a-source-script.md</code>.
+    </p>
+  </div>
+
+  <form method="POST" action="/admin/sources/upload" enctype="multipart/form-data" class="admin-card src-drop" id="srcDrop">
+    {{ csrfField() }}
+    <input type="file" name="scripts" id="srcFiles" accept=".js,.mjs" multiple hidden />
+    <div class="src-drop-zone" id="srcZone" tabindex="0" role="button" aria-controls="srcFiles">
+      <strong>Drop a script here</strong>
+      <span class="muted">or click to choose · one <code>.js</code> file, or several with an <code>index.js</code> · max 1 MB each</span>
+      <span class="src-drop-names muted" id="srcNames"></span>
+    </div>
+    <button type="submit" class="btn btn-primary" id="srcUpload" disabled>Upload</button>
+  </form>
+
+  @each(c in cards)
+    <div class="admin-card src-card {{ c.row.isActive ? '' : 'is-off' }}" id="source-{{ c.row.key }}">
+      <div class="src-head">
+        <div class="src-title">
+          <h2>{{ c.row.nameEn }} <span class="muted src-ar" dir="rtl">{{ c.row.nameAr }}</span></h2>
+          <span class="muted"><code>{{ c.row.key }}</code> · {{ c.row.version === 0 ? 'built-in version' : 'version ' + c.row.version }}{{ c.info ? (c.info.kind === 'magnet' ? ' · torrents' : ' · direct links') + (c.info.hasEpisodes ? ' · episodes' : '') : '' }}</span>
+        </div>
+        <div class="src-status">
+          <span class="badge {{ c.row.isActive ? 'badge-ok' : 'badge-warn' }}">{{ c.row.isActive ? 'On' : 'Off' }}</span>
+          @if(c.loadError)
+            <span class="badge badge-danger" title="{{ c.loadError }}">Script does not load</span>
+          @elseif(c.row.lastError)
+            <span class="badge badge-danger" title="{{ c.row.lastError }}">Last error {{ c.row.lastErrorAt ? c.row.lastErrorAt.toFormat('dd LLL HH:mm') : '' }}</span>
+          @elseif(c.row.lastOkAt)
+            <span class="badge badge-ok">OK {{ c.row.lastOkAt.toFormat('dd LLL HH:mm') }}</span>
+          @end
+        </div>
+        <div class="actions">
+          <form method="POST" action="/admin/sources/{{ c.row.id }}/toggle" class="inline">
+            {{ csrfField() }}
+            <button class="btn btn-sm {{ c.row.isActive ? '' : 'btn-primary' }}">{{ c.row.isActive ? 'Turn off' : 'Turn on' }}</button>
+          </form>
+          <form method="POST" action="/admin/sources/{{ c.row.id }}/delete" class="inline"
+            onsubmit="return confirm('Delete {{ c.row.nameEn }}? It can be restored later.')">
+            {{ csrfField() }}
+            <button class="btn btn-sm btn-danger">Delete</button>
+          </form>
+        </div>
+      </div>
+
+      @if(c.loadError)
+        <div class="alert alert-error">The script does not load: <code>{{ c.loadError }}</code>. Upload a fixed version or switch to another version.</div>
+      @elseif(c.row.lastError)
+        <p class="src-err muted">Last error: <code>{{ c.row.lastError }}</code></p>
+      @end
+
+      <div class="src-grid">
+        {{-- ---- Settings ---- --}}
+        <form method="POST" action="/admin/sources/{{ c.row.id }}" class="src-section">
+          {{ csrfField() }}
+          <h3>Settings</h3>
+          <div class="src-row">
+            <div class="field">
+              <label class="field-label" for="en-{{ c.row.id }}">Button (English)</label>
+              <input class="input" id="en-{{ c.row.id }}" name="name_en" maxlength="60" value="{{ c.row.nameEn }}" required />
+            </div>
+            <div class="field">
+              <label class="field-label" for="ar-{{ c.row.id }}">Button (Arabic)</label>
+              <input class="input" id="ar-{{ c.row.id }}" name="name_ar" maxlength="60" value="{{ c.row.nameAr }}" dir="rtl" />
+            </div>
+          </div>
+          <div class="src-row">
+            <div class="field">
+              <label class="field-label" for="icon-{{ c.row.id }}">Icon</label>
+              <input class="input" id="icon-{{ c.row.id }}" name="icon" maxlength="30" value="{{ c.row.icon }}" />
+              <span class="field-hint">e.g. link, download, play, magnet, film</span>
+            </div>
+            <div class="field">
+              <label class="field-label" for="order-{{ c.row.id }}">Order</label>
+              <input class="input input-order" id="order-{{ c.row.id }}" type="number" min="0" name="sort_order" value="{{ c.row.sortOrder }}" />
+            </div>
+          </div>
+          <div class="src-checks">
+            <label><input type="checkbox" name="supports_movies" value="1" {{ c.row.supportsMovies ? 'checked' : '' }} /> Movies</label>
+            <label><input type="checkbox" name="supports_series" value="1" {{ c.row.supportsSeries ? 'checked' : '' }} /> Series</label>
+          </div>
+          <div class="field">
+            <label class="field-label" for="hosts-{{ c.row.id }}">Allowed hosts <span class="muted">(optional)</span></label>
+            <textarea class="input" id="hosts-{{ c.row.id }}" name="hosts" rows="2" placeholder="Empty = the script's own list">{{ c.hostsText }}</textarea>
+            <span class="field-hint">One per line. <code>site.com</code>, <code>*.site.com</code>, or <code>*</code> for any public host. The mirror urls below are always allowed.</span>
+          </div>
+          <button class="btn btn-sm btn-primary">Save</button>
+        </form>
+
+        {{-- ---- Test ---- --}}
+        <form class="src-section src-test" data-test="/admin/sources/{{ c.row.id }}/test">
+          <h3>Test</h3>
+          <div class="src-row">
+            <div class="field field-grow">
+              <label class="field-label" for="tn-{{ c.row.id }}">Title, or a page link</label>
+              <input class="input" id="tn-{{ c.row.id }}" name="name" placeholder="Inception" required />
+            </div>
+            <div class="field">
+              <label class="field-label" for="ty-{{ c.row.id }}">Year</label>
+              <input class="input input-order" id="ty-{{ c.row.id }}" name="year" maxlength="4" placeholder="2010" />
+            </div>
+          </div>
+          <div class="src-row">
+            <div class="field">
+              <label class="field-label" for="to-{{ c.row.id }}">Run</label>
+              <select class="input" id="to-{{ c.row.id }}" name="op">
+                <option value="find">find (movie)</option>
+                @if(c.info && c.info.hasEpisodes)
+                  <option value="episodes">episodes (series)</option>
+                @end
+                @if(c.info && c.info.hasResolve)
+                  <option value="resolve">resolve (ref)</option>
+                @end
+              </select>
+            </div>
+            <div class="field field-grow">
+              <label class="field-label" for="tr-{{ c.row.id }}">Ref <span class="muted">(for resolve)</span></label>
+              <input class="input" id="tr-{{ c.row.id }}" name="ref" placeholder="a ref from the results" />
+            </div>
+          </div>
+          <button class="btn btn-sm">Run test</button>
+          <pre class="src-out" hidden></pre>
+        </form>
+
+        {{-- ---- Versions ---- --}}
+        <div class="src-section">
+          <h3>Versions</h3>
+          @if(c.versions.length)
+            <form method="POST" action="/admin/sources/{{ c.row.id }}/version" class="src-row src-version">
+              {{ csrfField() }}
+              <select class="input" name="version" aria-label="Version">
+                @each(v in c.versions)
+                  <option value="{{ v }}" {{ v === c.row.version ? 'selected' : '' }}>{{ v === 0 ? 'Built-in' : 'Version ' + v }}{{ v === c.row.version ? ' (in use)' : '' }}</option>
+                @end
+              </select>
+              <button class="btn btn-sm">Use this version</button>
+            </form>
+          @end
+          <p class="field-hint">To update, drop the new file in the box at the top. The last 3 uploads are kept.</p>
+        </div>
+
+        {{-- ---- Mirrors ---- --}}
+        <div class="src-section src-mirrors">
+          <h3>Mirror urls</h3>
+          <p class="field-hint">For sites that change their domain. Tried top to bottom; the script gets them as <code>ctx.site()</code> / <code>ctx.sites()</code>.</p>
+          <form method="POST" action="/admin/scrapers" class="src-row">
+            {{ csrfField() }}
+            <input type="hidden" name="provider" value="{{ c.row.key }}" />
+            <input class="input" name="url" placeholder="https://site.example" required aria-label="Site url" />
+            <input class="input" name="label" maxlength="60" placeholder="Label (optional)" aria-label="Label" />
+            <button type="submit" class="btn btn-sm btn-primary">Add</button>
+          </form>
+          @each(s in c.sites)
+            <form method="POST" action="/admin/scrapers/{{ s.id }}" id="site-{{ s.id }}">{{ csrfField() }}</form>
+          @end
+          @if(c.sites.length)
+            <table class="table">
+              <thead><tr><th class="col-order">Order</th><th>Url</th><th>Label</th><th class="ta-right">Actions</th></tr></thead>
+              <tbody>
+                @each(s in c.sites)
+                  <tr class="{{ s.isActive ? '' : 'is-muted' }}">
+                    <td class="col-order"><input class="input input-sm input-order" form="site-{{ s.id }}" type="number" min="0" name="sort_order" value="{{ s.sortOrder }}" /></td>
+                    <td><input class="input input-sm" form="site-{{ s.id }}" name="url" value="{{ s.url }}" required /></td>
+                    <td><input class="input input-sm" form="site-{{ s.id }}" name="label" maxlength="60" value="{{ s.label || '' }}" placeholder="—" /></td>
+                    <td class="ta-right">
+                      <div class="actions">
+                        <button type="submit" form="site-{{ s.id }}" class="btn btn-sm btn-primary">Save</button>
+                        <button type="submit" form="site-{{ s.id }}" class="btn btn-sm" formnovalidate formaction="/admin/scrapers/{{ s.id }}/toggle">{{ s.isActive ? 'Disable' : 'Enable' }}</button>
+                        <button type="submit" form="site-{{ s.id }}" class="btn btn-sm btn-danger" formnovalidate formaction="/admin/scrapers/{{ s.id }}/delete"
+                          onclick="return confirm('Remove {{ s.url }}?')">Delete</button>
+                      </div>
+                    </td>
+                  </tr>
+                @end
+              </tbody>
+            </table>
+          @else
+            <p class="muted">None — the script's own default is used.</p>
+          @end
+        </div>
+      </div>
+    </div>
+  @end
+
+  @if(deleted.length)
+    <div class="admin-card src-card">
+      <h2>Deleted</h2>
+      <table class="table">
+        <tbody>
+          @each(r in deleted)
+            <tr>
+              <td>{{ r.nameEn }} <code class="muted">{{ r.key }}</code></td>
+              <td class="ta-right">
+                <form method="POST" action="/admin/sources/{{ r.id }}/restore" class="inline">
+                  {{ csrfField() }}
+                  <button class="btn btn-sm">Restore</button>
+                </form>
+              </td>
+            </tr>
+          @end
+        </tbody>
+      </table>
+    </div>
+  @end
+
+  <script>
+    ;(function () {
+      var input = document.getElementById('srcFiles')
+      var zone = document.getElementById('srcZone')
+      var names = document.getElementById('srcNames')
+      var btn = document.getElementById('srcUpload')
+      function show() {
+        var list = Array.prototype.map.call(input.files, function (f) { return f.name })
+        names.textContent = list.join(', ')
+        btn.disabled = !list.length
+      }
+      zone.addEventListener('click', function () { input.click() })
+      zone.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click() } })
+      input.addEventListener('change', show)
+      ;['dragenter', 'dragover'].forEach(function (t) {
+        zone.addEventListener(t, function (e) { e.preventDefault(); zone.classList.add('is-over') })
+      })
+      ;['dragleave', 'drop'].forEach(function (t) {
+        zone.addEventListener(t, function (e) { e.preventDefault(); zone.classList.remove('is-over') })
+      })
+      zone.addEventListener('drop', function (e) {
+        if (!e.dataTransfer || !e.dataTransfer.files.length) return
+        input.files = e.dataTransfer.files
+        show()
+      })
+
+      var csrf = (document.querySelector('input[name="_csrf"]') || {}).value
+      document.querySelectorAll('[data-test]').forEach(function (form) {
+        form.addEventListener('submit', function (e) {
+          e.preventDefault()
+          var out = form.querySelector('.src-out')
+          var body = {}
+          new FormData(form).forEach(function (v, k) { body[k] = v })
+          out.hidden = false
+          out.textContent = 'Running…'
+          fetch(form.getAttribute('data-test'), {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+            body: JSON.stringify(body),
+          })
+            .then(function (r) { return r.json() })
+            .then(function (j) {
+              var head = (j.success ? 'OK' : 'Error: ' + j.message) + ' · ' + j.ms + ' ms'
+              out.textContent = head + (j.success ? '\n\n' + JSON.stringify(j.data, null, 2) : '')
+            })
+            .catch(function (err) { out.textContent = 'Request failed: ' + err })
+        })
+      })
+    })()
+  </script>
+@end

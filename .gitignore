@@ -44,3 +44,6 @@ storage/torrents/**/*.mov
 
 # Admin-uploaded settings files (e.g. YouTube cookies) — secrets
 storage/settings/
+
+# Source scripts uploaded from Admin → Sources (server data, not code)
+storage/sources/

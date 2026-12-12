@@ -1,8 +1,8 @@
 /*
  * IMDb / Cinemeta title page — the app's DetailPage + DetailCubit: backdrop,
  * poster, rating, year, runtime, genres, description; the IMDb episode
- * ratings section for series; and the three ways to a room: torrents
- * (apibay), TopCinema direct download, and iwaatch direct link (movies only).
+ * ratings section for series; and the ways to a room — one button per link
+ * source from Admin → Sources (GET /api/sources), drawn in the admin's order.
  */
 ;(function () {
   'use strict'
@@ -21,8 +21,8 @@
     status: 'loading', // loading | success | failure
     detail: null,
     errorKey: null,
-    torrentStatus: 'searching', // searching | found | notFound | failure
-    torrents: [],
+    sources: null, // the buttons, from /api/sources
+    pre: {}, // magnet sources found on load: key → { status: searching | found | notFound | failure, list }
   }
 
   function name() {
@@ -80,58 +80,51 @@
   function renderActions() {
     var box = document.getElementById('titleActions')
     if (!box) return
-    var searching = st.torrentStatus === 'searching'
+    if (!st.sources) {
+      box.innerHTML = '<span class="cat-mini-spin"></span>'
+      return
+    }
     var hasEpisodes = isSeries && st.detail && st.detail.episodes.length > 0
-    var canPick = !searching && (st.torrents.length > 0 || hasEpisodes)
-    var label = searching
-      ? T('app.torrentSearching')
-      : canPick
-        ? T(isSeries ? 'app.chooseEpisode' : 'app.chooseQuality')
-        : T('app.torrentNotAvailable')
-    box.innerHTML =
-      '<button class="btn btn--primary" type="button" data-act="torrent"' + (canPick ? '' : ' disabled') + '>' +
-      (searching ? '<span class="cat-mini-spin"></span>' : canPick ? icon('play') : icon('ban')) + ' ' + esc(label) + '</button>' +
-      '<button class="btn" type="button" data-act="topcinema">' + icon('download') + ' ' + esc(T('app.topcinemaButton')) + '</button>' +
-      (isSeries ? '' : '<button class="btn" type="button" data-act="iwaatch">' + icon('link') + ' ' + esc(T('app.iwaatchButton')) + '</button>')
+    box.innerHTML = st.sources
+      .map(function (src, i) {
+        var cls = i === 0 ? 'btn btn--primary' : 'btn'
+        if (src.kind === 'magnet' && src.preload) {
+          var p = st.pre[src.key] || { status: 'searching', list: [] }
+          var searching = p.status === 'searching'
+          var canPick = !searching && (p.list.length > 0 || hasEpisodes)
+          var label = searching
+            ? T('app.torrentSearching')
+            : canPick
+              ? T(isSeries ? 'app.chooseEpisode' : 'app.chooseQuality')
+              : T('app.torrentNotAvailable')
+          return (
+            '<button class="' + cls + '" type="button" data-src="' + i + '"' + (canPick ? '' : ' disabled') + ' title="' + esc(src.label) + '">' +
+            (searching ? '<span class="cat-mini-spin"></span>' : canPick ? icon('play') : icon('ban')) + ' ' + esc(label) + '</button>'
+          )
+        }
+        return '<button class="' + cls + '" type="button" data-src="' + i + '">' + icon(src.icon || 'link') + ' ' + esc(src.label) + '</button>'
+      })
+      .join('')
   }
 
   /* ---- Actions ------------------------------------------------------------- */
 
-  function resolveEpisode(season, episode) {
-    var bulk = C.torrents.episodeMatches(st.torrents, season, episode)
-    if (bulk.length) return Promise.resolve(bulk)
-    return C.torrents.search(name() + ' S' + C.pad(season) + 'E' + C.pad(episode)).then(
-      function (list) {
-        return C.torrents.episodeMatches(list, season, episode)
-      },
-      function () {
-        return []
-      }
-    )
-  }
-
   main.addEventListener('click', function (e) {
     if (e.target.closest('[data-retry]')) return location.reload()
-    var b = e.target.closest('[data-act]')
+    var b = e.target.closest('[data-src]')
     if (!b || b.disabled || !name()) return
-    var act = b.getAttribute('data-act')
-    var category = isSeries ? 'series' : 'movies'
-    if (act === 'torrent') {
-      C.pickTorrent({
-        title: name(),
-        isSeries: isSeries,
-        torrents: st.torrents,
-        episodes: (st.detail && st.detail.episodes) || [],
-        resolveEpisode: resolveEpisode,
-        onSelected: function (magnet, roomName) {
-          C.openCreate({ name: roomName, type: 'torrent', magnet: magnet, category: category, imdbId: id, thumbnail: poster() })
-        },
-      })
-    } else if (act === 'topcinema') {
-      C.pickTopcinema({ title: name(), year: releaseYear(), isSeries: isSeries, category: category, imdbId: id, poster: poster() })
-    } else if (act === 'iwaatch') {
-      C.pickIwaatch({ title: name(), category: 'movies', imdbId: id, poster: poster() })
-    }
+    var src = st.sources[Number(b.getAttribute('data-src'))]
+    var pre = st.pre[src.key]
+    C.pickSource(src, {
+      title: name(),
+      year: releaseYear(),
+      isSeries: isSeries,
+      category: isSeries ? 'series' : 'movies',
+      imdbId: /^tt\d+$/.test(id) ? id : null,
+      poster: poster(),
+      episodes: (st.detail && st.detail.episodes) || [],
+      preloaded: pre && pre.status === 'found' ? pre.list : null,
+    })
   })
 
   /* ---- IMDb episode ratings (ImdbRatingsSection) ------------------------------- */
@@ -246,7 +239,7 @@
     },
   }
 
-  /* ---- Load (detail + torrents in parallel) ----------------------------------- */
+  /* ---- Load (detail + the source buttons in parallel) ------------------------- */
 
   render()
   C.cinemeta.meta(type, id).then(
@@ -261,14 +254,31 @@
       render()
     }
   )
-  ;(/^tt\d+$/.test(id) ? C.torrents.search(id) : Promise.resolve([])).then(
+  C.sources.list(type).then(
     function (list) {
-      st.torrents = list
-      st.torrentStatus = list.length ? 'found' : 'notFound'
+      st.sources = list
+      list.forEach(function (src) {
+        if (src.kind !== 'magnet' || !src.preload) return
+        if (!/^tt\d+$/.test(id)) {
+          st.pre[src.key] = { status: 'notFound', list: [] }
+          return
+        }
+        st.pre[src.key] = { status: 'searching', list: [] }
+        C.findMagnets(src, { title: name() || id, imdbId: id, isSeries: isSeries }).then(
+          function (found) {
+            st.pre[src.key] = { status: found.length ? 'found' : 'notFound', list: found }
+            renderActions()
+          },
+          function () {
+            st.pre[src.key] = { status: 'failure', list: [] }
+            renderActions()
+          }
+        )
+      })
       renderActions()
     },
     function () {
-      st.torrentStatus = 'failure'
+      st.sources = []
       renderActions()
     }
   )

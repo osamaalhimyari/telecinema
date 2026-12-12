@@ -1,50 +1,24 @@
 import ScraperSite from '#models/scraper_site'
-import {
-  SCRAPER_PROVIDERS,
-  invalidateScraperSites,
-  isScraperProvider,
-  normalizeSiteUrl,
-} from '#services/scrapers/site_registry'
+import Source from '#models/source'
+import { invalidateSources } from '#services/sources/registry'
 import type { HttpContext } from '@adonisjs/core/http'
 
 /**
- * Manages the source urls every scraped provider walks (`scraper_sites`).
- *
- * Provider-agnostic on purpose: the screen renders one group per entry in
- * `SCRAPER_PROVIDERS`, so a new scraper gets this whole CRUD by registering a
- * key. The point of the screen is that these sites rotate their domain — an
- * admin pastes the new mirror here instead of a release going out.
+ * Mirror urls of a source (`scraper_sites`, provider = `sources.key`). Shown
+ * inside each source card on the admin Sources screen. These sites rotate
+ * their domain — an admin pastes the new mirror here instead of a release
+ * going out.
  */
 export default class ScraperSitesController {
-  /** Every provider with its sites, in try order. */
-  async index({ view }: HttpContext) {
-    const sites = await ScraperSite.query()
-      .orderBy('provider', 'asc')
-      .orderBy('sort_order', 'asc')
-      .orderBy('id', 'asc')
-
-    const groups = Object.entries(SCRAPER_PROVIDERS).map(([key, meta]) => ({
-      key,
-      label: meta.label,
-      hint: meta.hint,
-      sites: sites.filter((s) => s.provider === key),
-    }))
-
-    // Rows whose provider is no longer registered would otherwise be invisible
-    // and un-deletable, so surface them rather than silently dropping them.
-    const orphans = sites.filter((s) => !isScraperProvider(s.provider))
-
-    return view.render('admin/scrapers/index', { groups, orphans })
-  }
-
   async store({ request, response, session }: HttpContext) {
     const provider = String(request.input('provider') ?? '').trim()
-    if (!isScraperProvider(provider)) {
+    const source = await Source.query().where('key', provider).first()
+    if (!source) {
       session.flash('error', 'Unknown provider.')
       return response.redirect().back()
     }
 
-    const url = normalizeSiteUrl(String(request.input('url') ?? ''))
+    const url = this.normalize(String(request.input('url') ?? ''))
     if (!url) {
       session.flash('error', 'Enter a valid site url, e.g. https://web5.topcinema.fan')
       return response.redirect().back()
@@ -52,7 +26,7 @@ export default class ScraperSitesController {
 
     const existing = await ScraperSite.query().where('provider', provider).where('url', url).first()
     if (existing) {
-      session.flash('error', `${url} is already listed for ${SCRAPER_PROVIDERS[provider].label}.`)
+      session.flash('error', `${url} is already listed for ${source.nameEn}.`)
       return response.redirect().back()
     }
 
@@ -69,15 +43,15 @@ export default class ScraperSitesController {
       sortOrder: (last?.sortOrder ?? -1) + 1,
     })
 
-    invalidateScraperSites(provider)
+    invalidateSources(provider)
     session.flash('success', `Added ${url}.`)
-    return response.redirect('/admin/scrapers')
+    return response.redirect('/admin/sources')
   }
 
   async update({ params, request, response, session }: HttpContext) {
     const site = await ScraperSite.findOrFail(params.id)
 
-    const url = normalizeSiteUrl(String(request.input('url') ?? ''))
+    const url = this.normalize(String(request.input('url') ?? ''))
     if (!url) {
       session.flash('error', 'Enter a valid site url, e.g. https://web5.topcinema.fan')
       return response.redirect().back()
@@ -98,9 +72,9 @@ export default class ScraperSitesController {
     site.sortOrder = Number.parseInt(String(request.input('sort_order') ?? ''), 10) || 0
     await site.save()
 
-    invalidateScraperSites(site.provider)
+    invalidateSources(site.provider)
     session.flash('success', `Saved ${site.url}.`)
-    return response.redirect('/admin/scrapers')
+    return response.redirect('/admin/sources')
   }
 
   /**
@@ -112,9 +86,9 @@ export default class ScraperSitesController {
     site.isActive = !site.isActive
     await site.save()
 
-    invalidateScraperSites(site.provider)
+    invalidateSources(site.provider)
     session.flash('success', `${site.url} is now ${site.isActive ? 'active' : 'disabled'}.`)
-    return response.redirect('/admin/scrapers')
+    return response.redirect('/admin/sources')
   }
 
   async destroy({ params, response, session }: HttpContext) {
@@ -122,9 +96,24 @@ export default class ScraperSitesController {
     const { url, provider } = site
     await site.delete()
 
-    invalidateScraperSites(provider)
+    invalidateSources(provider)
     session.flash('success', `Removed ${url}.`)
-    return response.redirect('/admin/scrapers')
+    return response.redirect('/admin/sources')
+  }
+
+  /** Bare origin (`https://host`) of an admin-entered url, or null when unusable. */
+  private normalize(input: string): string | null {
+    const raw = input.trim()
+    if (!raw) return null
+    const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
+    try {
+      const u = new URL(withScheme)
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return null
+      if (!u.hostname.includes('.')) return null
+      return `${u.protocol}//${u.host}`
+    } catch {
+      return null
+    }
   }
 
   /** Blank stays null so the client falls back to its generic "Direct link N". */

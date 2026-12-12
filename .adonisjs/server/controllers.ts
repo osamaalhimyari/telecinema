@@ -14,6 +14,7 @@ export const controllers = {
     Rooms: () => import('#controllers/admin/rooms_controller'),
     ScraperSites: () => import('#controllers/admin/scraper_sites_controller'),
     Settings: () => import('#controllers/admin/settings_controller'),
+    Sources: () => import('#controllers/admin/sources_controller'),
     Users: () => import('#controllers/admin/users_controller'),
   },
   api: {
@@ -29,6 +30,7 @@ export const controllers = {
     RoomExtrasApi: () => import('#controllers/api/room_extras_api_controller'),
     RoomShareApi: () => import('#controllers/api/room_share_api_controller'),
     RoomsApi: () => import('#controllers/api/rooms_api_controller'),
+    SourcesApi: () => import('#controllers/api/sources_api_controller'),
     TopcinemaApi: () => import('#controllers/api/topcinema_api_controller'),
   },
   Browse: () => import('#controllers/browse_controller'),

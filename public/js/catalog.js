@@ -247,11 +247,15 @@
           },
         ])
       }
-      return api(
-        'GET',
-        '/api/catalog/cinema/resolve?kind=' + kind + '&id=' + id + '&link=' + encodeURIComponent(server.link)
-      ).then(function (d) {
-        return d.streams || []
+      // Runs the `egybest` source script (Admin → Sources).
+      return api('POST', '/api/sources/egybest/resolve', { ref: { kind: kind, id: id, link: server.link } }).then(function (d) {
+        return (d.results || [])
+          .filter(function (r) {
+            return r.url
+          })
+          .map(function (r) {
+            return { url: r.url, qualityLabel: r.quality || r.label, isHls: r.kind === 'hls' }
+          })
       })
     },
   }
@@ -293,61 +297,8 @@
     },
   }
 
-  /* ---- Torrents (apibay via this server + torrent_classifier) --------------- */
+  /* ---- Torrent options (shared by every magnet source) ---------------------- */
 
-  var TRACKERS = [
-    'udp://zer0day.ch:1337/announce',
-    'udp://tracker.publictracker.xyz:6969/announce',
-    'udp://open.demonii.com:1337/announce',
-    'http://tracker.opentrackr.org:1337/announce',
-    'udp://tracker.opentrackr.org:1337/announce',
-    'udp://open.stealth.si:80/announce',
-    'udp://tracker.wildkat.net:6969/announce',
-    'udp://tracker.tryhackx.org:6969/announce',
-    'udp://tracker.qu.ax:6969/announce',
-    'udp://tracker.opentorrent.top:6969/announce',
-    'udp://tracker.ducks.party:1984/announce',
-    'udp://tracker.corpscorp.online:80/announce',
-    'udp://tracker.bluefrog.pw:2710/announce',
-    'udp://tracker.bittor.pw:1337/announce',
-    'udp://tracker.auctor.tv:6969/announce',
-    'udp://tracker.004430.xyz:1337/announce',
-    'udp://tracker-udp.gbitt.info:80/announce',
-    'udp://tr4ck3r.duckdns.org:6969/announce',
-    'udp://torrents.tmtime.dev:6969/announce',
-    'udp://torrentclub.online:54123/announce',
-    'udp://t.overflow.biz:6969/announce',
-    'udp://exodus.desync.com:6969/announce',
-    'udp://tracker.torrent.eu.org:451/announce',
-  ]
-  var PACK_HINTS = ['trilogy', 'quadrilogy', 'duology', 'pentalogy', 'anthology', 'saga', 'collection', 'complete',
-    'boxset', 'box set', 'box.set', 'ultimate matrix', 'movie collection', 'all movies']
-  function qs(v) {
-    return encodeURIComponent(v).replace(/%20/g, '+')
-  }
-  function parseSeasonEpisode(name) {
-    var ep = /s(\d{1,2})[ ._-]?[ex](\d{1,2})/i.exec(name)
-    if (ep) return { season: parseInt(ep[1], 10), episode: parseInt(ep[2], 10) }
-    var s = /\bs(\d{1,2})\b/i.exec(name) || /season[ ._-]?(\d{1,2})/i.exec(name)
-    if (s) return { season: parseInt(s[1], 10), episode: null }
-    return { season: null, episode: null }
-  }
-  function parseQuality(name) {
-    var l = name.toLowerCase()
-    if (l.indexOf('2160p') >= 0 || l.indexOf('4k') >= 0 || l.indexOf('uhd') >= 0) return '4K'
-    if (l.indexOf('1080p') >= 0) return '1080p'
-    if (l.indexOf('720p') >= 0) return '720p'
-    if (l.indexOf('480p') >= 0) return '480p'
-    return 'SD'
-  }
-  function isPackName(name) {
-    var l = name.toLowerCase()
-    return (
-      PACK_HINTS.some(function (h) {
-        return l.indexOf(h) >= 0
-      }) || /\b\d\s*(?:-|to)\s*\d\b|\b\d+\s*(?:movies?|films?)\b/.test(l)
-    )
-  }
   function humanSize(bytes) {
     if (!(bytes > 0)) return ''
     var units = ['B', 'KB', 'MB', 'GB', 'TB']
@@ -359,32 +310,7 @@
     }
     return (v >= 100 || u === 0 ? v.toFixed(0) : v.toFixed(1)) + ' ' + units[u]
   }
-  function toOption(r) {
-    var se = parseSeasonEpisode(r.name)
-    return {
-      name: r.name,
-      infoHash: r.infoHash,
-      magnet:
-        'magnet:?xt=urn:btih:' + r.infoHash + '&dn=' + qs(r.name) +
-        TRACKERS.map(function (t) {
-          return '&tr=' + qs(t)
-        }).join(''),
-      seeders: r.seeders,
-      leechers: r.leechers,
-      sizeBytes: r.size,
-      season: se.season,
-      episode: se.episode,
-      quality: parseQuality(r.name),
-      isPack: isPackName(r.name),
-    }
-  }
   var torrents = {
-    /** Every video torrent for the query, most-seeded first. */
-    search: function (q) {
-      return api('GET', '/api/catalog/torrents?q=' + encodeURIComponent(q)).then(function (d) {
-        return (d.torrents || []).map(toOption)
-      })
-    },
     episodeMatches: function (list, season, episode) {
       return list
         .filter(function (t) {
@@ -728,9 +654,45 @@
     })
   }
 
-  /* ---- TopCinema picker (topcinema_picker_sheet.dart) -------------------------- */
+  /* ---- Link sources (scripts managed in Admin → Sources) -------------------- */
 
-  var ORDINALS = ['', 'الاول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر']
+  /*
+   * Every source button on a title page comes from GET /api/sources; each call
+   * runs that source's script on the server. A source declares how it is
+   * used (kind magnet → the torrent picker; askName → editable name first;
+   * acceptsLink → the name box also takes a pasted page link; hasEpisodes →
+   * seasons/episodes for series), so nothing here names a source.
+   */
+  var listCache = {}
+  var sources = {
+    list: function (type) {
+      if (!listCache[type]) {
+        listCache[type] = api('GET', '/api/sources?type=' + encodeURIComponent(type) + '&lang=' + encodeURIComponent(window.LANG || 'en')).then(
+          function (d) {
+            return d.sources || []
+          },
+          function (err) {
+            delete listCache[type]
+            throw err
+          }
+        )
+      }
+      return listCache[type]
+    },
+    find: function (key, q) {
+      return api('POST', '/api/sources/' + encodeURIComponent(key) + '/find', q).then(function (d) {
+        return d.results || []
+      })
+    },
+    episodes: function (key, q) {
+      return api('POST', '/api/sources/' + encodeURIComponent(key) + '/episodes', q)
+    },
+    resolve: function (key, ref) {
+      return api('POST', '/api/sources/' + encodeURIComponent(key) + '/resolve', { ref: ref }).then(function (d) {
+        return d.results || []
+      })
+    },
+  }
 
   function slugify(s) {
     return String(s)
@@ -739,127 +701,52 @@
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
   }
-  function safeDecode(s) {
-    try {
-      return decodeURIComponent(s)
-    } catch (e) {
-      return s
-    }
+  function looksLikeLink(s) {
+    var v = String(s || '').trim()
+    return v.indexOf(' ') < 0 && (/^https?:\/\//i.test(v) || /^[\w-]+(\.[\w-]+)+\//.test(v))
   }
-  /** A pasted link → normalized page url (no trailing download/ or watch/), else null. */
-  function asLink(input) {
-    var s = input.trim()
-    var hasScheme = /^https?:\/\//i.test(s)
-    if (!(hasScheme || /^[\w-]+(\.[\w-]+)+\//.test(s)) || s.indexOf(' ') >= 0) return null
-    if (!hasScheme) s = 'https://' + s
-    var u
-    try {
-      u = new URL(s)
-    } catch (e) {
-      return null
-    }
-    if (!u.hostname) return null
-    var segs = u.pathname.split('/').filter(Boolean)
-    while (segs.length && (safeDecode(segs[segs.length - 1]) === 'download' || safeDecode(segs[segs.length - 1]) === 'watch')) segs.pop()
-    if (!segs.length) return null
-    return 'https://' + u.host + '/' + segs.join('/') + '/'
-  }
-  function tcResolve(pageUrl) {
-    return api('GET', '/api/topcinema/resolve?pageUrl=' + encodeURIComponent(pageUrl)).then(function (d) {
-      var list = (d && d.sources) || []
-      if (!list.length) throw new Error('topcinema_not_found')
-      return list
-    })
-  }
-  function tcShort(s) {
-    var m = /\d{3,4}p/.exec(s.label || '')
-    return m ? m[0] : String(s.quality || '').toUpperCase()
-  }
-  function tcMeta(s) {
-    return [s.resolution, s.sizeMb != null ? Math.round(s.sizeMb) + ' MB' : null].filter(Boolean).join('  ·  ')
-  }
-  function tcChoose(heading, sources) {
-    return chooseFrom(
-      heading,
-      sources.map(function (s) {
-        return { badge: tcShort(s), title: s.label, meta: tcMeta(s), value: s }
-      }),
-      icon('download')
-    )
+  function sourceErr(err) {
+    var key = (err && err.message) || 'source_unavailable'
+    return errKey(key) === T('common.error') ? errKey('source_unavailable') : errKey(key)
   }
 
-  /** opts: { title, isSeries, category, imdbId, poster } */
-  function pickTopcinema(opts) {
-    function finish(choice) {
-      if (!choice) return
-      openCreate({
-        name: choice.roomName,
-        type: 'download',
-        videoUrl: choice.source.url,
-        category: opts.category,
-        imdbId: opts.imdbId,
-        thumbnail: opts.poster,
+  /** A result tile: quality badge, label, size / kind line. */
+  function resultBadge(r) {
+    var m = /\d{3,4}p|4K/i.exec((r.quality || '') + ' ' + (r.label || ''))
+    return m ? m[0] : r.kind === 'hls' ? 'HLS' : 'MP4'
+  }
+  function resultMeta(r) {
+    var x = r.extra || {}
+    return [x.resolution || null, r.size ? humanSize(r.size) : null, r.kind === 'hls' ? 'HLS' : null, r.url ? null : T('app.sourceMoreSteps')]
+      .filter(Boolean)
+      .join('  ·  ')
+  }
+  function resultTiles(list) {
+    return list
+      .map(function (r, i) {
+        return tileHtml(resultBadge(r), r.label, resultMeta(r), 'data-result="' + i + '"', icon(r.url ? 'download' : 'chevron-' + (document.dir === 'rtl' ? 'left' : 'right')))
       })
-    }
-    askName(T('app.topcinemaTitle'), T('app.topcinemaNameHint'), slugify(opts.title), T('app.topcinemaGo')).then(function (input) {
-      if (!input) return
-      var link = asLink(input)
-      if (link) return fromLink(link, opts.title).then(finish)
-
-      return withLoading(function () {
-        return api('GET', '/api/topcinema/hosts').then(function (d) {
-          return (d.hosts || []).filter(function (h) {
-            return h.url
-          })
-        })
-      }, 'topcinema_unavailable').then(function (hosts) {
-        if (!hosts) return
-        if (!hosts.length) return toast(T('app.topcinemaNotFound'))
-        var hostP = hosts.length === 1 ? Promise.resolve(hosts[0].url) : pickHost(hosts)
-        return hostP.then(function (host) {
-          if (!host) return
-          if (opts.isSeries) return seasonsSheet({ name: input, title: opts.title, host: host }).then(finish)
-          return withLoading(function () {
-            return api('GET', '/api/catalog/topcinema/movie-pages?name=' + encodeURIComponent(input) + '&host=' + encodeURIComponent(host) + (opts.year ? '&year=' + encodeURIComponent(opts.year) : '')).then(function (d) {
-              var pages = d.pages || []
-              // Try each candidate; a "not found" moves on, anything else stops.
-              var i = 0
-              function next() {
-                if (i >= pages.length) throw new Error('topcinema_not_found')
-                return tcResolve(pages[i++]).catch(function (err) {
-                  if (err && err.message === 'topcinema_not_found') return next()
-                  throw err
-                })
-              }
-              return next()
-            })
-          }, 'topcinema_unavailable').then(function (sources) {
-            if (!sources) return
-            return tcChoose(opts.title, sources).then(function (src) {
-              return src ? { source: src, roomName: opts.title } : null
-            })
-          }).then(finish)
-        })
-      })
-    })
+      .join('')
   }
 
-  function pickHost(hosts) {
+  /** Mirror choice when the admin listed several urls for a source. */
+  function pickMirror(sites) {
+    if (!sites || sites.length < 2) return Promise.resolve(sites && sites[0] ? sites[0].url : null)
     return new Promise(function (resolve) {
       var picked = false
       var s = sheet({
-        title: T('app.topcinemaChooseSource'),
+        title: T('app.sourceChooseMirror'),
         onClose: function () {
-          if (!picked) resolve(null)
+          if (!picked) resolve(undefined)
         },
       })
       s.body.innerHTML =
         '<div class="list card">' +
-        hosts
+        sites
           .map(function (h, i) {
             return (
               '<button class="list-row cat-row" type="button" data-h="' + i + '"><span>' + icon('link') + '</span><span class="list-row-main">' +
-              esc(h.label || T('app.topcinemaDirectLink') + ' ' + (i + 1)) + '</span><span>' + icon(document.dir === 'rtl' ? 'chevron-left' : 'chevron-right') + '</span></button>'
+              esc(h.label || T('app.sourceMirror') + ' ' + (i + 1)) + '</span><span>' + icon(document.dir === 'rtl' ? 'chevron-left' : 'chevron-right') + '</span></button>'
             )
           })
           .join('') +
@@ -868,44 +755,78 @@
         var b = e.target.closest('[data-h]')
         if (!b) return
         picked = true
-        resolve(hosts[Number(b.getAttribute('data-h'))].url)
+        resolve(sites[Number(b.getAttribute('data-h'))].url)
         s.close()
       })
     })
   }
 
-  /** Pasted link: episode/movie → resolve straight away; series/season page → seasons sheet. */
-  function fromLink(link, fallbackTitle) {
-    var dec = safeDecode(link)
-    var m = /(?:مسلسل|فيلم|انمي)-(.+?)-(?:الموسم|الحلقة|مترجم)/.exec(dec)
-    var slug = m ? m[1] : null
-    var linkTitle = slug ? slug.replace(/-/g, ' ') : fallbackTitle
-    var isEpisode = dec.indexOf('الحلقة') >= 0
-    if (!isEpisode && dec.indexOf('/series/') >= 0) {
-      return seasonsSheet({ name: slug || linkTitle, title: linkTitle, startUrl: link })
-    }
-    return withLoading(function () {
-      return tcResolve(link)
-    }, 'topcinema_unavailable').then(function (sources) {
-      if (!sources) return null
-      var roomName = linkTitle
-      if (isEpisode) {
-        var ep = parseInt((/الحلقة-(\d+)/.exec(dec) || [])[1], 10)
-        var ord = (/الموسم-(.+?)-/.exec(dec) || [])[1]
-        var season = ord ? ORDINALS.indexOf(ord) : -1
-        if (ep) roomName = season > 0 ? linkTitle + ' — S' + pad(season) + 'E' + pad(ep) : linkTitle + ' — E' + pad(ep)
+  /**
+   * Results → the user picks one. A result without `url` has a `ref` that
+   * needs another resolve (e.g. a server → its qualities), so the sheet walks
+   * down until a playable link is picked. Resolves { result, roomName } or null.
+   */
+  function chooseResult(src, heading, list) {
+    return new Promise(function (resolve) {
+      var done = false
+      var stack = [list]
+      var busy = false
+      var s = sheet({
+        title: T('app.chooseQuality'),
+        subtitle: heading,
+        onClose: function () {
+          if (!done) resolve(null)
+        },
+      })
+      function render() {
+        var cur = stack[stack.length - 1]
+        s.back(stack.length > 1 && !busy ? back : null)
+        if (busy) return (s.body.innerHTML = spinnerHtml())
+        s.body.innerHTML = cur.length ? resultTiles(cur) : emptyHtml(T('app.sourceNotFound'))
       }
-      return tcChoose(roomName, sources).then(function (src) {
-        return src ? { source: src, roomName: roomName } : null
+      function back() {
+        stack.pop()
+        render()
+      }
+      render()
+      s.body.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-result]')
+        if (!b || busy) return
+        var r = stack[stack.length - 1][Number(b.getAttribute('data-result'))]
+        if (r.url) {
+          done = true
+          resolve({ result: r, roomName: heading })
+          return s.close()
+        }
+        busy = true
+        render()
+        sources.resolve(src.key, r.ref).then(
+          function (next) {
+            busy = false
+            if (!s.el.isConnected) return
+            if (next.length === 1 && next[0].url) {
+              done = true
+              resolve({ result: next[0], roomName: heading })
+              return s.close()
+            }
+            stack.push(next)
+            render()
+          },
+          function (err) {
+            busy = false
+            render()
+            toast(sourceErr(err), 'error')
+          }
+        )
       })
     })
   }
 
-  /** Seasons → episodes → qualities drill-down (TopcinemaSeasonsCubit). Resolves a choice or null. */
-  function seasonsSheet(o) {
+  /** Seasons → episodes → qualities for a source with `episodes`. Resolves { result, roomName } or null. */
+  function sourceEpisodesSheet(src, o) {
     return new Promise(function (resolve) {
       var done = false
-      var st = { step: 'seasons', seasons: [], episodes: [], sources: [], season: null, episode: null, loading: true, error: null }
+      var st = { step: 'seasons', seasons: [], episodes: [], results: [], season: null, episode: null, loading: true, error: null }
       var s = sheet({
         title: T('app.chooseSeason'),
         subtitle: o.title,
@@ -913,20 +834,24 @@
           if (!done) resolve(null)
         },
       })
+      function label() {
+        if (!st.episode) return ''
+        var n = st.season ? st.season.number : 0
+        return n > 0 ? 'S' + pad(n) + 'E' + pad(st.episode.number) : 'E' + pad(st.episode.number)
+      }
       function canGoBack() {
         return st.step === 'qualities' || (st.step === 'episodes' && st.seasons.length > 1)
       }
       function render() {
         var heading = st.step === 'seasons' ? 'app.chooseSeason' : st.step === 'episodes' ? 'app.chooseEpisode' : 'app.chooseQuality'
         var crumbs = [o.title]
-        if (st.step !== 'seasons' && st.season) crumbs.push(st.season.title)
-        if (st.step === 'qualities' && st.episode) crumbs.push(st.episode.title)
+        if (st.step !== 'seasons' && st.season) crumbs.push(st.season.title || T('app.season') + ' ' + st.season.number)
+        if (st.step === 'qualities' && st.episode) crumbs.push(label())
         s.title(T(heading), crumbs.join('  ›  '))
         s.back(canGoBack() && !st.loading ? back : null)
         if (st.loading) return (s.body.innerHTML = spinnerHtml())
-        if (st.error) return (s.body.innerHTML = emptyHtml(errKey(st.error)))
+        if (st.error) return (s.body.innerHTML = emptyHtml(st.error))
         if (st.step === 'seasons') {
-          if (!st.seasons.length) return (s.body.innerHTML = emptyHtml(T('app.topcinemaNotFound')))
           s.body.innerHTML =
             '<div class="list card">' +
             st.seasons
@@ -937,7 +862,7 @@
               .join('') +
             '</div>'
         } else if (st.step === 'episodes') {
-          if (!st.episodes.length) return (s.body.innerHTML = emptyHtml(T('app.topcinemaNotFound')))
+          if (!st.episodes.length) return (s.body.innerHTML = emptyHtml(T('app.sourceNotFound')))
           s.body.innerHTML =
             '<div class="cat-eps">' +
             st.episodes
@@ -947,18 +872,12 @@
               .join('') +
             '</div>'
         } else {
-          if (!st.sources.length) return (s.body.innerHTML = emptyHtml(T('app.topcinemaNotFound')))
-          s.body.innerHTML = st.sources
-            .map(function (x, i) {
-              return tileHtml(tcShort(x), x.label, tcMeta(x), 'data-source="' + i + '"', icon('download'))
-            })
-            .join('')
+          s.body.innerHTML = st.results.length ? resultTiles(st.results) : emptyHtml(T('app.sourceNotFound'))
         }
       }
       function fail(err) {
         st.loading = false
-        st.error = (err && err.message) || 'topcinema_unavailable'
-        if (errKey(st.error) === T('common.error')) st.error = 'topcinema_unavailable'
+        st.error = sourceErr(err)
         render()
       }
       function back() {
@@ -967,94 +886,192 @@
         else if (st.step === 'episodes' && st.seasons.length > 1) st.step = 'seasons'
         render()
       }
-      function seriesQuery(params) {
-        return api('GET', '/api/catalog/topcinema/series?' + new URLSearchParams(params).toString())
+      function finish(r) {
+        done = true
+        var l = label()
+        resolve({ result: r, roomName: l ? o.title + ' — ' + l : o.title })
+        s.close()
+      }
+      function showResults(list) {
+        st.loading = false
+        st.results = list
+        render()
       }
       render()
-      var first = o.startUrl ? seriesQuery({ url: o.startUrl }) : seriesQuery({ name: o.name, host: o.host })
-      first.then(function (d) {
+      sources.episodes(src.key, o.query).then(function (d) {
+        if (d.results) {
+          // The input pointed at one episode / movie: straight to its qualities.
+          done = true
+          s.close()
+          return chooseResult(src, d.name || o.title, d.results).then(resolve)
+        }
         st.loading = false
         st.seasons = d.seasons || []
-        if (st.seasons.length <= 1) {
-          st.episodes = d.episodes || []
-          st.season = st.seasons[0] || null
-          st.step = 'episodes'
-        } else st.step = 'seasons'
+        st.episodes = d.episodes || []
+        st.season =
+          st.seasons.filter(function (x) {
+            return x.number === d.season
+          })[0] ||
+          st.seasons[0] ||
+          null
+        st.step = st.seasons.length > 1 ? 'seasons' : 'episodes'
+        if (!st.seasons.length && !st.episodes.length) st.error = T('app.sourceNotFound')
         render()
       }, fail)
 
       s.body.addEventListener('click', function (e) {
-        var b = e.target.closest('[data-season],[data-episode],[data-source]')
+        var b = e.target.closest('[data-season],[data-episode],[data-result]')
         if (!b || st.loading) return
         if (b.hasAttribute('data-season')) {
-          st.season = st.seasons[Number(b.getAttribute('data-season'))]
+          var season = st.seasons[Number(b.getAttribute('data-season'))]
+          var same = st.season === season && st.episodes.length
+          st.season = season
           st.step = 'episodes'
-          st.loading = true
           st.error = null
-          render()
-          seriesQuery({ url: st.season.url }).then(function (d) {
-            st.loading = false
-            st.episodes = d.episodes || []
-            if (d.seasons && d.seasons.length) st.seasons = d.seasons
+          if (season.episodes) st.episodes = season.episodes
+          else if (!same) {
+            st.loading = true
             render()
-          }, fail)
+            return sources.episodes(src.key, Object.assign({}, o.query, { seasonRef: season.ref })).then(function (d) {
+              st.loading = false
+              st.episodes = d.episodes || []
+              render()
+            }, fail)
+          }
+          render()
         } else if (b.hasAttribute('data-episode')) {
           st.episode = st.episodes[Number(b.getAttribute('data-episode'))]
           st.step = 'qualities'
           st.loading = true
           st.error = null
           render()
-          tcResolve(st.episode.url).then(function (list) {
-            st.loading = false
-            st.sources = list
-            render()
-          }, fail)
+          sources.resolve(src.key, st.episode.ref).then(showResults, fail)
         } else {
-          var src = st.sources[Number(b.getAttribute('data-source'))]
-          var label = st.episode ? (st.season ? 'S' + pad(st.season.number) + 'E' + pad(st.episode.number) : 'E' + pad(st.episode.number)) : ''
-          done = true
-          resolve({ source: src, roomName: label ? o.title + ' — ' + label : o.title })
-          s.close()
+          var r = st.results[Number(b.getAttribute('data-result'))]
+          if (r.url) return finish(r)
+          st.loading = true
+          render()
+          sources.resolve(src.key, r.ref).then(function (next) {
+            if (next.length === 1 && next[0].url) return finish(next[0])
+            showResults(next)
+          }, fail)
         }
       })
     })
   }
 
-  /* ---- iwaatch picker (iwaatch_picker_sheet.dart) — movies only -------------- */
+  /** Magnet results → the torrent picker's options. */
+  function magnetOptions(results) {
+    return results
+      .filter(function (r) {
+        return r.kind === 'magnet' && r.url
+      })
+      .map(function (r) {
+        var x = r.extra || {}
+        return {
+          name: x.name || r.label,
+          infoHash: x.infoHash || '',
+          magnet: r.url,
+          seeders: Number(x.seeders) || 0,
+          leechers: Number(x.leechers) || 0,
+          sizeBytes: r.size || Number(x.size) || 0,
+          season: x.season == null ? null : Number(x.season),
+          episode: x.episode == null ? null : Number(x.episode),
+          quality: r.quality || 'SD',
+          isPack: !!x.isPack,
+        }
+      })
+  }
 
-  /** opts: { title, category, imdbId, poster } */
-  function pickIwaatch(opts) {
-    askName(T('app.iwaatchTitle'), T('app.iwaatchNameHint'), slugify(opts.title), T('app.iwaatchGo')).then(function (name) {
-      if (!name) return
-      withLoading(function () {
-        return api('GET', '/api/iwaatch/resolve?title=' + encodeURIComponent(name)).then(function (d) {
-          return (d && d.sources) || []
+  /** The base query sent to a source for this title. */
+  function titleQuery(opts, extra) {
+    return Object.assign(
+      { name: opts.title, title: opts.title, year: opts.year || null, imdbId: opts.imdbId || null, type: opts.isSeries ? 'series' : 'movie' },
+      extra || {}
+    )
+  }
+
+  /** Runs a magnet source's find (used to preload the button state). */
+  function findMagnets(src, opts, extra) {
+    return sources.find(src.key, titleQuery(opts, extra)).then(magnetOptions)
+  }
+
+  /**
+   * One button press. opts: { title, year, isSeries, category, imdbId, poster,
+   * episodes (Cinemeta, for magnet series), preloaded (magnet options),
+   * onPicked(result, roomName) — default: open the create page }.
+   */
+  function pickSource(src, opts) {
+    var onPicked =
+      opts.onPicked ||
+      function (r, roomName) {
+        openCreate({
+          name: roomName,
+          type: r.kind === 'magnet' ? 'torrent' : 'download',
+          magnet: r.kind === 'magnet' ? r.url : null,
+          videoUrl: r.kind === 'magnet' ? null : r.url,
+          category: opts.category,
+          imdbId: opts.imdbId,
+          thumbnail: opts.poster,
         })
-      }, 'iwaatch_unavailable').then(function (sources) {
-        if (!sources) return
-        if (!sources.length) return toast(T('app.iwaatchNotFound'))
-        chooseFrom(
-          opts.title,
-          sources.map(function (s) {
-            var m = /\d{3,4}p/.exec(s.label || '')
-            return {
-              badge: m ? m[0] : String(s.quality || '').toUpperCase(),
-              title: s.label,
-              meta: [s.resolution, s.kind === 'hls' ? 'HLS' : null].filter(Boolean).join('  ·  '),
-              value: s,
-            }
-          }),
-          icon('download')
-        ).then(function (src) {
-          if (!src) return
-          openCreate({
-            name: opts.title,
-            type: 'download',
-            videoUrl: src.url,
-            category: opts.category,
-            imdbId: opts.imdbId,
-            thumbnail: opts.poster,
+      }
+
+    if (src.kind === 'magnet') {
+      var listP = opts.preloaded ? Promise.resolve(opts.preloaded) : withLoading(function () {
+        return findMagnets(src, opts)
+      }, 'source_unavailable')
+      return listP.then(function (list) {
+        if (!list) return
+        pickTorrent({
+          title: opts.title,
+          isSeries: opts.isSeries,
+          torrents: list,
+          episodes: opts.episodes || [],
+          resolveEpisode: function (season, episode) {
+            var bulk = torrents.episodeMatches(list, season, episode)
+            if (bulk.length) return Promise.resolve(bulk)
+            return findMagnets(src, opts, { season: season, episode: episode, imdbId: null }).then(
+              function (more) {
+                return torrents.episodeMatches(more, season, episode)
+              },
+              function () {
+                return []
+              }
+            )
+          },
+          onSelected: function (magnet, roomName) {
+            onPicked({ kind: 'magnet', url: magnet }, roomName)
+          },
+        })
+      })
+    }
+
+    var nameP = src.askName
+      ? askName(src.label, T(src.acceptsLink ? 'app.sourceNameOrLinkHint' : 'app.sourceNameHint'), slugify(opts.title), T('app.sourceFind'))
+      : Promise.resolve(opts.title)
+    return nameP.then(function (input) {
+      if (!input) return
+      var link = src.acceptsLink && looksLikeLink(input) ? input.trim() : null
+      return pickMirror(link ? null : src.sites).then(function (site) {
+        if (site === undefined) return
+        var q = titleQuery(opts, { name: link ? opts.title : input, link: link, site: site })
+        var choiceP
+        if (src.hasEpisodes && (opts.isSeries || link)) {
+          choiceP = sourceEpisodesSheet(src, { title: opts.title, query: q })
+        } else {
+          choiceP = withLoading(function () {
+            return sources.find(src.key, q).then(function (list) {
+              if (!list.length) throw new Error('source_not_found')
+              return list
+            })
+          }, 'source_unavailable').then(function (list) {
+            if (!list) return null
+            if (list.length === 1 && list[0].url) return { result: list[0], roomName: opts.title }
+            return chooseResult(src, opts.title, list)
           })
+        }
+        return choiceP.then(function (choice) {
+          if (choice) onPicked(choice.result, choice.roomName)
         })
       })
     })
@@ -1455,9 +1472,9 @@
     pad: pad,
     errKey: errKey,
     openCreate: openCreate,
-    pickTorrent: pickTorrent,
-    pickTopcinema: pickTopcinema,
-    pickIwaatch: pickIwaatch,
+    sources: sources,
+    pickSource: pickSource,
+    findMagnets: findMagnets,
     pickCinemaServer: pickCinemaServer,
     pickCinemaEpisode: pickCinemaEpisode,
   }

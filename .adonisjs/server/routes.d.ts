@@ -4,15 +4,11 @@ type ParamValue = string | number | bigint | boolean
 
 export type ScannedRoutes = {
   ALL: {
-    'catalog.torrents': { paramsTuple?: []; params?: {} }
     'catalog.imdbEpisodes': { paramsTuple?: []; params?: {} }
     'catalog.cinemaList': { paramsTuple?: []; params?: {} }
     'catalog.cinemaSearch': { paramsTuple?: []; params?: {} }
     'catalog.cinemaTitle': { paramsTuple: [ParamValue,ParamValue]; params: {'type': ParamValue,'id': ParamValue} }
     'catalog.cinemaSeason': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
-    'catalog.cinemaResolve': { paramsTuple?: []; params?: {} }
-    'catalog.topcinemaSeries': { paramsTuple?: []; params?: {} }
-    'catalog.topcinemaMoviePages': { paramsTuple?: []; params?: {} }
     'home': { paramsTuple?: []; params?: {} }
     'web.auth.google': { paramsTuple?: []; params?: {} }
     'web.group': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -90,6 +86,10 @@ export type ScannedRoutes = {
     'api.favorites.index': { paramsTuple?: []; params?: {} }
     'api.favorites.store': { paramsTuple?: []; params?: {} }
     'api.favorites.destroy': { paramsTuple: [ParamValue]; params: {'mediaId': ParamValue} }
+    'api.sources.index': { paramsTuple?: []; params?: {} }
+    'api.sources.find': { paramsTuple: [ParamValue]; params: {'key': ParamValue} }
+    'api.sources.episodes': { paramsTuple: [ParamValue]; params: {'key': ParamValue} }
+    'api.sources.resolve': { paramsTuple: [ParamValue]; params: {'key': ParamValue} }
     'api.topcinema.hosts': { paramsTuple?: []; params?: {} }
     'api.topcinema.resolve': { paramsTuple?: []; params?: {} }
     'api.iwaatch.resolve': { paramsTuple?: []; params?: {} }
@@ -142,6 +142,14 @@ export type ScannedRoutes = {
     'admin.memes.index': { paramsTuple?: []; params?: {} }
     'admin.memes.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.memes.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.sources.index': { paramsTuple?: []; params?: {} }
+    'admin.sources.upload': { paramsTuple?: []; params?: {} }
+    'admin.sources.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.sources.toggle': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.sources.version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.sources.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.sources.restore': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.sources.test': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.scrapers.index': { paramsTuple?: []; params?: {} }
     'admin.scrapers.store': { paramsTuple?: []; params?: {} }
     'admin.scrapers.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -152,15 +160,11 @@ export type ScannedRoutes = {
     'browse.proxy': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
   }
   GET: {
-    'catalog.torrents': { paramsTuple?: []; params?: {} }
     'catalog.imdbEpisodes': { paramsTuple?: []; params?: {} }
     'catalog.cinemaList': { paramsTuple?: []; params?: {} }
     'catalog.cinemaSearch': { paramsTuple?: []; params?: {} }
     'catalog.cinemaTitle': { paramsTuple: [ParamValue,ParamValue]; params: {'type': ParamValue,'id': ParamValue} }
     'catalog.cinemaSeason': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
-    'catalog.cinemaResolve': { paramsTuple?: []; params?: {} }
-    'catalog.topcinemaSeries': { paramsTuple?: []; params?: {} }
-    'catalog.topcinemaMoviePages': { paramsTuple?: []; params?: {} }
     'home': { paramsTuple?: []; params?: {} }
     'web.group': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'web.browse': { paramsTuple?: []; params?: {} }
@@ -198,6 +202,7 @@ export type ScannedRoutes = {
     'api.rooms.episodes': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.quickMessages.index': { paramsTuple?: []; params?: {} }
     'api.favorites.index': { paramsTuple?: []; params?: {} }
+    'api.sources.index': { paramsTuple?: []; params?: {} }
     'api.topcinema.hosts': { paramsTuple?: []; params?: {} }
     'api.topcinema.resolve': { paramsTuple?: []; params?: {} }
     'api.iwaatch.resolve': { paramsTuple?: []; params?: {} }
@@ -218,21 +223,18 @@ export type ScannedRoutes = {
     'admin.emojis.index': { paramsTuple?: []; params?: {} }
     'admin.emojis.groups': { paramsTuple?: []; params?: {} }
     'admin.memes.index': { paramsTuple?: []; params?: {} }
+    'admin.sources.index': { paramsTuple?: []; params?: {} }
     'admin.scrapers.index': { paramsTuple?: []; params?: {} }
     'browse.start': { paramsTuple?: []; params?: {} }
     'browse.video': { paramsTuple?: []; params?: {} }
     'browse.proxy': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
   }
   HEAD: {
-    'catalog.torrents': { paramsTuple?: []; params?: {} }
     'catalog.imdbEpisodes': { paramsTuple?: []; params?: {} }
     'catalog.cinemaList': { paramsTuple?: []; params?: {} }
     'catalog.cinemaSearch': { paramsTuple?: []; params?: {} }
     'catalog.cinemaTitle': { paramsTuple: [ParamValue,ParamValue]; params: {'type': ParamValue,'id': ParamValue} }
     'catalog.cinemaSeason': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
-    'catalog.cinemaResolve': { paramsTuple?: []; params?: {} }
-    'catalog.topcinemaSeries': { paramsTuple?: []; params?: {} }
-    'catalog.topcinemaMoviePages': { paramsTuple?: []; params?: {} }
     'home': { paramsTuple?: []; params?: {} }
     'web.group': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'web.browse': { paramsTuple?: []; params?: {} }
@@ -270,6 +272,7 @@ export type ScannedRoutes = {
     'api.rooms.episodes': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.quickMessages.index': { paramsTuple?: []; params?: {} }
     'api.favorites.index': { paramsTuple?: []; params?: {} }
+    'api.sources.index': { paramsTuple?: []; params?: {} }
     'api.topcinema.hosts': { paramsTuple?: []; params?: {} }
     'api.topcinema.resolve': { paramsTuple?: []; params?: {} }
     'api.iwaatch.resolve': { paramsTuple?: []; params?: {} }
@@ -290,6 +293,7 @@ export type ScannedRoutes = {
     'admin.emojis.index': { paramsTuple?: []; params?: {} }
     'admin.emojis.groups': { paramsTuple?: []; params?: {} }
     'admin.memes.index': { paramsTuple?: []; params?: {} }
+    'admin.sources.index': { paramsTuple?: []; params?: {} }
     'admin.scrapers.index': { paramsTuple?: []; params?: {} }
     'browse.start': { paramsTuple?: []; params?: {} }
     'browse.video': { paramsTuple?: []; params?: {} }
@@ -323,6 +327,9 @@ export type ScannedRoutes = {
     'api.rooms.episodes.store': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.episodes.play': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
     'api.favorites.store': { paramsTuple?: []; params?: {} }
+    'api.sources.find': { paramsTuple: [ParamValue]; params: {'key': ParamValue} }
+    'api.sources.episodes': { paramsTuple: [ParamValue]; params: {'key': ParamValue} }
+    'api.sources.resolve': { paramsTuple: [ParamValue]; params: {'key': ParamValue} }
     'api.memes.store': { paramsTuple?: []; params?: {} }
     'admin.login.store': { paramsTuple?: []; params?: {} }
     'admin.logout': { paramsTuple?: []; params?: {} }
@@ -355,6 +362,13 @@ export type ScannedRoutes = {
     'admin.emojis.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.memes.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.memes.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.sources.upload': { paramsTuple?: []; params?: {} }
+    'admin.sources.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.sources.toggle': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.sources.version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.sources.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.sources.restore': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.sources.test': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.scrapers.store': { paramsTuple?: []; params?: {} }
     'admin.scrapers.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.scrapers.toggle': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

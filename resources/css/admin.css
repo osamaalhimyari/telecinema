@@ -735,45 +735,6 @@ textarea.input {
   max-width: 260px;
 }
 
-/* ---- Scraper sources ---------------------------------------------------- */
-.scraper-group {
-  padding: 18px;
-  margin-bottom: 18px;
-}
-
-.scraper-head {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 14px;
-}
-
-.scraper-head h2 {
-  margin: 0;
-  font-size: 16px;
-}
-
-.scraper-head .muted {
-  margin: 0;
-  max-width: 720px;
-}
-
-/* Separates the "add a site" row from the table of existing ones. */
-.scraper-add {
-  padding-bottom: 16px;
-  margin-bottom: 4px;
-  border-bottom: 1px solid var(--border);
-}
-
-.scraper-group .col-order {
-  width: 88px;
-}
-
-/* A disabled mirror stays legible but reads as out of rotation. */
-.scraper-group tbody tr.is-muted {
-  opacity: 0.62;
-}
-
 /* ---- People & settings pages ------------------------------------------- */
 .admin-nav-group {
   margin: 14px 12px 4px;
@@ -876,3 +837,142 @@ textarea.input {
 textarea.input { resize: vertical; font-family: Consolas, monospace; }
 
 .field[hidden] { display: none; }
+
+/* ---- Sources (scripts) -------------------------------------------------- */
+.src-drop {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  margin-bottom: 18px;
+}
+.src-drop-zone {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px;
+  border: 1.5px dashed var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+  text-align: center;
+}
+.src-drop-zone:hover,
+.src-drop-zone:focus-visible,
+.src-drop-zone.is-over {
+  border-color: var(--primary);
+  background: #eef2ff;
+  outline: none;
+}
+.src-drop-names:empty {
+  display: none;
+}
+.src-card {
+  padding: 18px;
+  margin-bottom: 18px;
+}
+.src-card.is-off .src-head h2 {
+  color: var(--muted);
+}
+.src-card h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.src-ar {
+  font-weight: 400;
+  margin-inline-start: 6px;
+}
+.src-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.src-title {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.src-status {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.src-err {
+  margin: 0 0 12px;
+}
+.src-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+.src-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.src-section h3 {
+  margin: 0;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.src-section > .btn {
+  align-self: flex-start;
+}
+.src-mirrors {
+  grid-column: 1 / -1;
+}
+.src-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.src-row .field {
+  flex: 1;
+  min-width: 120px;
+}
+.src-row .field-grow {
+  flex: 2;
+}
+.src-row > .input {
+  flex: 1;
+  min-width: 140px;
+}
+.src-checks {
+  display: flex;
+  gap: 16px;
+}
+.src-checks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.src-out {
+  margin: 0;
+  max-height: 320px;
+  overflow: auto;
+  padding: 10px;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 8px;
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.src-mirrors .col-order,
+.input-order {
+  width: 88px;
+}
+.src-mirrors tbody tr.is-muted {
+  opacity: 0.62;
+}

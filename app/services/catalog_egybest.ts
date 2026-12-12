@@ -1,4 +1,4 @@
-import { BROWSER_UA, CatalogError, cached, readCapped } from '#services/catalog_http'
+import { CatalogError, cached, readCapped } from '#services/catalog_http'
 
 /*
 |--------------------------------------------------------------------------
@@ -11,10 +11,9 @@ import { BROWSER_UA, CatalogError, cached, readCapped } from '#services/catalog_
 | allow its `packagename` header and a page cannot set its User-Agent — so the
 | website asks this server. The provider credentials stay here.
 |
-| Resolving a server (embed page → direct .mp4/.m3u8) also runs here: a
-| browser cannot read a cross-origin embed page. Only a link that this server
-| itself finds in the title's (or season's) `videos[]` is ever fetched, so the
-| route cannot be used to reach arbitrary urls.
+| Resolving a server (embed page → direct .mp4/.m3u8) is the `egybest` source
+| script (resources/sources/egybest), run through /api/sources like every
+| other link source.
 */
 
 const BASE = 'https://abcdef.flech.tn/egybestanto/public/api'
@@ -270,120 +269,4 @@ export async function cinemaSeason(seasonId: number) {
       servers: rawServers(e.videos).map(publicServer),
     }))
     .sort((a: any, b: any) => a.number - b.number)
-}
-
-/* ---- Resolver (cinema_resolver.dart + packed_js.dart) -------------------- */
-
-export interface CinemaStream {
-  url: string
-  qualityLabel: string
-  isHls: boolean
-}
-
-/** Unpacks Dean Edwards' `eval(function(p,a,c,k,e,d)…)` packed JavaScript. */
-function unpack(src: string): string | null {
-  const m = src.match(
-    /\}\s*\(\s*'((?:[^'\\]|\\.)*)'\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*'((?:[^'\\]|\\.)*)'\.split\('\|'\)/
-  )
-  if (!m) return null
-  let payload = m[1].replace(/\\'/g, "'").replace(/\\\\/g, '\\')
-  const radix = Number.parseInt(m[2], 10) || 0
-  let c = Number.parseInt(m[3], 10) || 0
-  if (!radix) return null
-  const words = m[4].split('|')
-  const encode = (n: number): string => {
-    const prefix = n < radix ? '' : encode(Math.floor(n / radix))
-    const rem = n % radix
-    return prefix + (rem > 35 ? String.fromCharCode(rem + 29) : rem.toString(36))
-  }
-  while (c-- > 0) {
-    if (c < words.length && words[c]) {
-      const token = encode(c).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      const word = words[c]
-      payload = payload.replace(new RegExp(`\\b${token}\\b`, 'g'), () => word)
-    }
-  }
-  return payload
-}
-
-function extractMedia(s: string): string[] {
-  const out: string[] = []
-  const add = (u?: string) => {
-    if (!u) return
-    const url = u.replace(/\\\//g, '/').trim()
-    if (url.startsWith('http') && !out.includes(url)) out.push(url)
-  }
-  for (const m of s.matchAll(/https?:\/\/[^"'\s\\<>]+?\.(?:mp4|m3u8)(?:\?[^"'\s\\<>]*)?/gi)) add(m[0])
-  for (const m of s.matchAll(/["']?(?:file|src|source)["']?\s*[:=]\s*["']([^"']+?\.(?:mp4|m3u8)[^"']*)["']/gi)) add(m[1])
-  return out
-}
-
-function labelFromUrl(url: string): string | null {
-  const m = url.match(/(\d{3,4})\s*[pP]\b/) ?? url.match(/[_/-](\d{3,4})(?:[._/-]|\.mp4|\.m3u8)/)
-  const h = m ? Number.parseInt(m[1], 10) : NaN
-  return h >= 144 && h <= 2160 ? `${h}p` : null
-}
-
-async function fetchEmbed(url: string, referer: string): Promise<string | null> {
-  let u: URL
-  try {
-    u = new URL(url)
-  } catch {
-    return null
-  }
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null
-  try {
-    const res = await fetch(u, {
-      headers: { 'User-Agent': BROWSER_UA, 'Accept': '*/*', ...(referer ? { Referer: referer } : {}) },
-      redirect: 'follow',
-      signal: AbortSignal.timeout(25_000),
-    })
-    return res.status === 200 ? await readCapped(res, 3 * 1024 * 1024) : null
-  } catch {
-    return null
-  }
-}
-
-/**
- * Resolves the server whose link is [link] — looked up in the movie's or the
- * season's own `videos[]`, never taken from the caller as a url to fetch.
- */
-export async function cinemaResolve(kind: 'movie' | 'season', id: number, link: string): Promise<CinemaStream[]> {
-  let servers: RawServer[] = []
-  if (kind === 'movie') {
-    servers = rawServers((await movieRaw(id)).videos)
-  } else {
-    for (const e of await seasonRaw(id)) servers.push(...rawServers((e as any)?.videos))
-  }
-  const server = servers.find((s) => s.link === link)
-  if (!server || server.youtubeLink) throw new CatalogError('cinema_resolve_failed', 404)
-
-  if (isDirect(server.link)) {
-    return [
-      {
-        url: server.link,
-        qualityLabel: qualityLabel(server) ?? labelFromUrl(server.link) ?? 'SD',
-        isHls: server.link.toLowerCase().includes('.m3u8'),
-      },
-    ]
-  }
-
-  const body = await fetchEmbed(server.link, server.header)
-  if (!body) throw new CatalogError('cinema_resolve_failed', 404)
-  let urls = extractMedia(body)
-  if (!urls.length) {
-    const unpacked = unpack(body)
-    if (unpacked) urls = extractMedia(unpacked)
-  }
-  const ordered = [
-    ...urls.filter((u) => u.toLowerCase().includes('.mp4')),
-    ...urls.filter((u) => !u.toLowerCase().includes('.mp4') && u.toLowerCase().includes('.m3u8')),
-  ]
-  const byLabel = new Map<string, CinemaStream>()
-  for (const url of ordered) {
-    const label = labelFromUrl(url) ?? qualityLabel(server) ?? 'Auto'
-    if (!byLabel.has(label)) byLabel.set(label, { url, qualityLabel: label, isHls: url.toLowerCase().includes('.m3u8') })
-  }
-  if (!byLabel.size) throw new CatalogError('cinema_resolve_failed', 404)
-  return [...byLabel.values()]
 }

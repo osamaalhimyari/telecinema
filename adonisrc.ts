@@ -124,6 +124,11 @@ export default defineConfig({
       reloadServer: false,
     },
     {
+      // Link source scripts shipped with the site (version 0 of each source).
+      pattern: 'resources/sources/**/*.js',
+      reloadServer: false,
+    },
+    {
       // Website translations (English / Arabic), read at runtime by app/services/i18n.ts
       pattern: 'resources/lang/**/*.json',
       reloadServer: false,

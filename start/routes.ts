@@ -20,6 +20,7 @@ const RoomExtrasApiController = () => import('#controllers/api/room_extras_api_c
 const RoomEpisodesApiController = () => import('#controllers/api/room_episodes_api_controller')
 const FavoritesApiController = () => import('#controllers/api/favorites_api_controller')
 const TopcinemaApiController = () => import('#controllers/api/topcinema_api_controller')
+const SourcesApiController = () => import('#controllers/api/sources_api_controller')
 const IwaatchApiController = () => import('#controllers/api/iwaatch_api_controller')
 const AppVersionsApiController = () => import('#controllers/api/app_versions_api_controller')
 const EmojisApiController = () => import('#controllers/api/emojis_api_controller')
@@ -29,6 +30,7 @@ const AdminVersionsController = () => import('#controllers/admin/app_versions_co
 const AdminEmojisController = () => import('#controllers/admin/emojis_controller')
 const AdminMemesController = () => import('#controllers/admin/memes_controller')
 const AdminScraperSitesController = () => import('#controllers/admin/scraper_sites_controller')
+const AdminSourcesController = () => import('#controllers/admin/sources_controller')
 const AdminUsersController = () => import('#controllers/admin/users_controller')
 const AdminGroupsController = () => import('#controllers/admin/groups_controller')
 const AdminRoomsController = () => import('#controllers/admin/rooms_controller')
@@ -268,6 +270,15 @@ router
       .delete('/favorites/:mediaId', [FavoritesApiController, 'destroy'])
       .as('api.favorites.destroy')
 
+    // Link sources (scrapers). Each is a script managed from the admin; the
+    // list drives the buttons on title pages (web + app).
+    router.get('/sources', [SourcesApiController, 'index']).as('api.sources.index')
+    router.post('/sources/:key/find', [SourcesApiController, 'find']).as('api.sources.find')
+    router.post('/sources/:key/episodes', [SourcesApiController, 'episodes']).as('api.sources.episodes')
+    router.post('/sources/:key/resolve', [SourcesApiController, 'resolve']).as('api.sources.resolve')
+
+    // Old source routes, kept for app versions that call them directly. They
+    // run the same source scripts as /api/sources.
     // Isolated "second way" — topcinema direct-download source resolution.
     // `hosts` is the admin-managed mirror list the picker offers, so a rotated
     // domain reaches the client without an app update. There is no discovery
@@ -394,7 +405,16 @@ router
      * for every provider; these domains rotate, so they are edited here rather
      * than hardcoded in the app.
      */
-    router.get('/admin/scrapers', [AdminScraperSitesController, 'index']).as('admin.scrapers.index')
+    router.get('/admin/sources', [AdminSourcesController, 'index']).as('admin.sources.index')
+    router.post('/admin/sources/upload', [AdminSourcesController, 'upload']).as('admin.sources.upload')
+    router.post('/admin/sources/:id', [AdminSourcesController, 'update']).as('admin.sources.update').where('id', router.matchers.number())
+    router.post('/admin/sources/:id/toggle', [AdminSourcesController, 'toggle']).as('admin.sources.toggle').where('id', router.matchers.number())
+    router.post('/admin/sources/:id/version', [AdminSourcesController, 'useVersion']).as('admin.sources.version').where('id', router.matchers.number())
+    router.post('/admin/sources/:id/delete', [AdminSourcesController, 'destroy']).as('admin.sources.destroy').where('id', router.matchers.number())
+    router.post('/admin/sources/:id/restore', [AdminSourcesController, 'restore']).as('admin.sources.restore').where('id', router.matchers.number())
+    router.post('/admin/sources/:id/test', [AdminSourcesController, 'test']).as('admin.sources.test').where('id', router.matchers.number())
+    // Mirror urls of a source (shown inside its card).
+    router.get('/admin/scrapers', ({ response }) => response.redirect('/admin/sources')).as('admin.scrapers.index')
     router.post('/admin/scrapers', [AdminScraperSitesController, 'store']).as('admin.scrapers.store')
     router
       .post('/admin/scrapers/:id', [AdminScraperSitesController, 'update'])
