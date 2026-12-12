@@ -227,7 +227,11 @@ export async function checkReleases(now = DateTime.now()) {
       }
       for (const r of releases) {
         // Claim: the unique (title, item) row makes this once.
-        const image = (r.image && /^https:\/\//.test(r.image) ? r.image : null) || t.poster
+        // Always a picture: the episode still, else the title's wide artwork, else its poster.
+        const image =
+          (r.image && /^https:\/\//.test(r.image) ? r.image : null) ||
+          (/^tt\d{5,10}$/.test(t.mediaId) ? `https://images.metahub.space/background/medium/${t.mediaId}/img` : null) ||
+          t.poster
         let id: number
         try {
           const [inserted] = await db
@@ -261,7 +265,7 @@ export async function checkReleases(now = DateTime.now()) {
             await sendToTopic(session, topic, alertText(t, r), {
               image,
               link: `${publicBaseUrl()}/title/${t.mediaType}/${t.mediaId}`,
-              data: { type: 'release', mediaId: t.mediaId, mediaType: t.mediaType },
+              data: { type: 'release', mediaId: t.mediaId, mediaType: t.mediaType, ...(image ? { image } : {}) },
             })
           ) {
             status = 'sent'
