@@ -122,11 +122,14 @@ export async function sendToUsers(
   const url = `https://fcm.googleapis.com/v1/projects/${sender.projectId}/messages:send`
   const data = { ...options.data, link: options.link }
   const texts = { en: text('en'), ar: text('ar') }
+  // The user's saved language wins over the language the device registered with.
+  const userLang = new Map<number, string | null>()
+  for (const u of await User.query().whereIn('id', ids).select('id', 'lang')) userLang.set(u.id, u.lang)
   let sent = 0
   const gone: number[] = []
 
   const sendOne = async (device: DeviceToken) => {
-    const { title, body } = texts[normalizeLang(device.lang)]
+    const { title, body } = texts[normalizeLang(userLang.get(device.userId) || device.lang)]
     const image = options.image || undefined
     const message = {
       token: device.token,

@@ -38,6 +38,10 @@ export default class User extends compose(UserSchema, withAuthFinder(hash)) {
       name: this.displayName,
       email: this.email,
       avatarUrl: this.avatarUrl,
+      // Saved preferences (null = never chosen): they follow the account to
+      // every device, and notifications are written in `lang`.
+      lang: this.lang === 'ar' || this.lang === 'en' ? this.lang : null,
+      theme: this.theme === 'light' || this.theme === 'dark' ? this.theme : null,
     }
   }
 }

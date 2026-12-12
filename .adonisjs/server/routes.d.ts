@@ -41,6 +41,7 @@ export type ScannedRoutes = {
     'api.app.version': { paramsTuple?: []; params?: {} }
     'api.app.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'api.auth.me': { paramsTuple?: []; params?: {} }
+    'api.auth.preferences': { paramsTuple?: []; params?: {} }
     'api.auth.logout': { paramsTuple?: []; params?: {} }
     'api.groups.index': { paramsTuple?: []; params?: {} }
     'api.groups.store': { paramsTuple?: []; params?: {} }
@@ -381,6 +382,7 @@ export type ScannedRoutes = {
     'browse.proxy': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
   }
   PATCH: {
+    'api.auth.preferences': { paramsTuple?: []; params?: {} }
     'api.groups.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'api.rooms.update': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.settings': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }

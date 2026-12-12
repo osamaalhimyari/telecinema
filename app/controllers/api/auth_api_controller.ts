@@ -1,3 +1,4 @@
+import { apiUser } from '#services/access'
 import { randomUUID } from 'node:crypto'
 import { DateTime } from 'luxon'
 import hash from '@adonisjs/core/services/hash'
@@ -82,6 +83,22 @@ export default class AuthApiController {
     const user = auth.use('api').user
     if (!user) return response.status(401).json({ success: false, message: 'unauthenticated' })
     return response.json({ success: true, data: { user: (user as User).toPublic() } })
+  }
+
+  /**
+   * PATCH /api/auth/preferences { lang?, theme? } — saves the user's language
+   * (en | ar) and theme (dark | light). Notifications use this language.
+   */
+  async preferences(ctx: HttpContext) {
+    const { request, response } = ctx
+    const user = apiUser(ctx)
+    if (!user) return response.status(401).json({ success: false, message: 'Please sign in.' })
+    const lang = request.input('lang')
+    const theme = request.input('theme')
+    if (lang === 'en' || lang === 'ar') user.lang = lang
+    if (theme === 'dark' || theme === 'light') user.theme = theme
+    await user.save()
+    return response.json({ success: true, data: { user: user.toPublic() } })
   }
 
   /** POST /api/auth/logout — revokes the token used for this request. */

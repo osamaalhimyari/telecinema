@@ -396,7 +396,7 @@ export class SourceSchema extends BaseModel {
 }
 
 export class UserSchema extends BaseModel {
-  static $columns = ['avatarUrl', 'createdAt', 'email', 'fullName', 'googleSub', 'id', 'isBlocked', 'lastLoginAt', 'password', 'updatedAt'] as const
+  static $columns = ['avatarUrl', 'createdAt', 'email', 'fullName', 'googleSub', 'id', 'isBlocked', 'lang', 'lastLoginAt', 'password', 'theme', 'updatedAt'] as const
   $columns = UserSchema.$columns
   @column()
   declare avatarUrl: string | null
@@ -412,10 +412,14 @@ export class UserSchema extends BaseModel {
   declare id: number
   @column()
   declare isBlocked: boolean
+  @column()
+  declare lang: string | null
   @column.dateTime()
   declare lastLoginAt: DateTime | null
   @column({ serializeAs: null })
   declare password: string
+  @column()
+  declare theme: string | null
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime | null
 }

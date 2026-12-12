@@ -171,14 +171,24 @@
     document.cookie = name + '=' + value + '; path=/; max-age=31536000; samesite=lax'
   }
 
+  /** Signed in: the choice is saved on the account (all devices + notification language). */
+  function savePreference(body) {
+    if (!window.USER_ID || !window.api) return Promise.resolve()
+    return window.api('PATCH', '/api/auth/preferences', body).catch(function () {})
+  }
+
   window.setLang = function (lang) {
-    setCookie('wp_lang', lang === 'ar' ? 'ar' : 'en')
-    location.reload()
+    lang = lang === 'ar' ? 'ar' : 'en'
+    setCookie('wp_lang', lang)
+    savePreference({ lang: lang }).then(function () {
+      location.reload()
+    })
   }
 
   window.setTheme = function (theme) {
     theme = theme === 'light' ? 'light' : 'dark'
     setCookie('wp_theme', theme)
+    savePreference({ theme: theme })
     document.documentElement.setAttribute('data-theme', theme)
     document.querySelectorAll('[data-toggle-theme]').forEach(function (b) {
       b.innerHTML = window.icon(theme === 'light' ? 'moon' : 'sun')

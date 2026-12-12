@@ -186,6 +186,7 @@ router
 router
   .group(() => {
     router.get('/auth/me', [AuthApiController, 'me']).as('api.auth.me')
+    router.patch('/auth/preferences', [AuthApiController, 'preferences']).as('api.auth.preferences')
     router.post('/auth/logout', [AuthApiController, 'logout']).as('api.auth.logout')
 
     // Private groups. Literal segments before `:id`.

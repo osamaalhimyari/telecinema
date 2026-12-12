@@ -3,6 +3,7 @@ import app from '@adonisjs/core/services/app'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import { dictionary, normalizeLang, translator } from '#services/i18n'
+import type User from '#models/user'
 
 /**
  * Website look and language for every page: reads the `wp_lang` (en | ar) and
@@ -11,8 +12,20 @@ import { dictionary, normalizeLang, translator } from '#services/i18n'
  */
 export default class UiMiddleware {
   async handle(ctx: HttpContext, next: NextFn) {
-    const lang = normalizeLang(ctx.request.plainCookie('wp_lang', { encoded: false }))
-    const theme = ctx.request.plainCookie('wp_theme', { encoded: false }) === 'light' ? 'light' : 'dark'
+    const cookieLang = ctx.request.plainCookie('wp_lang', { encoded: false })
+    const cookieTheme = ctx.request.plainCookie('wp_theme', { encoded: false })
+    // Signed in: the account's saved choice wins (it follows the user to every
+    // device). The first time, the browser's current choice is saved for them.
+    const user = ctx.auth?.use('web')?.user as User | undefined
+    if (user && (!user.lang || !user.theme) && (cookieLang || cookieTheme)) {
+      if (!user.lang && (cookieLang === 'en' || cookieLang === 'ar')) user.lang = cookieLang
+      if (!user.theme && (cookieTheme === 'dark' || cookieTheme === 'light')) user.theme = cookieTheme
+      if (user.$isDirty) await user.save().catch(() => {})
+    }
+    const lang = normalizeLang(user?.lang || cookieLang)
+    const theme = (user?.theme || cookieTheme) === 'light' ? 'light' : 'dark'
+    if (user?.lang && cookieLang !== user.lang) ctx.response.plainCookie('wp_lang', user.lang, { encode: false, maxAge: '1y', httpOnly: false })
+    if (user?.theme && cookieTheme !== user.theme) ctx.response.plainCookie('wp_theme', user.theme, { encode: false, maxAge: '1y', httpOnly: false })
     if ('view' in ctx && ctx.view) {
       ctx.view.share({
         lang,
