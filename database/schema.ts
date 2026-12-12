@@ -188,6 +188,70 @@ export class QuickMessageSchema extends BaseModel {
   declare userId: number
 }
 
+export class ReleaseAlertSchema extends BaseModel {
+  static $columns = ['createdAt', 'day', 'devices', 'id', 'image', 'itemKey', 'itemName', 'mediaId', 'mediaType', 'releasedAt', 'status', 'title'] as const
+  $columns = ReleaseAlertSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare day: string
+  @column()
+  declare devices: number
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare image: string | null
+  @column()
+  declare itemKey: string
+  @column()
+  declare itemName: string | null
+  @column()
+  declare mediaId: string
+  @column()
+  declare mediaType: string
+  @column.dateTime()
+  declare releasedAt: DateTime | null
+  @column()
+  declare status: string
+  @column()
+  declare title: string
+}
+
+export class ReleaseMuteSchema extends BaseModel {
+  static $columns = ['createdAt', 'id', 'mediaId', 'userId'] as const
+  $columns = ReleaseMuteSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare mediaId: string
+  @column()
+  declare userId: number
+}
+
+export class ReleaseShowSchema extends BaseModel {
+  static $columns = ['checkedAt', 'mediaId', 'tvmazeId'] as const
+  $columns = ReleaseShowSchema.$columns
+  @column.dateTime()
+  declare checkedAt: DateTime
+  @column({ isPrimary: true })
+  declare mediaId: string
+  @column()
+  declare tvmazeId: number | null
+}
+
+export class ReleaseTopicSubSchema extends BaseModel {
+  static $columns = ['id', 'token', 'topic'] as const
+  $columns = ReleaseTopicSubSchema.$columns
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare token: string
+  @column()
+  declare topic: string
+}
+
 export class RoomEpisodeSchema extends BaseModel {
   static $columns = ['createdAt', 'id', 'lastPosition', 'position', 'roomId', 'subtitleFilename', 'title', 'videoFilename'] as const
   $columns = RoomEpisodeSchema.$columns

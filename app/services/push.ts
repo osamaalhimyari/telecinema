@@ -120,7 +120,6 @@ export async function sendToUsers(
   }
 
   const url = `https://fcm.googleapis.com/v1/projects/${sender.projectId}/messages:send`
-  const data = { ...options.data, link: options.link }
   const texts = { en: text('en'), ar: text('ar') }
   // The user's saved language wins over the language the device registered with.
   const userLang = new Map<number, string | null>()
@@ -129,27 +128,11 @@ export async function sendToUsers(
   const gone: number[] = []
 
   const sendOne = async (device: DeviceToken) => {
-    const { title, body } = texts[normalizeLang(userLang.get(device.userId) || device.lang)]
-    const image = options.image || undefined
-    const message = {
-      token: device.token,
-      notification: { title, body, ...(image ? { image } : {}) },
-      data,
-      android: {
-        priority: 'HIGH',
-        notification: { channel_id: ANDROID_CHANNEL, sound: 'default', ...(image ? { image } : {}) },
-      },
-      apns: {
-        payload: { aps: { 'sound': 'default', 'mutable-content': 1 } },
-        ...(image ? { fcm_options: { image } } : {}),
-      },
-      webpush: {
-        headers: { Urgency: 'high' },
-        notification: { icon: `${publicBaseUrl()}/icon.png`, ...(image ? { image } : {}) },
-        // Firebase rejects a web link that is not https (a local APP_URL).
-        ...(/^https:\/\//i.test(options.link) ? { fcm_options: { link: options.link } } : {}),
-      },
-    }
+    const message = buildMessage(
+      { token: device.token },
+      texts[normalizeLang(userLang.get(device.userId) || device.lang)],
+      options
+    )
     try {
       const res = await fetch(url, {
         method: 'POST',
@@ -175,6 +158,113 @@ export async function sendToUsers(
   }
   if (gone.length) await DeviceToken.query().whereIn('id', gone).delete()
   return { status: 'ok', sent, devices: devices.length }
+}
+
+/**
+ * One FCM v1 message for a target (`{token}` or `{topic}`): title, body,
+ * image (Android, iOS, web), the `rooms` channel, and the data the app reads.
+ */
+function buildMessage(target: { token: string } | { topic: string }, text: PushText, options: PushOptions) {
+  const image = options.image || undefined
+  return {
+    ...target,
+    notification: { title: text.title, body: text.body, ...(image ? { image } : {}) },
+    data: { ...options.data, link: options.link },
+    android: {
+      priority: 'HIGH',
+      notification: { channel_id: ANDROID_CHANNEL, sound: 'default', ...(image ? { image } : {}) },
+    },
+    apns: {
+      payload: { aps: { 'sound': 'default', 'mutable-content': 1 } },
+      ...(image ? { fcm_options: { image } } : {}),
+    },
+    webpush: {
+      headers: { Urgency: 'high' },
+      notification: { icon: `${publicBaseUrl()}/icon.png`, ...(image ? { image } : {}) },
+      // Firebase rejects a web link that is not https (a local APP_URL).
+      ...(/^https:\/\//i.test(options.link) ? { fcm_options: { link: options.link } } : {}),
+    },
+  }
+}
+
+/** An authorised FCM session (project + short-lived OAuth token), or why not. */
+export async function fcmSession(): Promise<{ projectId: string; accessToken: string } | PushStatus> {
+  const sender = await resolveSender()
+  if (typeof sender === 'string') return sender
+  try {
+    const accessToken = String((await sender.client.getAccessToken()).token ?? '')
+    if (!accessToken) throw new Error('empty access token')
+    return { projectId: sender.projectId, accessToken }
+  } catch (error) {
+    logger.warn({ err: error }, '[push] could not authorise with Firebase')
+    return 'not_configured'
+  }
+}
+
+/**
+ * One message to an FCM topic: Firebase delivers it to every device
+ * registered to the topic — one request, no loop over devices.
+ */
+export async function sendToTopic(
+  session: { projectId: string; accessToken: string },
+  topic: string,
+  text: PushText,
+  options: PushOptions
+): Promise<boolean> {
+  try {
+    const res = await fetch(`https://fcm.googleapis.com/v1/projects/${session.projectId}/messages:send`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${session.accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: buildMessage({ topic }, text, options) }),
+      signal: AbortSignal.timeout(15000),
+    })
+    if (res.ok) return true
+    logger.warn({ status: res.status, detail: (await res.text()).slice(0, 300) }, '[push] topic send failed')
+  } catch (error) {
+    logger.warn({ err: error }, '[push] topic send failed')
+  }
+  return false
+}
+
+/**
+ * Registers (`add`) or unregisters (`remove`) device tokens to a topic
+ * through the Instance ID batch API (up to 1000 tokens a request). Returns
+ * the tokens Firebase accepted; tokens it reports as gone count as removed.
+ */
+export async function topicRegistrations(
+  session: { accessToken: string },
+  op: 'add' | 'remove',
+  topic: string,
+  tokens: string[]
+): Promise<string[]> {
+  const done: string[] = []
+  for (let i = 0; i < tokens.length; i += 1000) {
+    const batch = tokens.slice(i, i + 1000)
+    try {
+      const res = await fetch(`https://iid.googleapis.com/iid/v1:${op === 'add' ? 'batchAdd' : 'batchRemove'}`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${session.accessToken}`,
+          'access_token_auth': 'true',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ to: `/topics/${topic}`, registration_tokens: batch }),
+        signal: AbortSignal.timeout(15000),
+      })
+      if (!res.ok) {
+        logger.warn({ status: res.status, detail: (await res.text()).slice(0, 300) }, `[push] topic ${op} failed`)
+        continue
+      }
+      const body = (await res.json().catch(() => ({}))) as { results?: Array<{ error?: string }> }
+      batch.forEach((token, k) => {
+        const error = body.results?.[k]?.error
+        if (!error || (op === 'remove' && /NOT_FOUND|INVALID_ARGUMENT/i.test(error))) done.push(token)
+      })
+    } catch (error) {
+      logger.warn({ err: error }, `[push] topic ${op} failed`)
+    }
+  }
+  return done
 }
 
 /** A room's poster as a notification image: only real raster/http artwork. */

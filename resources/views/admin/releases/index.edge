@@ -1,0 +1,43 @@
+@admin.shell({ title: 'Release alerts', active: 'releases' })
+  <p class="muted">New episodes (TVmaze) and movie release days (Cinemeta) of favorited titles, checked every 2 hours. Each title is notified once a day. Users who turned a title off: {{ mutedCount }}.</p>
+
+  @if(rows.length === 0)
+    <div class="empty">No release alerts yet.</div>
+  @else
+    <div class="admin-card">
+      <table class="table">
+        <thead>
+          <tr><th></th><th>Title</th><th>Item</th><th>Released</th><th>Status</th><th>Devices</th><th>Found</th></tr>
+        </thead>
+        <tbody>
+          @each(r in rows)
+            <tr>
+              <td>
+                @if(r.image)
+                  <img src="{{ r.image }}" alt="" width="64" height="36" style="object-fit: cover; border-radius: 6px;" loading="lazy" />
+                @end
+              </td>
+              <td><strong>{{ r.title }}</strong><div class="muted">{{ r.media_id }} · {{ r.media_type }}</div></td>
+              <td>{{ r.item_key }}<div class="muted">{{ r.item_name || '' }}</div></td>
+              <td class="muted">{{ r.released_at ? formatDate(r.released_at) : '—' }}</td>
+              <td><span class="badge {{ r.status === 'sent' ? 'badge-ok' : (r.status === 'failed' ? 'badge-danger' : '') }}">{{ r.status }}</span></td>
+              <td>{{ r.devices }}</td>
+              <td class="muted">{{ formatDate(r.created_at) }}</td>
+            </tr>
+          @end
+        </tbody>
+      </table>
+    </div>
+    @if(lastPage > 1)
+      <div class="toolbar">
+        @if(page > 1)
+          <a class="btn btn-sm" href="?page={{ page - 1 }}">Previous</a>
+        @end
+        <span class="muted">Page {{ page }} of {{ lastPage }}</span>
+        @if(page < lastPage)
+          <a class="btn btn-sm" href="?page={{ page + 1 }}">Next</a>
+        @end
+      </div>
+    @end
+  @end
+@end

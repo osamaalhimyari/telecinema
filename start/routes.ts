@@ -36,6 +36,8 @@ const AdminGroupsController = () => import('#controllers/admin/groups_controller
 const AdminRoomsController = () => import('#controllers/admin/rooms_controller')
 const AdminSettingsController = () => import('#controllers/admin/settings_controller')
 const AdminNotificationsController = () => import('#controllers/admin/notifications_controller')
+const AdminReleasesController = () => import('#controllers/admin/releases_controller')
+const ReleasesApiController = () => import('#controllers/api/releases_api_controller')
 const BrowseController = () => import('#controllers/browse_controller')
 const WebAuthController = () => import('#controllers/web_auth_controller')
 const AuthApiController = () => import('#controllers/api/auth_api_controller')
@@ -269,6 +271,8 @@ router
 
     // Favorites — saved movies/series, one list per group.
     router.get('/favorites', [FavoritesApiController, 'index']).as('api.favorites.index')
+    router.get('/releases', [ReleasesApiController, 'index']).as('api.releases.index')
+    router.post('/releases/mute', [ReleasesApiController, 'mute']).as('api.releases.mute')
     router.post('/favorites', [FavoritesApiController, 'store']).as('api.favorites.store')
     router
       .delete('/favorites/:mediaId', [FavoritesApiController, 'destroy'])
@@ -350,6 +354,7 @@ router
 
     // Project settings (Google, YouTube, Telegram, limits…), rendered from the registry.
     router.get('/admin/notifications', [AdminNotificationsController, 'create']).as('admin.notifications.create')
+    router.get('/admin/releases', [AdminReleasesController, 'index']).as('admin.releases.index')
     router.post('/admin/notifications', [AdminNotificationsController, 'store']).as('admin.notifications.store')
     router.get('/admin/settings', [AdminSettingsController, 'index']).as('admin.settings.index')
     router.post('/admin/settings/:section', [AdminSettingsController, 'update']).as('admin.settings.update')

@@ -88,6 +88,8 @@ export type ScannedRoutes = {
     'api.quickMessages.index': { paramsTuple?: []; params?: {} }
     'api.quickMessages.replace': { paramsTuple?: []; params?: {} }
     'api.favorites.index': { paramsTuple?: []; params?: {} }
+    'api.releases.index': { paramsTuple?: []; params?: {} }
+    'api.releases.mute': { paramsTuple?: []; params?: {} }
     'api.favorites.store': { paramsTuple?: []; params?: {} }
     'api.favorites.destroy': { paramsTuple: [ParamValue]; params: {'mediaId': ParamValue} }
     'api.sources.index': { paramsTuple?: []; params?: {} }
@@ -124,6 +126,7 @@ export type ScannedRoutes = {
     'admin.rooms.unlock': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.rooms.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.notifications.create': { paramsTuple?: []; params?: {} }
+    'admin.releases.index': { paramsTuple?: []; params?: {} }
     'admin.notifications.store': { paramsTuple?: []; params?: {} }
     'admin.settings.index': { paramsTuple?: []; params?: {} }
     'admin.settings.update': { paramsTuple: [ParamValue]; params: {'section': ParamValue} }
@@ -207,6 +210,7 @@ export type ScannedRoutes = {
     'api.rooms.episodes': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.quickMessages.index': { paramsTuple?: []; params?: {} }
     'api.favorites.index': { paramsTuple?: []; params?: {} }
+    'api.releases.index': { paramsTuple?: []; params?: {} }
     'api.sources.index': { paramsTuple?: []; params?: {} }
     'api.topcinema.hosts': { paramsTuple?: []; params?: {} }
     'api.topcinema.resolve': { paramsTuple?: []; params?: {} }
@@ -222,6 +226,7 @@ export type ScannedRoutes = {
     'admin.groups.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.rooms.index': { paramsTuple?: []; params?: {} }
     'admin.notifications.create': { paramsTuple?: []; params?: {} }
+    'admin.releases.index': { paramsTuple?: []; params?: {} }
     'admin.settings.index': { paramsTuple?: []; params?: {} }
     'admin.versions.create': { paramsTuple?: []; params?: {} }
     'admin.versions.edit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -278,6 +283,7 @@ export type ScannedRoutes = {
     'api.rooms.episodes': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.quickMessages.index': { paramsTuple?: []; params?: {} }
     'api.favorites.index': { paramsTuple?: []; params?: {} }
+    'api.releases.index': { paramsTuple?: []; params?: {} }
     'api.sources.index': { paramsTuple?: []; params?: {} }
     'api.topcinema.hosts': { paramsTuple?: []; params?: {} }
     'api.topcinema.resolve': { paramsTuple?: []; params?: {} }
@@ -293,6 +299,7 @@ export type ScannedRoutes = {
     'admin.groups.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.rooms.index': { paramsTuple?: []; params?: {} }
     'admin.notifications.create': { paramsTuple?: []; params?: {} }
+    'admin.releases.index': { paramsTuple?: []; params?: {} }
     'admin.settings.index': { paramsTuple?: []; params?: {} }
     'admin.versions.create': { paramsTuple?: []; params?: {} }
     'admin.versions.edit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -334,6 +341,7 @@ export type ScannedRoutes = {
     'api.rooms.rsvp.answer': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.episodes.store': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.episodes.play': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
+    'api.releases.mute': { paramsTuple?: []; params?: {} }
     'api.favorites.store': { paramsTuple?: []; params?: {} }
     'api.sources.find': { paramsTuple: [ParamValue]; params: {'key': ParamValue} }
     'api.sources.episodes': { paramsTuple: [ParamValue]; params: {'key': ParamValue} }
