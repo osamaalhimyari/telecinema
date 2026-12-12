@@ -327,7 +327,7 @@
   /** Opens the create page pre-filled (the app's push to RoutesNames.createRoom). */
   function openCreate(p) {
     var q = new URLSearchParams()
-    ;['name', 'type', 'magnet', 'videoUrl', 'category', 'imdbId', 'thumbnail'].forEach(function (k) {
+    ;['name', 'type', 'magnet', 'videoUrl', 'streamSource', 'streamRef', 'category', 'imdbId', 'thumbnail'].forEach(function (k) {
       if (p[k]) q.set(k, p[k])
     })
     location.href = '/create?' + q.toString()
@@ -747,19 +747,69 @@
       }
       return listCache[type]
     },
+    // Each result remembers how it was found (`_via`), so a Stream room can
+    // ask the server to run the same step again for a fresh link.
     find: function (key, q) {
       return api('POST', '/api/sources/' + encodeURIComponent(key) + '/find', q).then(function (d) {
-        return d.results || []
+        return tagVia(d.results || [], key, 'find', q)
       })
     },
     episodes: function (key, q) {
-      return api('POST', '/api/sources/' + encodeURIComponent(key) + '/episodes', q)
+      return api('POST', '/api/sources/' + encodeURIComponent(key) + '/episodes', q).then(function (d) {
+        if (d && d.results) tagVia(d.results, key, 'episodes', q)
+        return d
+      })
     },
     resolve: function (key, ref) {
       return api('POST', '/api/sources/' + encodeURIComponent(key) + '/resolve', { ref: ref }).then(function (d) {
-        return d.results || []
+        return tagVia(d.results || [], key, 'resolve', ref)
       })
     },
+  }
+  function tagVia(list, key, op, input) {
+    list.forEach(function (r) {
+      r._via = { key: key, op: op, input: input }
+    })
+    return list
+  }
+
+  /** The ref a Stream room stores: the step that found [r] + which result it was. */
+  function streamRefOf(r) {
+    if (!r || !r._via) return null
+    var ref = JSON.stringify({ op: r._via.op, input: r._via.input, label: r.label, quality: r.quality || null })
+    return ref.length <= 4096 ? { source: r._via.key, ref: ref } : null
+  }
+
+  /**
+   * A playable (mp4 / hls) result: Stream (played from the site) or Download
+   * (saved on the server). Resolves 'stream' | 'download', or null if closed.
+   * Without Stream rooms (admin off), resolves 'download' at once.
+   */
+  function askStreamOrDownload(r) {
+    if (!r || r.kind === 'magnet' || window.STREAM_ENABLED === false) return Promise.resolve('download')
+    return new Promise(function (resolve) {
+      var picked = false
+      var s = sheet({
+        title: T('app.streamOrDownload'),
+        subtitle: r.label,
+        onClose: function () {
+          if (!picked) resolve(null)
+        },
+      })
+      s.body.innerHTML =
+        '<p class="muted">' + esc(T('app.streamOrDownloadHint')) + '</p>' +
+        '<div class="list card">' +
+        '<button class="list-row cat-row" type="button" data-how="stream"><span>' + icon('globe') + '</span><span class="list-row-main">' + esc(T('app.streamAction')) + '</span></button>' +
+        '<button class="list-row cat-row" type="button" data-how="download"><span>' + icon('download') + '</span><span class="list-row-main">' + esc(T('app.downloadAction')) + '</span></button>' +
+        '</div>'
+      s.body.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-how]')
+        if (!b) return
+        picked = true
+        resolve(b.getAttribute('data-how'))
+        s.close()
+      })
+    })
   }
 
   function slugify(s) {
@@ -1073,14 +1123,20 @@
     var onPicked =
       opts.onPicked ||
       function (r, roomName) {
-        openCreate({
-          name: roomName,
-          type: r.kind === 'magnet' ? 'torrent' : 'download',
-          magnet: r.kind === 'magnet' ? r.url : null,
-          videoUrl: r.kind === 'magnet' ? null : r.url,
-          category: opts.category,
-          imdbId: opts.imdbId,
-          thumbnail: opts.poster,
+        askStreamOrDownload(r).then(function (how) {
+          if (!how) return
+          var sr = how === 'stream' ? streamRefOf(r) : null
+          openCreate({
+            name: roomName,
+            type: r.kind === 'magnet' ? 'torrent' : how,
+            magnet: r.kind === 'magnet' ? r.url : null,
+            videoUrl: r.kind === 'magnet' ? null : r.url,
+            streamSource: sr ? sr.source : null,
+            streamRef: sr ? sr.ref : null,
+            category: opts.category,
+            imdbId: opts.imdbId,
+            thumbnail: opts.poster,
+          })
         })
       }
 
@@ -1543,6 +1599,8 @@
     sources: sources,
     pickSource: pickSource,
     createEmpty: createEmpty,
+    askStreamOrDownload: askStreamOrDownload,
+    streamRefOf: streamRefOf,
     findMagnets: findMagnets,
     pickCinemaServer: pickCinemaServer,
     pickCinemaEpisode: pickCinemaEpisode,

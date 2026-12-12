@@ -127,7 +127,7 @@ function result(v: any): SourceResult | null {
     ref,
     subtitle: str(v.subtitle, 2000),
     headers: headersOf(v.headers),
-    direct: v.direct === true,
+    direct: v.direct !== false,
     extra,
   }
 }

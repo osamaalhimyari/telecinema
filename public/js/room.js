@@ -282,6 +282,11 @@
   })
 
   // The room was deleted by someone else — there is nothing left to watch.
+  // The room got its video (empty room) or a fresh stream link: reload it.
+  socket.on('room_video_ready', function () {
+    location.reload()
+  })
+
   socket.on('room_deleted', function () {
     window.location.href = '/'
   })
@@ -726,6 +731,8 @@
         return
       }
       hidePreparing()
+      // Stream rooms show their own notice (room_stream.js), after one refresh try.
+      if (window.ROOM_TYPE === 'stream') return
       videoError.classList.add('is-visible')
     })
     video.addEventListener('canplay', function () {

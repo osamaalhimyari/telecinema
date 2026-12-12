@@ -125,6 +125,13 @@ export const SETTINGS_REGISTRY: SettingSection[] = [
     ],
   },
   {
+    key: 'stream',
+    title: 'Stream rooms',
+    description: 'Rooms that play a direct link (mp4 / m3u8) from another site. Each viewer loads the video from that site; nothing is downloaded to the server.',
+    toggle: 'enabled',
+    fields: [{ key: 'enabled', label: 'Enabled', type: 'bool', default: true }],
+  },
+  {
     key: 'telegram',
     title: 'Telegram',
     description: 'Rooms from public Telegram channel posts (t.me links). Public posts only, no account.',

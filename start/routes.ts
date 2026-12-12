@@ -155,6 +155,7 @@ router.get('/subtitles/:filename', [RoomsController, 'streamSubtitle']).as('subt
 router.get('/video/:filename', [VideosController, 'stream']).as('videos.stream')
 router.get('/stream/:slug', [VideosController, 'streamTorrent']).as('videos.streamTorrent')
 router.get('/youtube/:slug', [VideosController, 'streamYoutube']).as('videos.streamYoutube')
+router.get('/ext/:slug', [VideosController, 'streamExt']).as('videos.streamExt')
 router.get('/hls/:slug/*', [VideosController, 'streamHls']).as('videos.hls')
 
 /*
@@ -226,6 +227,7 @@ router
     router.patch('/rooms/:slug', [RoomsApiController, 'update']).as('api.rooms.update')
     router.post('/rooms/:slug/unlock', [RoomsApiController, 'unlock']).as('api.rooms.unlock')
     router.post('/rooms/:slug/source', [RoomsApiController, 'setSource']).as('api.rooms.source')
+    router.post('/rooms/:slug/stream/refresh', [RoomsApiController, 'refreshStream']).as('api.rooms.streamRefresh')
     router.delete('/rooms/:slug', [RoomsApiController, 'destroy']).as('api.rooms.destroy')
     router
       .post('/rooms/:slug/subtitle', [RoomsApiController, 'uploadSubtitle'])

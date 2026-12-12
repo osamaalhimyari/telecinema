@@ -36,6 +36,7 @@ export type ScannedRoutes = {
     'videos.stream': { paramsTuple: [ParamValue]; params: {'filename': ParamValue} }
     'videos.streamTorrent': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'videos.streamYoutube': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'videos.streamExt': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'videos.hls': { paramsTuple: [ParamValue,...ParamValue[]]; params: {'slug': ParamValue,'*': ParamValue[]} }
     'api.auth.google': { paramsTuple?: []; params?: {} }
     'api.app.version': { paramsTuple?: []; params?: {} }
@@ -66,6 +67,7 @@ export type ScannedRoutes = {
     'api.rooms.update': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.unlock': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.source': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'api.rooms.streamRefresh': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.destroy': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.subtitle': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.voice': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
@@ -186,6 +188,7 @@ export type ScannedRoutes = {
     'videos.stream': { paramsTuple: [ParamValue]; params: {'filename': ParamValue} }
     'videos.streamTorrent': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'videos.streamYoutube': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'videos.streamExt': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'videos.hls': { paramsTuple: [ParamValue,...ParamValue[]]; params: {'slug': ParamValue,'*': ParamValue[]} }
     'api.app.version': { paramsTuple?: []; params?: {} }
     'api.app.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -256,6 +259,7 @@ export type ScannedRoutes = {
     'videos.stream': { paramsTuple: [ParamValue]; params: {'filename': ParamValue} }
     'videos.streamTorrent': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'videos.streamYoutube': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'videos.streamExt': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'videos.hls': { paramsTuple: [ParamValue,...ParamValue[]]; params: {'slug': ParamValue,'*': ParamValue[]} }
     'api.app.version': { paramsTuple?: []; params?: {} }
     'api.app.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -321,6 +325,7 @@ export type ScannedRoutes = {
     'api.rooms.shareLink': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.unlock': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.source': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'api.rooms.streamRefresh': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.subtitle': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.voice': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.push.register': { paramsTuple?: []; params?: {} }

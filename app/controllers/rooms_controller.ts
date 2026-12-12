@@ -1,3 +1,6 @@
+import { saveScriptSubtitle, streamFieldsFor } from '#services/stream_rooms'
+import { SourceError } from '#services/sources/errors'
+import { normalizeLang, translator } from '#services/i18n'
 import { randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import { basename } from 'node:path'
@@ -187,6 +190,8 @@ export default class RoomsController {
       category,
       imdbId,
       thumbnail,
+      streamSource,
+      streamRef,
       // `maxHeight` is validated like the API, but the website streams YouTube
       // links instead of downloading them, so no website flow uses it.
     } = await request.validateUsing(createRoomValidator)
@@ -218,6 +223,45 @@ export default class RoomsController {
       groupId = (await Group.query().where('is_legacy', true).first())?.id ?? null
     }
     const owner = { groupId, createdBy: user?.id ?? null }
+
+    /**
+     * Stream flow — a direct link on another site. Nothing is downloaded:
+     * each viewer's player opens the link (or /ext/:slug when relayed).
+     */
+    if (roomType === 'stream') {
+      if (!(await getSetting<boolean>('stream', 'enabled'))) return fail('Stream rooms are turned off.')
+      let pick
+      try {
+        pick = await streamFieldsFor({ videoUrl, streamSource, streamRef })
+      } catch (error) {
+        const t = translator(normalizeLang(request.plainCookie('wp_lang', { encoded: false })))
+        const key = error instanceof SourceError ? error.key : 'stream_bad_link'
+        return fail(t('app.' + key.replace(/_([a-z])/g, (_m: string, c: string) => c.toUpperCase())))
+      }
+      const base = slugify(name) || 'room'
+      let slug = base
+      while (await Room.findBy('slug', slug)) {
+        slug = `${base}-${Math.random().toString(36).slice(2, 6)}`
+      }
+      const room = await Room.create({
+        name,
+        slug,
+        videoFilename: '',
+        thumbnailFilename: meta.thumbnail ?? '',
+        roomType: 'stream',
+        isUserCreated: true,
+        ...owner,
+        ...pick.fields,
+        passwordHash: password ? await hash.make(password) : null,
+        reactions: reactions ?? null,
+        category: category ?? null,
+        imdbId: meta.imdbId,
+      })
+      await saveScriptSubtitle(room, pick.subtitle)
+      if (room.hasPassword) session.put(this.unlockKey(room.id), true)
+      if (wantsJson) return response.json({ redirectTo: `/room/${room.slug}` })
+      return response.redirect(`/room/${room.slug}`)
+    }
 
     /**
      * YouTube flow — a YouTube link is *streamed*, never downloaded. The watch

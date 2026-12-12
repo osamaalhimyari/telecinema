@@ -8,7 +8,7 @@
 @include('partials/head_icons')
 <link rel="stylesheet" href="/css/app.css?v=29" />
 <link rel="stylesheet" href="/css/ui.css?v=6" />
-<script>window.I18N = {{{ i18nJson() }}}; window.LANG = "{{ lang }}"; window.WS_TOKEN = "{{ wsToken || '' }}"; window.USER_ID = "{{ user ? user.id : '' }}"; window.APP_PACKAGE = "{{ appPackage() }}";</script>
+<script>window.I18N = {{{ i18nJson() }}}; window.LANG = "{{ lang }}"; window.WS_TOKEN = "{{ wsToken || '' }}"; window.USER_ID = "{{ user ? user.id : '' }}"; window.APP_PACKAGE = "{{ appPackage() }}"; window.STREAM_ENABLED = {{ streamEnabled() ? 'true' : 'false' }};</script>
 <script src="/js/ui.js?v=9"></script>
 <script src="/js/operations.js?v=2" defer></script>
 <link rel="stylesheet" href="/css/push.css?v=1" />

@@ -74,7 +74,7 @@ export default class Room extends BaseModel {
    * the room then becomes that video's type.
    */
   @column()
-  declare roomType: 'upload' | 'download' | 'external' | 'torrent' | 'youtube' | 'tv' | 'local' | 'empty'
+  declare roomType: 'upload' | 'download' | 'external' | 'torrent' | 'youtube' | 'tv' | 'local' | 'empty' | 'stream'
 
   /**
    * For legacy `external` rooms, the third-party player iframe URL; for
@@ -250,5 +250,34 @@ export default class Room extends BaseModel {
   @computed()
   get magnetUri(): string | null {
     return this.roomType === 'torrent' ? this.magnet : null
+  }
+  /** `stream` rooms: `mp4` or `hls`. */
+  @column()
+  declare streamKind: string | null
+
+  /** `stream` rooms: the source script key, null for a pasted link. */
+  @column()
+  declare streamSource: string | null
+
+  /** `stream` rooms: JSON the script needs to get a fresh link. Server only. */
+  @column({ serializeAs: null })
+  declare streamRef: string | null
+
+  /** `stream` rooms: JSON headers the site needs (relayed rooms). Server only. */
+  @column({ serializeAs: null })
+  declare streamHeaders: string | null
+
+  /** `stream` rooms: true = played through /ext/:slug instead of the link itself. */
+  @column({ consume: (v) => Boolean(v) })
+  declare streamRelay: boolean
+
+  /**
+   * What a `stream` room's player opens: the site's link itself (direct
+   * play, the default), or `/ext/<slug>` for a relayed room. Null otherwise.
+   */
+  @computed()
+  get streamUrl(): string | null {
+    if (this.roomType !== 'stream') return null
+    return this.streamRelay ? `/ext/${encodeURIComponent(this.slug)}` : this.externalUrl
   }
 }

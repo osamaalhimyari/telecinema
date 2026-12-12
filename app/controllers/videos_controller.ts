@@ -6,6 +6,9 @@ import app from '@adonisjs/core/services/app'
 import Room from '#models/room'
 import { ensureRoomTorrent } from '#services/torrent_streamer'
 import { resolveYoutubeStream } from '#services/youtube_stream'
+import { headersOf, refreshStream, sourceHostMatcher } from '#services/stream_rooms'
+import { safeFetch } from '#services/sources/net'
+import { SourceError } from '#services/sources/errors'
 import { ensureHls, ensureSegment, hlsDir } from '#services/hls_transcoder'
 import type { HttpContext } from '@adonisjs/core/http'
 import { authEnforced, canSeeRoom, requestUser } from '#services/access'
@@ -288,6 +291,89 @@ export default class VideosController {
     if (contentRange) response.header('Content-Range', contentRange)
 
     return response.stream(Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]))
+  }
+
+  /**
+   * GET /ext/:slug[?u=<base64url>] — the relay for `stream` rooms whose link
+   * the viewer can't open (it needs headers, or is bound to the server's IP).
+   * mp4: piped with `Range`. hls: the playlist's urls are rewritten to come
+   * back through here (`?u=`), and segments are piped. Only hosts the room's
+   * source script may reach. A refused main link (expired) is refreshed once.
+   * Direct (non-relayed) stream rooms never use this route.
+   */
+  async streamExt(ctx: HttpContext) {
+    const { params, request, response } = ctx
+    const room = await Room.findBy('slug', String(params.slug))
+    if (!room || room.roomType !== 'stream' || !room.streamRelay || !room.externalUrl || !(await canStream(ctx, room))) {
+      return response.status(404).send('Stream room not found')
+    }
+    const allowed = room.streamSource
+      ? await sourceHostMatcher(room.streamSource)
+      : (h: string) => h === new URL(room.externalUrl!).hostname
+    const rawU = request.input('u')
+    let target = room.externalUrl
+    if (typeof rawU === 'string' && rawU) {
+      try {
+        target = Buffer.from(rawU, 'base64url').toString('utf8')
+      } catch {
+        return response.status(400).send('Bad link')
+      }
+    }
+    const isMain = target === room.externalUrl
+    const range = request.header('range')
+    const controller = new AbortController()
+    request.request.on('close', () => controller.abort())
+    const open = (url: string) => safeFetch(url, { ...headersOf(room), ...(range ? { Range: range } : {}) }, allowed, controller.signal)
+
+    let got: Awaited<ReturnType<typeof safeFetch>>
+    try {
+      got = await open(target)
+      if (isMain && [401, 403, 404, 410].includes(got.res.status) && (await refreshStream(room).catch(() => false))) {
+        await got.res.body?.cancel().catch(() => {})
+        target = room.externalUrl!
+        got = await open(target)
+      }
+    } catch (e) {
+      const status = e instanceof SourceError && e.key === 'source_blocked_host' ? 403 : 502
+      return response.status(status).send('Stream is unavailable')
+    }
+    const { res, url: finalUrl } = got
+    if (!res.ok && res.status !== 206) {
+      await res.body?.cancel().catch(() => {})
+      return response.status(502).send('Stream is unavailable')
+    }
+    const type = res.headers.get('content-type') ?? ''
+    const isPlaylist = /mpegurl/i.test(type) || /\.m3u8(?:$|[?#])/i.test(new URL(finalUrl).pathname)
+
+    if (isPlaylist) {
+      const text = await res.text()
+      if (text.length > 5 * 1024 * 1024) return response.status(502).send('Playlist too large')
+      const base = `/ext/${encodeURIComponent(room.slug)}?u=`
+      const wrap = (u: string) => base + Buffer.from(new URL(u, finalUrl).toString()).toString('base64url')
+      const out = text
+        .split(/\r?\n/)
+        .map((line) => {
+          const t = line.trim()
+          if (!t) return line
+          if (t.startsWith('#')) return line.replace(/URI="([^"]+)"/g, (_m, u) => `URI="${wrap(u)}"`)
+          return wrap(t)
+        })
+        .join('\n')
+      response.header('Content-Type', 'application/vnd.apple.mpegurl')
+      response.header('Cache-Control', 'no-store')
+      return response.send(out)
+    }
+
+    if (!res.body) return response.status(502).send('Stream returned no data')
+    response.status(res.status)
+    response.header('Content-Type', type || 'video/mp4')
+    response.header('Accept-Ranges', 'bytes')
+    response.header('Cache-Control', 'no-store')
+    const len = res.headers.get('content-length')
+    if (len) response.header('Content-Length', len)
+    const cr = res.headers.get('content-range')
+    if (cr) response.header('Content-Range', cr)
+    return response.stream(Readable.fromWeb(res.body as Parameters<typeof Readable.fromWeb>[0]))
   }
 
   /**

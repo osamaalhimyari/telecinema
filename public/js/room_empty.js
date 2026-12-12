@@ -12,10 +12,6 @@
   if (!Room || window.ROOM_TYPE !== 'empty') return
   var slug = window.ROOM_SLUG
 
-  Room.socket.on('room_video_ready', function () {
-    location.reload()
-  })
-
   var sheet = document.getElementById('addVideoSheet')
   var openBtn = document.getElementById('addVideoBtn')
   if (!sheet || !openBtn) return
@@ -100,7 +96,7 @@
       sheet.querySelectorAll('[data-av-mode]').forEach(function (c) {
         c.classList.toggle('is-active', c === chip)
       })
-      urlInput.hidden = mode !== 'link' && mode !== 'youtube'
+      urlInput.hidden = mode !== 'link' && mode !== 'youtube' && mode !== 'stream'
       urlInput.placeholder = mode === 'youtube' ? 'https://youtube.com/watch?v=…' : 'https://…'
       magnetInput.hidden = mode !== 'magnet'
       fileInput.hidden = mode !== 'file'
@@ -111,10 +107,11 @@
   addBtn.addEventListener('click', function () {
     if (busy) return
     errorEl.hidden = true
-    if (mode === 'link' || mode === 'youtube') {
+    if (mode === 'link' || mode === 'youtube' || mode === 'stream') {
       var link = urlInput.value.trim()
       if (!/^https?:\/\//i.test(link)) return showError(T('room.episodeNeedSource'))
-      return send({ roomType: mode === 'youtube' ? 'youtube' : 'download', videoUrl: link })
+      var type = mode === 'youtube' ? 'youtube' : mode === 'stream' ? 'stream' : 'download'
+      return send({ roomType: type, videoUrl: link })
     }
     if (mode === 'magnet') {
       var magnet = magnetInput.value.trim()
@@ -191,9 +188,17 @@
         poster: null,
         episodes: [],
         onPicked: function (r) {
-          sheet.showModal()
-          if (r.kind === 'magnet') send({ roomType: 'torrent', magnet: r.url })
-          else send({ roomType: 'download', videoUrl: r.url })
+          if (r.kind === 'magnet') {
+            sheet.showModal()
+            return send({ roomType: 'torrent', magnet: r.url })
+          }
+          window.Catalog.askStreamOrDownload(r).then(function (how) {
+            if (!how) return
+            sheet.showModal()
+            if (how === 'download') return send({ roomType: 'download', videoUrl: r.url })
+            var sr = window.Catalog.streamRefOf(r)
+            send({ roomType: 'stream', videoUrl: r.url, streamSource: sr ? sr.source : null, streamRef: sr ? sr.ref : null })
+          })
         },
       })
     })

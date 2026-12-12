@@ -120,6 +120,43 @@ async function readCapped(res: Response, max: number): Promise<string> {
 }
 
 /**
+ * A checked fetch that hands back the raw response (body not read): every hop
+ * must be http(s), inside `allowed`, and a public address. Used by the stream
+ * relay (/ext/:slug), which pipes the body to the viewer.
+ */
+export async function safeFetch(
+  rawUrl: string,
+  headers: Record<string, string>,
+  allowed: (hostname: string) => boolean,
+  signal: AbortSignal
+): Promise<{ res: Response; url: string }> {
+  let current: URL
+  try {
+    current = new URL(rawUrl)
+  } catch {
+    throw new SourceError('source_bad_url', 400)
+  }
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    if (current.protocol !== 'https:' && current.protocol !== 'http:') throw new SourceError('source_bad_url', 400)
+    if (!allowed(current.hostname)) throw new SourceError('source_blocked_host', 403)
+    await assertPublicHost(current.hostname)
+    let res: Response
+    try {
+      res = await fetch(current, { headers: { 'User-Agent': BROWSER_UA, ...headers }, redirect: 'manual', signal })
+    } catch {
+      throw new SourceError(UNAVAILABLE, 502)
+    }
+    if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+      await res.body?.cancel().catch(() => {})
+      current = new URL(res.headers.get('location')!, current)
+      continue
+    }
+    return { res, url: current.toString() }
+  }
+  throw new SourceError(UNAVAILABLE, 502)
+}
+
+/**
  * One request on behalf of a script. Throws `SourceError('source_blocked_host')`
  * for a host outside the allow-list, `SourceError('source_unavailable')` when
  * the site can't be reached; any HTTP status (404, 500…) is returned, not thrown.

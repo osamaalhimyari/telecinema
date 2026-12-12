@@ -69,6 +69,15 @@
                   <span class="type-option-title">{{ t('app.typeDownload') }}</span>
                 </span>
               </label>
+              @if(streamEnabled())
+                <label class="type-option" title="{{ t('app.typeStreamDesc') }}">
+                  <input type="radio" name="roomType" value="stream" />
+                  <span class="type-option-card">
+                    <span class="type-option-icon" aria-hidden="true">{{ icon('globe') }}</span>
+                    <span class="type-option-title">{{ t('app.typeStream') }}</span>
+                  </span>
+                </label>
+              @end
               <label class="type-option" title="{{ t('web.typeYoutubeDesc') }}">
                 <input type="radio" name="roomType" value="youtube" />
                 <span class="type-option-card">
@@ -116,6 +125,15 @@
               <input class="field-input" id="downloadInput" type="text" maxlength="8192" placeholder="{{ t('app.videoUrlHint') }}" dir="ltr" autocomplete="off" />
               <button class="btn btn--small" type="button" data-copy-for="downloadInput" title="{{ t('app.copy') }}" aria-label="{{ t('app.copy') }}">{{ icon('copy') }}</button>
             </div>
+          </div>
+
+          <div class="field type-panel" data-type-panel="stream" hidden>
+            <label class="field-label" for="streamInput">{{ t('app.typeStream') }}</label>
+            <div class="input-row">
+              <input class="field-input" id="streamInput" type="text" maxlength="2048" placeholder="https://…/movie.mp4" dir="ltr" autocomplete="off" />
+              <button class="btn btn--small" type="button" data-copy-for="streamInput" title="{{ t('app.copy') }}" aria-label="{{ t('app.copy') }}">{{ icon('copy') }}</button>
+            </div>
+            <p class="muted field-hint">{{ t('app.typeStreamDesc') }}</p>
           </div>
 
           <div class="field type-panel" data-type-panel="youtube" hidden>
@@ -210,6 +228,6 @@
     </main>
 
     <script src="/js/local_media.js?v=1"></script>
-    <script src="/js/create_room.js?v=23"></script>
+    <script src="/js/create_room.js?v=24"></script>
   </body>
 </html>

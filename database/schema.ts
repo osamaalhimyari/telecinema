@@ -248,7 +248,7 @@ export class RoomRsvpSchema extends BaseModel {
 }
 
 export class RoomSchema extends BaseModel {
-  static $columns = ['category', 'createdAt', 'createdBy', 'currentEpisodeId', 'externalUrl', 'groupId', 'hostOnly', 'id', 'imdbId', 'isUserCreated', 'lastPosition', 'lastPositionAt', 'magnet', 'name', 'passwordHash', 'reactions', 'reminderSentAt', 'roomType', 'slug', 'startsAt', 'subtitleFilename', 'subtitleOffset', 'subtitleSize', 'subtitleWeight', 'thumbnailFilename', 'torrentDir', 'videoFilename', 'viewCount'] as const
+  static $columns = ['category', 'createdAt', 'createdBy', 'currentEpisodeId', 'externalUrl', 'groupId', 'hostOnly', 'id', 'imdbId', 'isUserCreated', 'lastPosition', 'lastPositionAt', 'magnet', 'name', 'passwordHash', 'reactions', 'reminderSentAt', 'roomType', 'slug', 'startsAt', 'streamHeaders', 'streamKind', 'streamRef', 'streamRelay', 'streamSource', 'subtitleFilename', 'subtitleOffset', 'subtitleSize', 'subtitleWeight', 'thumbnailFilename', 'torrentDir', 'videoFilename', 'viewCount'] as const
   $columns = RoomSchema.$columns
   @column()
   declare category: string | null
@@ -290,6 +290,16 @@ export class RoomSchema extends BaseModel {
   declare slug: string
   @column.dateTime()
   declare startsAt: DateTime | null
+  @column()
+  declare streamHeaders: string | null
+  @column()
+  declare streamKind: string | null
+  @column()
+  declare streamRef: string | null
+  @column()
+  declare streamRelay: boolean
+  @column()
+  declare streamSource: string | null
   @column()
   declare subtitleFilename: string | null
   @column()

@@ -1,3 +1,4 @@
+import { getSettingSync } from '#services/app_settings'
 import { existsSync } from 'node:fs'
 import app from '@adonisjs/core/services/app'
 import type { HttpContext } from '@adonisjs/core/http'
@@ -35,6 +36,8 @@ export default class UiMiddleware {
         // Navigation shows a page only once its view exists.
         pageReady: (name: string) => existsSync(app.makePath('resources/views/pages', `${name}.edge`)),
         i18nJson: () => JSON.stringify(dictionary(lang)).replace(/</g, '\u003c'),
+        // Admin → Settings → Stream rooms (pickers offer "Stream" only when on).
+        streamEnabled: () => getSettingSync<boolean>('stream', 'enabled') !== false,
       })
     }
     return next()

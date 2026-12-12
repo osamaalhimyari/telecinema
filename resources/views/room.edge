@@ -148,6 +148,25 @@
               <strong>{{ t('room.tvTitle') }}</strong>
               <span>{{ t('room.tvText') }}</span>
             </div>
+          @elseif(room.roomType === 'stream')
+            {{-- A direct link on another site: the player opens it itself (or
+                 /ext/:slug when relayed). hls goes through hls.js (room_stream.js). --}}
+            <video
+              id="video"
+              class="player-video"
+              @if(room.streamKind !== 'hls')
+                src="{{ room.streamUrl }}"
+              @end
+              data-stream="{{ room.streamUrl }}"
+              data-stream-kind="{{ room.streamKind || 'mp4' }}"
+              data-stream-refresh="{{ room.streamSource ? '1' : '' }}"
+              preload="auto"
+              playsinline
+            ></video>
+            <div class="player-notice" id="streamNotice" hidden>
+              <strong>{{ t('room.streamUnavailable') }}</strong>
+              <span>{{ t('app.streamFailed') }}</span>
+            </div>
           @elseif(room.roomType === 'empty')
             {{-- Created before it had a video: the host adds it (room_empty.js). --}}
             <video id="video" class="player-video" preload="none" playsinline></video>
@@ -772,6 +791,9 @@
           <div class="ep-add" id="addVideoForm">
             <div class="chips" role="tablist">
               <button class="chip is-active" type="button" data-av-mode="link">{{ icon('link') }} {{ t('room.episodeLink') }}</button>
+              @if(streamEnabled())
+                <button class="chip" type="button" data-av-mode="stream">{{ icon('globe') }} {{ t('app.typeStream') }}</button>
+              @end
               <button class="chip" type="button" data-av-mode="youtube">{{ icon('play') }} YouTube</button>
               <button class="chip" type="button" data-av-mode="magnet">{{ icon('magnet') }} {{ t('room.addVideoMagnet') }}</button>
               <button class="chip" type="button" data-av-mode="file">{{ icon('upload') }} {{ t('room.episodeFile') }}</button>
@@ -844,13 +866,19 @@
     </script>
     <script src="/js/qr.js?v=1"></script>
     <script src="/js/local_media.js?v=1"></script>
-    <script src="/js/room.js?v=46"></script>
+    @if(room.roomType === 'stream')
+      @if(room.streamKind === 'hls')
+        <script src="/js/hls.min.js?v=1.7.5"></script>
+      @end
+      <script src="/js/room_stream.js?v=1"></script>
+    @end
+    <script src="/js/room.js?v=47"></script>
     @if(room.roomType === 'empty')
       @if(isHost)
         <link rel="stylesheet" href="/css/browse.css?v=4" />
-        <script src="/js/catalog.js?v=6"></script>
+        <script src="/js/catalog.js?v=7"></script>
       @end
-      <script src="/js/room_empty.js?v=1"></script>
+      <script src="/js/room_empty.js?v=3"></script>
     @end
     <script src="/js/room_reactions.js?v=3"></script>
     <script src="/js/room_bookmarks.js?v=3"></script>

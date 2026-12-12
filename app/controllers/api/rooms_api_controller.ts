@@ -33,6 +33,8 @@ import {
   isYoutubeUrl,
 } from '#services/youtube_downloader'
 import { resolveYoutubeStream } from '#services/youtube_stream'
+import { refreshStream, saveScriptSubtitle, streamFieldsFor } from '#services/stream_rooms'
+import { SourceError } from '#services/sources/errors'
 import app from '@adonisjs/core/services/app'
 import hash from '@adonisjs/core/services/hash'
 import type { HttpContext } from '@adonisjs/core/http'
@@ -217,6 +219,8 @@ export default class RoomsApiController {
       imdbId,
       maxHeight,
       thumbnail,
+      streamSource,
+      streamRef,
     } = await request.validateUsing(createRoomValidator)
 
     // Stable per-install id sent by the mobile client, so a long-running
@@ -241,6 +245,36 @@ export default class RoomsApiController {
     const owner = { groupId, createdBy: user?.id ?? null }
     const MAX_VIDEO_SIZE = await videoSizeLimit()
     const VIDEO_EXTENSIONS = await videoExtensions()
+
+    // ---- stream (a direct link on another site, never downloaded) ---------
+    if (roomType === 'stream') {
+      if (!(await getSetting<boolean>('stream', 'enabled'))) return fail('stream_disabled')
+      let pick
+      try {
+        pick = await streamFieldsFor({ videoUrl, streamSource, streamRef })
+      } catch (error) {
+        return fail(error instanceof SourceError ? error.key : 'stream_bad_link')
+      }
+      const fields = pick.fields
+      const slug = await this.uniqueSlug(name)
+      const room = await Room.create({
+        name,
+        slug,
+        videoFilename: '',
+        thumbnailFilename: thumbnail ?? '',
+        roomType: 'stream',
+        isUserCreated: true,
+        ...owner,
+        ...fields,
+        passwordHash: password ? await hash.make(password) : null,
+        reactions: reactions ?? null,
+        category: category ?? null,
+        imdbId: imdbId ?? null,
+      })
+      await saveScriptSubtitle(room, pick.subtitle)
+      setRoomGroup(room.slug, room.groupId)
+      return response.json({ success: true, data: { room: await this.serialize(room) } })
+    }
 
     // ---- empty room (the video is added later) ---------------------------
     // Made from a title page before any link is chosen. The host adds the
@@ -783,6 +817,7 @@ export default class RoomsApiController {
         target.magnet = null
         target.externalUrl = null
         target.videoFilename = ''
+        target.merge({ streamKind: null, streamSource: null, streamRef: null, streamHeaders: null, streamRelay: false })
       }
       apply(target)
       await target.save()
@@ -810,6 +845,26 @@ export default class RoomsApiController {
     const videoUrl = typeof request.input('videoUrl') === 'string' ? request.input('videoUrl').trim() : ''
     const magnet = typeof request.input('magnet') === 'string' ? request.input('magnet').trim() : ''
     const deviceId = request.header('x-device-id') ?? null
+
+    // ---- stream link (direct from the site) -------------------------------
+    if (roomType === 'stream') {
+      if (!(await getSetting<boolean>('stream', 'enabled'))) return fail('stream_disabled')
+      let pick: Awaited<ReturnType<typeof streamFieldsFor>>
+      try {
+        pick = await streamFieldsFor({
+          videoUrl,
+          streamSource: request.input('streamSource') || null,
+          streamRef: typeof request.input('streamRef') === 'string' ? request.input('streamRef') : null,
+        })
+      } catch (error) {
+        return fail(error instanceof SourceError ? error.key : 'stream_bad_link')
+      }
+      await done(room, (r) => {
+        r.merge({ ...pick.fields, roomType: 'stream' })
+      })
+      await saveScriptSubtitle(room, pick.subtitle)
+      return response.json({ success: true, data: { room: await this.serialize(room) } })
+    }
 
     // ---- youtube (streamed, nothing to download) -------------------------
     if (roomType === 'youtube') {
@@ -900,6 +955,28 @@ export default class RoomsApiController {
     }
 
     return fail('Please choose a video file or paste a link.')
+  }
+
+  /**
+   * POST /api/rooms/:slug/stream/refresh — a member's player could not open a
+   * `stream` room's link (expired). The server asks the source script for a
+   * fresh one (at most once a minute per room); when it changed, every viewer
+   * gets `room_video_ready` and reloads. Pasted links can't be refreshed.
+   */
+  async refreshStream(ctx: HttpContext) {
+    const { response } = ctx
+    const room = await findRoomForUser(ctx.params.slug, this.user(ctx))
+    if (!room) return roomNotFound(response)
+    if (room.roomType !== 'stream') return response.status(422).json({ success: false, message: 'not_a_stream_room' })
+    try {
+      const changed = await refreshStream(room)
+      if (changed) roomVideoReady(room.slug, room.roomType)
+      return response.json({ success: true, data: { changed } })
+    } catch (error) {
+      return response
+        .status(502)
+        .json({ success: false, message: error instanceof SourceError ? error.key : 'source_unavailable' })
+    }
   }
 
   private async uniqueSlug(name: string): Promise<string> {

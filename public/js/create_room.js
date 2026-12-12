@@ -35,6 +35,7 @@
   var magnetInput = $('magnetInput')
   var downloadInput = $('downloadInput')
   var youtubeInput = $('youtubeInput')
+  var streamInput = $('streamInput')
   var telegramInput = $('telegramInput')
   var fileInput = $('video')
   var dropzone = $('dropzone')
@@ -57,6 +58,9 @@
     imdbId: (params.get('imdbId') || '').trim(),
     thumbnail: (params.get('thumbnail') || '').trim(),
     maxHeight: (params.get('maxHeight') || '').trim(),
+    // A stream picked from a source script: the server runs the script again from this ref.
+    streamSource: (params.get('streamSource') || '').trim(),
+    streamRef: params.get('streamRef') || '',
   }
   // The server only accepts a real http(s) poster URL.
   if (!/^https?:\/\//i.test(extra.thumbnail)) extra.thumbnail = ''
@@ -138,6 +142,10 @@
       type = 'youtube'
     }
     var wanted = params.get('type')
+    if (wanted === 'stream' && streamInput) {
+      type = 'stream'
+      if (videoUrl) streamInput.value = videoUrl
+    }
     if (['torrent', 'download', 'upload', 'local', 'youtube'].indexOf(wanted) >= 0) {
       type = wanted
       // A magnet for a full server download goes in the download field.
@@ -475,6 +483,7 @@
     if (nameInput.value.trim().length < 2) return T('web.errName')
     if (type === 'torrent' && !/^magnet:/i.test(magnetInput.value.trim())) return T('web.errMagnet')
     if (type === 'download' && !/^(https?:\/\/|magnet:)/i.test(downloadInput.value.trim())) return T('web.errDownload')
+    if (type === 'stream' && !/^https?:\/\//i.test(streamInput.value.trim())) return T('app.streamBadLink')
     if (type === 'youtube') {
       var y = youtubeInput.value.trim().toLowerCase()
       if (!/^https?:\/\//.test(y) || !(y.indexOf('youtube.com') >= 0 || y.indexOf('youtu.be') >= 0)) return T('web.errYoutube')
@@ -524,6 +533,15 @@
       if (extra.maxHeight) data.append('maxHeight', extra.maxHeight)
     }
     if (type === 'youtube') data.append('videoUrl', youtubeInput.value.trim())
+    if (type === 'stream') {
+      var streamLink = streamInput.value.trim()
+      data.append('videoUrl', streamLink)
+      // The ref only belongs to the link it came with; an edited link is a pasted one.
+      if (extra.streamSource && extra.streamRef && streamLink === (params.get('videoUrl') || '').trim()) {
+        data.append('streamSource', extra.streamSource)
+        data.append('streamRef', extra.streamRef)
+      }
+    }
     if (type === 'telegram') {
       roomType = 'download'
       data.append('videoUrl', telegramInput.value.trim())
