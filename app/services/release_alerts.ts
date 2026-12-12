@@ -17,8 +17,9 @@ import { fcmSession, sendToTopic, topicRegistrations } from '#services/push'
  * which device tokens are registered to which topic (`release_topic_subs`)
  * from favorites × group members × devices − the titles each user turned off
  * (`release_mutes`), then sends one message per alert to the title's topic.
- * Each alert is claimed in `release_alerts` (unique title + item + day) before
- * sending, so it goes out once a day even with a restart or two processes.
+ * Each alert is claimed in `release_alerts` (unique title + item) before
+ * sending, so it goes out once, even with a restart or two processes (the
+ * 24-hour window crosses midnight, so a per-day key would send it twice).
  * Text is English only.
  */
 
@@ -225,7 +226,7 @@ export async function checkReleases(now = DateTime.now()) {
         continue
       }
       for (const r of releases) {
-        // Claim: the unique (title, item, day) row makes this once a day.
+        // Claim: the unique (title, item) row makes this once.
         const image = (r.image && /^https:\/\//.test(r.image) ? r.image : null) || t.poster
         let id: number
         try {
@@ -246,7 +247,7 @@ export async function checkReleases(now = DateTime.now()) {
             .returning('id')
           id = typeof inserted === 'object' ? inserted.id : inserted
         } catch {
-          continue // already claimed today
+          continue // already notified
         }
         summary.alerts++
         let status = summary.push === 'ok' ? 'failed' : 'not_sent'

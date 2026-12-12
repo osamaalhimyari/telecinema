@@ -5,8 +5,9 @@ import { BaseSchema } from '@adonisjs/lucid/schema'
  * movie's release day (Cinemeta), checked every 2 hours.
  *
  * - `release_alerts`: one row per title + item (`S01E05`, `released`,
- *   `digital`) + day — claimed before sending, so a title is notified once a
- *   day even with a restart or a second server process. Listed in the admin
+ *   `digital`) — claimed before sending, so each episode / release is
+ *   notified once, even with a restart or a second server process. `day` is
+ *   the day it was found. Listed in the admin
  *   and in the app's bell.
  * - `release_mutes`: titles a user turned off (kept on the server).
  * - `release_topic_subs`: the FCM topics each device token is registered to,
@@ -28,7 +29,7 @@ export default class extends BaseSchema {
       table.string('status', 16).notNullable().defaultTo('pending')
       table.integer('devices').notNullable().defaultTo(0)
       table.timestamp('created_at').notNullable()
-      table.unique(['media_id', 'item_key', 'day'])
+      table.unique(['media_id', 'item_key'])
     })
     this.schema.createTable('release_mutes', (table) => {
       table.increments('id')

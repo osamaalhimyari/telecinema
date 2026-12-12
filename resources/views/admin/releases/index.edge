@@ -1,5 +1,5 @@
 @admin.shell({ title: 'Release alerts', active: 'releases' })
-  <p class="muted">New episodes (TVmaze) and movie release days (Cinemeta) of favorited titles, checked every 2 hours. Each title is notified once a day. Users who turned a title off: {{ mutedCount }}.</p>
+  <p class="muted">New episodes (TVmaze) and movie release days (Cinemeta) of favorited titles, checked every 2 hours. Each episode / release is notified once. Users who turned a title off: {{ mutedCount }}.</p>
 
   @if(rows.length === 0)
     <div class="empty">No release alerts yet.</div>
