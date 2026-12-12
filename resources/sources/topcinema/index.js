@@ -19,7 +19,10 @@ export const meta = {
   name: { en: 'Direct download', ar: 'تحميل مباشر' },
   icon: 'download',
   supports: ['movie', 'series'],
-  hosts: ['topcinema.fan', 'topcinemaa.fan', 'topcinema.com', 'topcinemaa.com', 'vidtube.one'],
+  // Like the old built-in resolver: the page must be on a TopCinema mirror
+  // (checked in resolvePage), then redirects are followed to any public host —
+  // the site and its file host keep moving domains (web5 → web6, vidtube CDNs).
+  hosts: ['*'],
   askName: true,
   acceptsLink: true,
 }
