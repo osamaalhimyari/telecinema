@@ -62,7 +62,7 @@
       (rating ? '<span class="title-rating"><b>' + icon('star', 'icon--fill') + '</b> ' + esc(rating) + '</span>' : '') +
       (year ? '<span>' + esc(year) + '</span>' : '') +
       (d && d.runtime ? '<span dir="ltr">' + esc(d.runtime) + '</span>' : '') +
-      '</div></div></div>'
+      '</div><button class="btn btn--small title-create" type="button" data-create-empty>' + icon('plus') + ' ' + esc(T('app.createRoom')) + '</button></div></div>'
     if (genres.length) {
       html += '<div class="chips title-genres">' + genres.map(function (g) {
         return '<span class="chip" dir="auto">' + esc(g) + '</span>'
@@ -111,6 +111,14 @@
 
   main.addEventListener('click', function (e) {
     if (e.target.closest('[data-retry]')) return location.reload()
+    if (e.target.closest('[data-create-empty]')) {
+      return C.createEmpty({
+        name: name(),
+        category: isSeries ? 'series' : 'movies',
+        imdbId: /^tt\d+$/.test(id) ? id : null,
+        thumbnail: poster(),
+      })
+    }
     var b = e.target.closest('[data-src]')
     if (!b || b.disabled || !name()) return
     var src = st.sources[Number(b.getAttribute('data-src'))]

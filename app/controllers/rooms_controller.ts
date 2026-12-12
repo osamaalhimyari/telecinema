@@ -4,7 +4,7 @@ import { basename } from 'node:path'
 import Room from '#models/room'
 import User from '#models/user'
 import Group from '#models/group'
-import { authEnforced, canManageRoom, findRoomForUser, isMember, userGroupIds } from '#services/access'
+import { authEnforced, canManageRoom, findRoomForUser, isMember, isRoomHost, userGroupIds } from '#services/access'
 import { removeRoom, unlinkSubtitleIfUnused } from '#services/room_remover'
 import { resolveTelegramPost, isTelegramUrl, TelegramError } from '#services/telegram_resolver'
 import { webSocketToken } from '#services/web_socket_token'
@@ -141,7 +141,9 @@ export default class RoomsController {
       }
     }
 
-    return view.render('room', { room, roomUnlocked, wsToken: await webSocketToken(user) })
+    // Empty rooms: only the host sees "Add video".
+    const isHost = room.roomType === 'empty' && user ? await isRoomHost(user, room) : false
+    return view.render('room', { room, roomUnlocked, isHost, wsToken: await webSocketToken(user) })
   }
 
   /**

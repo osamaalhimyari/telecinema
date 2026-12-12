@@ -120,6 +120,7 @@
   "downloadSubtitle": "تنزيل ترجمة",
   "downloadingVideo": "جارٍ تنزيل الفيديو…",
   "draw": "رسم",
+  "emptyRoomHint": "ستُفتح الغرفة بدون فيديو، وتضيف الفيديو من داخل الغرفة.",
   "enterName": "بماذا نناديك؟",
   "enterPassword": "هذه الغرفة محمية بكلمة مرور.",
   "errorNoInternet": "لا يوجد اتصال بالإنترنت.",

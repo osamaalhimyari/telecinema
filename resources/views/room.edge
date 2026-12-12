@@ -148,6 +148,17 @@
               <strong>{{ t('room.tvTitle') }}</strong>
               <span>{{ t('room.tvText') }}</span>
             </div>
+          @elseif(room.roomType === 'empty')
+            {{-- Created before it had a video: the host adds it (room_empty.js). --}}
+            <video id="video" class="player-video" preload="none" playsinline></video>
+            <div class="player-notice player-notice--empty">
+              <strong>{{ t('room.emptyTitle') }}</strong>
+              @if(isHost)
+                <button class="btn btn--primary" type="button" id="addVideoBtn">{{ icon('plus') }} {{ t('room.addVideo') }}</button>
+              @else
+                <span>{{ t('room.emptyWaiting') }}</span>
+              @end
+            </div>
           @elseif(room.roomType === 'local')
             {{-- "Play locally" rooms: each viewer plays their own copy of the
                  file (picked on this device, never uploaded). --}}
@@ -750,6 +761,41 @@
       </dialog>
     @end
 
+    @if(room.roomType === 'empty' && isHost)
+      {{-- Empty room: the host adds the video (room_empty.js). --}}
+      <dialog class="sheet room-sheet" id="addVideoSheet">
+        <div class="sheet-head">
+          <h2>{{ t('room.addVideo') }}</h2>
+          <button class="btn btn--small" type="button" data-close aria-label="{{ t('app.close') }}" title="{{ t('app.close') }}">{{ icon('x') }}</button>
+        </div>
+        <div class="sheet-body">
+          <div class="ep-add" id="addVideoForm">
+            <div class="chips" role="tablist">
+              <button class="chip is-active" type="button" data-av-mode="link">{{ icon('link') }} {{ t('room.episodeLink') }}</button>
+              <button class="chip" type="button" data-av-mode="youtube">{{ icon('play') }} YouTube</button>
+              <button class="chip" type="button" data-av-mode="magnet">{{ icon('magnet') }} {{ t('room.addVideoMagnet') }}</button>
+              <button class="chip" type="button" data-av-mode="file">{{ icon('upload') }} {{ t('room.episodeFile') }}</button>
+            </div>
+            <input class="input" id="avUrl" type="url" dir="ltr" maxlength="2048" placeholder="https://…" aria-label="{{ t('room.episodeLink') }}" />
+            <input class="input" id="avMagnet" type="text" dir="ltr" maxlength="8192" placeholder="magnet:?xt=urn:btih:…" aria-label="{{ t('room.addVideoMagnet') }}" hidden />
+            <input class="input" id="avFile" type="file" accept="video/*,.mp4,.m4v,.webm,.mkv,.mov" hidden />
+            <div class="ep-progress" id="avProgress" hidden>
+              <div class="dl-bar"><div class="dl-bar-fill" id="avProgressFill"></div></div>
+              <span class="muted" id="avProgressLabel" dir="ltr"></span>
+            </div>
+            <p class="form-error" id="avError" hidden></p>
+            <div class="ep-add-foot">
+              <button class="btn btn--primary" type="button" id="avAddBtn">{{ t('room.add') }}</button>
+            </div>
+          </div>
+          @if(room.imdbId)
+            <div class="list-row-title av-sources-title">{{ t('room.addVideoSources') }}</div>
+            <div class="title-actions av-sources" id="avSources"><span class="cat-mini-spin"></span></div>
+          @end
+        </div>
+      </dialog>
+    @end
+
     {{-- Room settings (the host = room creator): host-only playback, watch time. --}}
     <dialog class="sheet room-sheet" id="roomSettingsSheet">
       <div class="sheet-head">
@@ -787,6 +833,7 @@
       window.ROOM_SUBTITLE = "{{ room.subtitleFilename || '' }}"
       window.ROOM_NAME = {{{ JSON.stringify(room.name).replace(/</g, '\\u003c') }}}
       window.ROOM_IMDB = "{{ room.imdbId || '' }}"
+      window.ROOM_CATEGORY = "{{ room.category || '' }}"
       window.ROOM_RELEASE = {{{ JSON.stringify(room.videoFilename || '').replace(/</g, '\\u003c') }}}
       window.ROOM_GROUP_ID = {{ room.groupId || 'null' }}
       window.ROOM_CREATED_BY = {{ room.createdBy || 'null' }}
@@ -798,6 +845,13 @@
     <script src="/js/qr.js?v=1"></script>
     <script src="/js/local_media.js?v=1"></script>
     <script src="/js/room.js?v=46"></script>
+    @if(room.roomType === 'empty')
+      @if(isHost)
+        <link rel="stylesheet" href="/css/browse.css?v=4" />
+        <script src="/js/catalog.js?v=6"></script>
+      @end
+      <script src="/js/room_empty.js?v=1"></script>
+    @end
     <script src="/js/room_reactions.js?v=3"></script>
     <script src="/js/room_bookmarks.js?v=3"></script>
     <script src="/js/room_memes.js?v=3"></script>

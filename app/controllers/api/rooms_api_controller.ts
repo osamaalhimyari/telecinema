@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdir } from 'node:fs/promises'
+import { readFile, writeFile, mkdir, rename, unlink } from 'node:fs/promises'
 import { videoFileSize } from '#services/video_size'
 import { randomUUID } from 'node:crypto'
 import Room from '#models/room'
@@ -6,9 +6,9 @@ import User from '#models/user'
 import Group from '#models/group'
 import { createRoomValidator } from '#validators/room'
 import { moveRoomValidator } from '#validators/group'
-import { getViewerCount, io, broadcastVoiceMessage, setRoomGroup, roomMoved } from '#start/socket'
-import { canManageRoom, findRoomForUser, isMember, userGroupIds, apiUser } from '#services/access'
-import { removeRoom, unlinkSubtitleIfUnused } from '#services/room_remover'
+import { getViewerCount, io, broadcastVoiceMessage, setRoomGroup, roomMoved, roomVideoReady } from '#start/socket'
+import { canManageRoom, findRoomForUser, isMember, isRoomHost, userGroupIds, apiUser } from '#services/access'
+import { releaseRoomSource, removeRoom, unlinkSubtitleIfUnused } from '#services/room_remover'
 import { videoSizeLimit, videoExtensions, subtitleSizeLimit, voiceSizeLimit } from '#services/upload_limits'
 import { resolveTelegramPost, isTelegramUrl, TelegramError } from '#services/telegram_resolver'
 import { getSetting } from '#services/app_settings'
@@ -241,6 +241,30 @@ export default class RoomsApiController {
     const owner = { groupId, createdBy: user?.id ?? null }
     const MAX_VIDEO_SIZE = await videoSizeLimit()
     const VIDEO_EXTENSIONS = await videoExtensions()
+
+    // ---- empty room (the video is added later) ---------------------------
+    // Made from a title page before any link is chosen. The host adds the
+    // first video with POST /api/rooms/:slug/source; the room then becomes
+    // that video's type.
+    if (roomType === 'empty') {
+      const slug = await this.uniqueSlug(name)
+      const room = await Room.create({
+        name,
+        slug,
+        videoFilename: '',
+        externalUrl: null,
+        thumbnailFilename: thumbnail ?? '',
+        roomType: 'empty',
+        isUserCreated: true,
+        ...owner,
+        passwordHash: password ? await hash.make(password) : null,
+        reactions: reactions ?? null,
+        category: category ?? null,
+        imdbId: imdbId ?? null,
+      })
+      setRoomGroup(room.slug, room.groupId)
+      return response.json({ success: true, data: { room: await this.serialize(room) } })
+    }
 
     // ---- youtube stream (no download) ----------------------------------
     // A pasted YouTube link is played by streaming: the watch URL is stored and
@@ -720,6 +744,164 @@ export default class RoomsApiController {
   }
 
   /** Derives a unique slug from a room name, mirroring the web controller. */
+  /**
+   * POST /api/rooms/:slug/source — adds the first video to an `empty` room
+   * (host only). Body: `{ roomType: 'download', videoUrl }`, `{ roomType:
+   * 'torrent', magnet }`, `{ roomType: 'youtube', videoUrl }`, or multipart
+   * `video` (upload). Downloads/torrents answer with a `jobId` to poll on
+   * GET /api/rooms/download/:jobId; the others answer with the room. When the
+   * video is in, the room becomes that type and viewers get `room_video_ready`.
+   */
+  async setSource(ctx: HttpContext) {
+    const { request, response } = ctx
+    const fail = (message: string, status = 422) => response.status(status).json({ success: false, message })
+    const user = this.user(ctx)
+    if (!user) return fail('unauthenticated', 401)
+    const room = await findRoomForUser(ctx.params.slug, user)
+    if (!room) return roomNotFound(response)
+    if (!(await isRoomHost(user, room))) return fail('not_room_manager', 403)
+    // A room that already has a video is only changed when asked to.
+    const replace = request.input('replace') === true || request.input('replace') === 'true'
+    if (room.roomType !== 'empty' && !replace) return fail('room_has_video')
+    if (room.roomType === 'tv' || room.roomType === 'external') return fail('room_has_video')
+
+    const roomId = room.id
+    // Re-checked when a background job finishes: the room may have been
+    // deleted or filled by another request meanwhile.
+    const stillEmpty = async () => {
+      const target = await Room.find(roomId)
+      if (!target) throw new Error('room_not_found')
+      if (target.roomType !== 'empty' && !replace) throw new Error('room_has_video')
+      return target
+    }
+    // `target` still holds the old source when this runs: free it first.
+    const done = async (target: Room, apply: (r: Room) => void) => {
+      if (target.roomType !== 'empty') {
+        const old = await Room.findOrFail(target.id)
+        await releaseRoomSource(old)
+        target.torrentDir = null
+        target.magnet = null
+        target.externalUrl = null
+        target.videoFilename = ''
+      }
+      apply(target)
+      await target.save()
+      roomVideoReady(target.slug, target.roomType)
+    }
+
+    // ---- upload --------------------------------------------------------
+    const video = request.file('video', { size: await videoSizeLimit(), extnames: await videoExtensions() })
+    if (video) {
+      if (!video.isValid) return fail(video.errors[0]?.message ?? 'The uploaded file is not a supported video.')
+      const filename = `${room.slug}-${randomUUID().slice(0, 8)}.${(video.extname || 'mp4').toLowerCase()}`
+      try {
+        await video.move(app.makePath('storage/videos'), { name: filename, overwrite: false })
+      } catch {
+        return fail('The video could not be saved. Please try again.', 500)
+      }
+      await done(room, (r) => {
+        r.videoFilename = filename
+        r.roomType = 'upload'
+      })
+      return response.json({ success: true, data: { room: await this.serialize(room) } })
+    }
+
+    const roomType = String(request.input('roomType') ?? '')
+    const videoUrl = typeof request.input('videoUrl') === 'string' ? request.input('videoUrl').trim() : ''
+    const magnet = typeof request.input('magnet') === 'string' ? request.input('magnet').trim() : ''
+    const deviceId = request.header('x-device-id') ?? null
+
+    // ---- youtube (streamed, nothing to download) -------------------------
+    if (roomType === 'youtube') {
+      if (!(await getSetting<boolean>('youtube', 'enabled'))) return fail('youtube_disabled')
+      if (!videoUrl || !isYoutubeUrl(videoUrl)) return fail('Please paste a YouTube link.')
+      try {
+        await resolveYoutubeStream(room.slug, videoUrl)
+      } catch {
+        return fail('That YouTube link could not be used.')
+      }
+      await done(room, (r) => {
+        r.externalUrl = videoUrl
+        r.roomType = 'youtube'
+      })
+      return response.json({ success: true, data: { room: await this.serialize(room) } })
+    }
+
+    // ---- torrent (clients stream the swarm) ------------------------------
+    if (roomType === 'torrent') {
+      if (!magnet) return fail('Please paste a magnet link.')
+      try {
+        const jobId = startTorrentRoom({
+          name: room.name,
+          password: null,
+          magnet,
+          deviceId,
+          groupId: room.groupId,
+          createdBy: user.id,
+          attach: async ({ videoFilename, torrentDir, magnet: m }) => {
+            const target = await stillEmpty()
+            await done(target, (r) => {
+              r.videoFilename = videoFilename
+              r.torrentDir = torrentDir
+              r.magnet = m
+              r.roomType = 'torrent'
+            })
+            return target.slug
+          },
+        })
+        return response.json({ success: true, data: { jobId } })
+      } catch (error) {
+        return fail(error instanceof Error ? error.message : 'That magnet link could not be used.')
+      }
+    }
+
+    // ---- download from a link to the server ------------------------------
+    if (roomType === 'download') {
+      if (!videoUrl) return fail('Please choose a video file or paste a link.')
+      if (isYoutubeUrl(videoUrl)) return fail('episode_link_unsupported')
+      let downloadUrl = videoUrl
+      if (isTelegramUrl(videoUrl)) {
+        if (!(await getSetting<boolean>('telegram', 'enabled'))) return fail('telegram_disabled')
+        try {
+          downloadUrl = await resolveTelegramPost(videoUrl)
+        } catch (error) {
+          return fail(error instanceof TelegramError ? error.message : 'telegram_resolve_failed')
+        }
+      }
+      try {
+        const jobId = startUrlDownload({
+          name: room.name,
+          password: null,
+          url: downloadUrl,
+          deviceId,
+          groupId: room.groupId,
+          createdBy: user.id,
+          finish: async (tmpPath, ext) => {
+            let target: Room
+            try {
+              target = await stillEmpty()
+            } catch (error) {
+              await unlink(tmpPath).catch(() => {})
+              throw error
+            }
+            const filename = `${target.slug}-${randomUUID().slice(0, 8)}.${ext}`
+            await rename(tmpPath, app.makePath('storage/videos', filename))
+            await done(target, (r) => {
+              r.videoFilename = filename
+              r.roomType = 'download'
+            })
+            return { redirectTo: `/room/${target.slug}`, roomId: target.id, roomHasPassword: target.hasPassword }
+          },
+        })
+        return response.json({ success: true, data: { jobId } })
+      } catch (error) {
+        return fail(error instanceof Error ? error.message : 'That link could not be used.')
+      }
+    }
+
+    return fail('Please choose a video file or paste a link.')
+  }
+
   private async uniqueSlug(name: string): Promise<string> {
     const base = slugify(name) || 'room'
     let slug = base

@@ -23,16 +23,7 @@ import { removeHls } from '#services/hls_transcoder'
  * other room still uses it.
  */
 export async function removeRoom(room: Room): Promise<void> {
-  if (room.roomType === 'youtube') {
-    // Only an in-memory resolved-URL cache — no files on disk.
-    dropYoutubeStream(room.slug)
-  } else if (room.roomType === 'torrent') {
-    // Tear down the swarm and delete its cached pieces under storage/torrents,
-    // unless a copy of this room still streams the same torrent.
-    if (!(await torrentStillUsed(room))) await removeRoomTorrent(room)
-  } else if (room.videoFilename) {
-    await releaseVideo(room.videoFilename, room)
-  }
+  await releaseRoomSource(room)
   if (room.subtitleFilename) {
     await unlinkSubtitleIfUnused(room.subtitleFilename, room.id)
   }
@@ -51,6 +42,24 @@ export async function removeRoom(room: Room): Promise<void> {
   await removeHls(room.slug).catch(() => {})
   dropRoom(room.slug)
   await room.delete()
+}
+
+/**
+ * Frees the room's own video source (file, torrent swarm or YouTube cache),
+ * unless a copy of the room still uses it. Used when deleting a room and when
+ * its video is replaced (POST /api/rooms/:slug/source with `replace`).
+ */
+export async function releaseRoomSource(room: Room): Promise<void> {
+  if (room.roomType === 'youtube') {
+    // Only an in-memory resolved-URL cache — no files on disk.
+    dropYoutubeStream(room.slug)
+  } else if (room.roomType === 'torrent') {
+    // Tear down the swarm and delete its cached pieces under storage/torrents,
+    // unless a copy of this room still streams the same torrent.
+    if (!(await torrentStillUsed(room))) await removeRoomTorrent(room)
+  } else if (room.videoFilename) {
+    await releaseVideo(room.videoFilename, room)
+  }
 }
 
 /**

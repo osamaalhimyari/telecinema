@@ -120,6 +120,7 @@
   "downloadSubtitle": "Download subtitle",
   "downloadingVideo": "Downloading video…",
   "draw": "Draw",
+  "emptyRoomHint": "The room opens without a video. You add the video inside the room.",
   "enterName": "What should we call you?",
   "enterPassword": "This room is password protected.",
   "errorNoInternet": "No internet connection.",

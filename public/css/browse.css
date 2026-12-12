@@ -368,6 +368,9 @@
   font-size: 1.6rem;
   margin-bottom: 8px;
 }
+.title-create {
+  margin-top: 10px;
+}
 .title-meta {
   display: flex;
   flex-wrap: wrap;

@@ -6,7 +6,7 @@ import { removeRoom } from '#services/room_remover'
 import { getViewerCount, roomMoved } from '#start/socket'
 
 const PER_PAGE = 25
-const TYPES = ['upload', 'download', 'torrent', 'youtube', 'local', 'tv', 'external']
+const TYPES = ['upload', 'download', 'torrent', 'youtube', 'local', 'tv', 'external', 'empty']
 
 /** Admin → Rooms: list, move to another group, remove password, delete. */
 export default class AdminRoomsController {

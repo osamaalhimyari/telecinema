@@ -225,6 +225,7 @@ router
     router.get('/rooms/:slug', [RoomsApiController, 'show']).as('api.rooms.show')
     router.patch('/rooms/:slug', [RoomsApiController, 'update']).as('api.rooms.update')
     router.post('/rooms/:slug/unlock', [RoomsApiController, 'unlock']).as('api.rooms.unlock')
+    router.post('/rooms/:slug/source', [RoomsApiController, 'setSource']).as('api.rooms.source')
     router.delete('/rooms/:slug', [RoomsApiController, 'destroy']).as('api.rooms.destroy')
     router
       .post('/rooms/:slug/subtitle', [RoomsApiController, 'uploadSubtitle'])

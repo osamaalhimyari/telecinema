@@ -1737,6 +1737,15 @@ export function episodeSwitched(
   })
 }
 
+/**
+ * An empty room got its video (or a room's video was replaced): viewers
+ * reload the room. Its own event, not `source_changed` (that one carries a
+ * new URL for external rooms and episodes).
+ */
+export function roomVideoReady(slug: string, roomType: string): void {
+  io?.to(slug).emit('room_video_ready', { roomType })
+}
+
 /** The room's episode list changed (added / renamed / reordered / deleted). */
 export function episodesChanged(slug: string): void {
   io?.to(slug).emit('episodes_changed', {})

@@ -68,9 +68,13 @@ export default class Room extends BaseModel {
    * every viewer plays their own on-device copy and only playback controls are
    * synced. A `local` room MAY still carry a `videoFilename` when the creator
    * opted to also upload it, so viewers without the file can stream online.
+   *
+   * `empty` is a room created before it has a video (e.g. from a title page):
+   * the host adds the first video later (POST /api/rooms/:slug/source), and
+   * the room then becomes that video's type.
    */
   @column()
-  declare roomType: 'upload' | 'download' | 'external' | 'torrent' | 'youtube' | 'tv' | 'local'
+  declare roomType: 'upload' | 'download' | 'external' | 'torrent' | 'youtube' | 'tv' | 'local' | 'empty'
 
   /**
    * For legacy `external` rooms, the third-party player iframe URL; for

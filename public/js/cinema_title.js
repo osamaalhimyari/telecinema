@@ -40,7 +40,7 @@
       (rating ? '<span class="title-rating"><b>' + icon('star', 'icon--fill') + '</b> ' + esc(rating) + '</span>' : '') +
       (d && d.year ? '<span>' + esc(d.year) + '</span>' : '') +
       (d && d.runtime ? '<span dir="ltr">' + esc(d.runtime) + '</span>' : '') +
-      '</div></div></div>'
+      '</div><button class="btn btn--small title-create" type="button" data-create-empty>' + icon('plus') + ' ' + esc(T('app.createRoom')) + '</button></div></div>'
     if (genres.length) {
       html += '<div class="chips title-genres">' + genres.map(function (g) {
         return '<span class="chip" dir="auto">' + esc(g) + '</span>'
@@ -70,6 +70,15 @@
 
   main.addEventListener('click', function (e) {
     if (e.target.closest('[data-retry]')) return location.reload()
+    if (e.target.closest('[data-create-empty]')) {
+      var cd = st.detail
+      return C.createEmpty({
+        name: (cd && cd.title) || (initial && initial.name) || '',
+        category: (cd ? isSeriesDetail(cd) : isSeries) ? 'series' : 'movies',
+        imdbId: (cd && cd.imdbId) || null,
+        thumbnail: (cd && cd.poster) || (initial && initial.poster) || null,
+      })
+    }
     var b = e.target.closest('[data-act]')
     if (!b || b.disabled || !st.detail) return
     var d = st.detail

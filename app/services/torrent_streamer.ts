@@ -81,7 +81,12 @@ export interface TorrentJob {
   createdAt: number
   /** Set true by `cancelTorrentJob`; the run aborts at its next checkpoint. */
   canceled: boolean
+  /** Fill an existing (empty) room instead of creating one. */
+  attach?: TorrentAttach
 }
+
+/** Fills an existing room with the torrent's video; returns the room slug. */
+export type TorrentAttach = (data: { videoFilename: string; torrentDir: string; magnet: string }) => Promise<string>
 
 /** Transfer kinds reported to the client's operations panel. */
 export const TORRENT_KIND = 'torrent'
@@ -350,6 +355,23 @@ async function runTorrentRoom(
 
     job.totalBytes = file.length
 
+    if (job.attach) {
+      if (job.canceled) throw new Error('operation_canceled')
+      const attached = await job.attach({ videoFilename: basename(file.name), torrentDir: torrent.name, magnet })
+      try {
+        active.delete(magnet)
+        client?.remove(torrent, { destroyStore: true })
+      } catch {
+        /* already torn down */
+      }
+      job.status = 'done'
+      job.slug = attached
+      job.percent = 100
+      job.updatedAt = Date.now()
+      scheduleEviction(jobId)
+      return
+    }
+
     const slug = await uniqueSlug(name)
     // The slug lookup awaits the DB, so a cancel can land between the checkpoint
     // above and here — re-check so a canceled job never creates a room.
@@ -417,11 +439,14 @@ export function startTorrentRoom(opts: {
   deviceId?: string | null
   groupId?: number | null
   createdBy?: number | null
+  /** Fill this existing room instead of creating one. */
+  attach?: TorrentAttach
 }): string {
   const magnet = normalizeMagnet(opts.magnet)
   const jobId = randomUUID()
 
   torrentJobs.set(jobId, {
+    attach: opts.attach,
     status: 'downloading',
     percent: null,
     bytesDownloaded: 0,

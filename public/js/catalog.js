@@ -333,6 +333,74 @@
     location.href = '/create?' + q.toString()
   }
 
+  /**
+   * "Create room" with no video yet (title pages): group, name and optional
+   * password; the room opens empty and its host adds the video there.
+   * `p` = { name, category, imdbId, thumbnail }.
+   */
+  function createEmpty(p) {
+    var LAST_GROUP_KEY = 'wp_last_group_id'
+    var s = sheet({ title: T('app.createRoom') })
+    s.body.innerHTML = spinnerHtml()
+    api('GET', '/api/groups')
+      .then(function (data) {
+        var groups = (data && data.groups) || []
+        if (!groups.length) {
+          s.body.innerHTML = emptyHtml(T('app.createGroupFirst'))
+          return
+        }
+        var last = localStorage.getItem(LAST_GROUP_KEY)
+        s.body.innerHTML =
+          '<form class="cat-ask" novalidate>' +
+          '<label class="field-label" for="ceGroup">' + esc(T('app.group')) + '</label>' +
+          '<select class="field-input" id="ceGroup">' + groups.map(function (g) {
+            return '<option value="' + g.id + '"' + (String(g.id) === last ? ' selected' : '') + '>' + esc(g.name) + '</option>'
+          }).join('') + '</select>' +
+          '<label class="field-label" for="ceName">' + esc(T('app.roomName')) + '</label>' +
+          '<input class="field-input" id="ceName" maxlength="80" autocomplete="off" dir="auto" />' +
+          '<label class="field-label" for="cePass">' + esc(T('app.password')) + '</label>' +
+          '<input class="field-input" id="cePass" type="password" maxlength="64" autocomplete="new-password" placeholder="' + esc(T('app.passwordOptionalHint')) + '" />' +
+          '<p class="muted">' + esc(T('app.emptyRoomHint')) + '</p>' +
+          '<div class="cat-ask-foot"><button class="btn" type="button" data-cancel>' + esc(T('app.cancel')) + '</button>' +
+          '<button class="btn btn--primary" type="submit">' + esc(T('app.create')) + '</button></div></form>'
+        var nameInput = s.body.querySelector('#ceName')
+        nameInput.value = (p.name || '').slice(0, 80)
+        nameInput.focus()
+        s.body.querySelector('[data-cancel]').onclick = s.close
+        var form = s.body.querySelector('form')
+        form.onsubmit = function (e) {
+          e.preventDefault()
+          var name = nameInput.value.trim()
+          var password = s.body.querySelector('#cePass').value
+          var groupId = Number(s.body.querySelector('#ceGroup').value)
+          if (name.length < 2) return toast(T('web.errName'), 'error')
+          if (password && password.length < 4) return toast(T('web.errPassword'), 'error')
+          var btn = form.querySelector('[type=submit]')
+          btn.disabled = true
+          api('POST', '/api/rooms', {
+            groupId: groupId,
+            name: name,
+            password: password || null,
+            roomType: 'empty',
+            category: p.category || null,
+            imdbId: p.imdbId || null,
+            thumbnail: p.thumbnail || null,
+          })
+            .then(function (data) {
+              localStorage.setItem(LAST_GROUP_KEY, String(groupId))
+              location.href = '/room/' + encodeURIComponent(data.room.slug)
+            })
+            .catch(function (err) {
+              btn.disabled = false
+              toast(window.errText(err), 'error')
+            })
+        }
+      })
+      .catch(function (err) {
+        s.body.innerHTML = emptyHtml(window.errText(err))
+      })
+  }
+
   /* ---- Sheets (bottom sheets / dialogs) ---------------------------------------- */
 
   /**
@@ -1474,6 +1542,7 @@
     openCreate: openCreate,
     sources: sources,
     pickSource: pickSource,
+    createEmpty: createEmpty,
     findMagnets: findMagnets,
     pickCinemaServer: pickCinemaServer,
     pickCinemaEpisode: pickCinemaEpisode,
