@@ -58,7 +58,13 @@
         <div class="field">
           <label class="field-label" for="image">Image <span class="muted">optional</span></label>
           <input class="input" id="image" name="image" type="text" autocomplete="off" placeholder="https://… or data:image/…;base64,…" value="{{ old('image') || '' }}" />
-          <p class="muted">A link, or a pasted picture (JPEG, PNG, WebP or GIF, up to 1 MB).</p>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
+            <input id="imageFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden />
+            <button class="btn btn--small" type="button" id="imagePick">Upload image</button>
+            <button class="btn btn--small" type="button" id="imageClear" hidden>Remove</button>
+            <span class="muted" id="imageNote"></span>
+          </div>
+          <p class="muted">Upload a picture, or paste a link. JPEG, PNG, WebP or GIF, up to 1 MB. It shows in the preview.</p>
         </div>
         <div class="field">
           <label class="field-label" for="room">Open room when pressed <span class="muted">optional</span></label>
@@ -109,8 +115,32 @@
         var img = document.getElementById('image').value.trim()
         var pv = document.getElementById('pvImage')
         if (/^https:\/\//i.test(img) || /^data:image\/(jpe?g|png|webp|gif);base64,/i.test(img)) { pv.src = img; pv.hidden = false } else { pv.hidden = true; pv.removeAttribute('src') }
+        document.getElementById('imageClear').hidden = !img
       }
       document.getElementById('pvImage').addEventListener('error', function () { this.hidden = true })
+      // Upload image: the file is read here and travels in the Image field.
+      var imageInput = document.getElementById('image')
+      var fileInput = document.getElementById('imageFile')
+      var note = document.getElementById('imageNote')
+      var clearBtn = document.getElementById('imageClear')
+      var MAX_BYTES = 1024 * 1024
+      document.getElementById('imagePick').addEventListener('click', function () { fileInput.click() })
+      fileInput.addEventListener('change', function () {
+        var file = fileInput.files && fileInput.files[0]
+        fileInput.value = ''
+        if (!file) return
+        if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) { note.textContent = 'Choose a JPEG, PNG, WebP or GIF.'; return }
+        if (file.size > MAX_BYTES) { note.textContent = 'That picture is ' + (file.size / 1048576).toFixed(1) + ' MB. The limit is 1 MB.'; return }
+        var reader = new FileReader()
+        reader.onload = function () {
+          imageInput.value = String(reader.result)
+          note.textContent = file.name + ' (' + Math.max(1, Math.round(file.size / 1024)) + ' KB)'
+          sync()
+        }
+        reader.onerror = function () { note.textContent = 'That file could not be read.' }
+        reader.readAsDataURL(file)
+      })
+      clearBtn.addEventListener('click', function () { imageInput.value = ''; note.textContent = ''; sync() })
       form.addEventListener('input', sync)
       form.addEventListener('change', sync)
       form.addEventListener('submit', function () {

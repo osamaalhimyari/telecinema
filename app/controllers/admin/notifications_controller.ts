@@ -123,7 +123,11 @@ export default class AdminNotificationsController {
       session.flash('error', 'Notifications are turned off in Settings → Notifications.')
       return back()
     }
-    session.flash('success', `Sent to ${audienceLabel}: ${result.sent} of ${result.devices} devices accepted it.`)
+    session.flash(
+      'success',
+      `Sent to ${audienceLabel}: ${result.sent} of ${result.devices} devices accepted it.` +
+        (image ? ` Image: ${image}` : '')
+    )
     return response.redirect('/admin/notifications')
   }
 
