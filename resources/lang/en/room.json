@@ -162,5 +162,8 @@
   "deleteVideoChoose": "Choose the episode whose video to delete. The room stays.",
   "deleteVideoCurrent": "Playing now — the room moves to the next episode.",
   "deleteVideoLast": "This is the last video — the room becomes empty.",
-  "videoDeleted": "Video deleted"
+  "videoDeleted": "Video deleted",
+  "volume": "Volume",
+  "videoVolume": "Video",
+  "voiceVolume": "Voice call"
 }

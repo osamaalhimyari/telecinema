@@ -162,5 +162,8 @@
   "deleteVideoChoose": "اختر الحلقة التي تريد حذف الفيديو الخاص بها. الغرفة تبقى.",
   "deleteVideoCurrent": "تعمل الآن — ستنتقل الغرفة إلى الحلقة التالية.",
   "deleteVideoLast": "هذا آخر فيديو — ستصبح الغرفة فارغة.",
-  "videoDeleted": "تم حذف الفيديو"
+  "videoDeleted": "تم حذف الفيديو",
+  "volume": "الصوت",
+  "videoVolume": "صوت الفيديو",
+  "voiceVolume": "صوت المكالمة"
 }

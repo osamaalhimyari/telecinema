@@ -27,6 +27,8 @@ export const createRoomValidator = vine.create({
   // fresh link later). A pasted stream link sends neither.
   streamSource: vine.string().trim().maxLength(64).nullable().optional(),
   streamRef: vine.string().maxLength(4096).nullable().optional(),
+  // `empty` rooms: how their videos are added (`stream` stays for good).
+  videoMode: vine.enum(['stream', 'download']).nullable().optional(),
   videoUrl: vine.string().trim().maxLength(2048).nullable().optional(),
   magnet: vine.string().trim().maxLength(8192).nullable().optional(),
   reactions: vine.string().nullable().optional(),

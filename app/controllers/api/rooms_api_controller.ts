@@ -10,6 +10,7 @@ import { getViewerCount, io, broadcastVoiceMessage, setRoomGroup, roomMoved, roo
 import { canManageRoom, findRoomForUser, isMember, isRoomHost, userGroupIds, apiUser } from '#services/access'
 import { releaseRoomSource, removeRoom, unlinkSubtitleIfUnused } from '#services/room_remover'
 import { videoSizeLimit, videoExtensions, subtitleSizeLimit, voiceSizeLimit } from '#services/upload_limits'
+import { directVideoUrl } from '#services/drive_link'
 import { resolveTelegramPost, isTelegramUrl, TelegramError } from '#services/telegram_resolver'
 import { getSetting } from '#services/app_settings'
 import {
@@ -212,7 +213,7 @@ export default class RoomsApiController {
       name,
       password,
       roomType,
-      videoUrl,
+      videoUrl: rawVideoUrl,
       magnet,
       reactions,
       category,
@@ -221,7 +222,10 @@ export default class RoomsApiController {
       thumbnail,
       streamSource,
       streamRef,
+      videoMode,
     } = await request.validateUsing(createRoomValidator)
+    // A Google Drive share link becomes the direct file link.
+    const videoUrl = directVideoUrl(rawVideoUrl)
 
     // Stable per-install id sent by the mobile client, so a long-running
     // download/torrent it kicks off can be listed and cancelled later — even
@@ -279,8 +283,9 @@ export default class RoomsApiController {
     // ---- empty room (the video is added later) ---------------------------
     // Made from a title page before any link is chosen. The host adds the
     // first video with POST /api/rooms/:slug/source; the room then becomes
-    // that video's type.
+    // that video's type. `videoMode: stream` keeps it a stream room for good.
     if (roomType === 'empty') {
+      if (videoMode === 'stream' && !(await getSetting<boolean>('stream', 'enabled'))) return fail('stream_disabled')
       const slug = await this.uniqueSlug(name)
       const room = await Room.create({
         name,
@@ -289,6 +294,7 @@ export default class RoomsApiController {
         externalUrl: null,
         thumbnailFilename: thumbnail ?? '',
         roomType: 'empty',
+        videoMode: videoMode ?? null,
         isUserCreated: true,
         ...owner,
         passwordHash: password ? await hash.make(password) : null,
@@ -824,9 +830,13 @@ export default class RoomsApiController {
       roomVideoReady(target.slug, target.roomType)
     }
 
+    // A room created as `stream` stays one: links are streamed, nothing else.
+    const streamOnly = room.videoMode === 'stream'
+
     // ---- upload --------------------------------------------------------
     const video = request.file('video', { size: await videoSizeLimit(), extnames: await videoExtensions() })
     if (video) {
+      if (streamOnly) return fail('room_stream_only')
       if (!video.isValid) return fail(video.errors[0]?.message ?? 'The uploaded file is not a supported video.')
       const filename = `${room.slug}-${randomUUID().slice(0, 8)}.${(video.extname || 'mp4').toLowerCase()}`
       try {
@@ -841,10 +851,14 @@ export default class RoomsApiController {
       return response.json({ success: true, data: { room: await this.serialize(room) } })
     }
 
-    const roomType = String(request.input('roomType') ?? '')
-    const videoUrl = typeof request.input('videoUrl') === 'string' ? request.input('videoUrl').trim() : ''
+    let roomType = String(request.input('roomType') ?? '')
+    const videoUrl = typeof request.input('videoUrl') === 'string' ? directVideoUrl(request.input('videoUrl').trim()) : ''
     const magnet = typeof request.input('magnet') === 'string' ? request.input('magnet').trim() : ''
     const deviceId = request.header('x-device-id') ?? null
+    if (streamOnly) {
+      if (roomType === 'download' && videoUrl) roomType = 'stream'
+      else if (roomType !== 'stream') return fail('room_stream_only')
+    }
 
     // ---- stream link (direct from the site) -------------------------------
     if (roomType === 'stream') {

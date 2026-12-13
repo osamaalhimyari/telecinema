@@ -111,20 +111,40 @@
   var setOffsetControl = function () {}
 
   /* ------------------------------------------------------------------------
-     Hard-disable native controls and lock the volume to 1.0
+     Hard-disable native controls; the volume is the viewer's own choice
+     (Volume sheet: video 0-100 %, voice 0-200 %), kept on this device.
      ------------------------------------------------------------------------ */
+
+  function readVolume(key, def, max) {
+    var v = parseFloat(localStorage.getItem(key))
+    return isFinite(v) ? Math.min(max, Math.max(0, v)) : def
+  }
+  var videoVolume = readVolume('tc_video_volume', 1, 1)
+  var voiceVolume = readVolume('tc_voice_volume', 1, 2)
+  var voiceGain = null // GainNode in front of the live-talk mixer
 
   if (video) {
     video.controls = false
-    video.volume = 1.0
+    video.volume = videoVolume
     video.muted = false
 
     video.addEventListener('volumechange', function () {
-      if (video.volume !== 1.0 || video.muted) {
-        video.volume = 1.0
+      if (Math.abs(video.volume - videoVolume) > 0.001 || video.muted) {
+        video.volume = videoVolume
         video.muted = false
       }
     })
+  }
+
+  function setVideoVolume(v) {
+    videoVolume = Math.min(1, Math.max(0, v))
+    localStorage.setItem('tc_video_volume', String(videoVolume))
+    if (video) video.volume = videoVolume
+  }
+  function setVoiceVolume(v) {
+    voiceVolume = Math.min(2, Math.max(0, v))
+    localStorage.setItem('tc_voice_volume', String(voiceVolume))
+    if (voiceGain) voiceGain.gain.value = voiceVolume
   }
 
   /* ------------------------------------------------------------------------
@@ -4103,25 +4123,28 @@
    * Per-speaker jitter buffers + mixer. `push` adds 16 kHz float samples for
    * a speaker; `process` fills one output block at `outRate` with every
    * speaker summed and clamped.
-   *  - A speaker starts playing once ~100 ms is buffered (or after waiting
-   *    ~120 ms, so a short word still plays).
-   *  - Backlog over ~300 ms drops the oldest audio down to ~120 ms (stay live).
-   *  - Running dry plays silence and re-primes.
+   *  - A speaker starts once its cushion is buffered (180 ms at first). Each
+   *    time it runs dry the cushion grows by 60 ms (up to 400 ms); 8 s
+   *    without a gap shrinks it by 20 ms (down to 120 ms), so delay stays low
+   *    on a good network and the voice stays smooth on a jittery one.
+   *  - A backlog far over the cushion (a stall then a burst) skips the oldest
+   *    audio, keeping 100 ms above the cushion (stay live).
+   *  - 6 ms fades at every start and before running dry: no clicks.
    */
   function createLiveMixer(outRate) {
     var IN_RATE = 16000
-    var CAP = 8192 // ring size per speaker (~512 ms)
-    var PRIME = 1600 // 100 ms
-    var MAX = 4800 // 300 ms
-    var KEEP = 1920 // 120 ms
-    var FLUSH = Math.round(outRate * 0.12)
+    var CAP = 16384 // ring size per speaker (~1 s)
+    var MS = 16 // input samples per ms
+    var MIN_PRIME = 120 * MS
+    var MAX_PRIME = 400 * MS
+    var FADE = Math.round(outRate * 0.006) // 6 ms fade in / out: no clicks
     var step = IN_RATE / outRate
     var speakers = {}
 
     function speaker(id) {
       var s = speakers[id]
       if (!s) {
-        s = speakers[id] = { buf: new Float32Array(CAP), r: 0, count: 0, frac: 0, primed: false, wait: 0, ended: false }
+        s = speakers[id] = { buf: new Float32Array(CAP), r: 0, count: 0, frac: 0, primed: false, wait: 0, ended: false, prime: 180 * MS, calm: 0, gain: 0 }
       }
       return s
     }
@@ -4138,9 +4161,12 @@
           s.buf[(s.r + s.count) % CAP] = pcm[i]
           s.count++
         }
-        if (s.count > MAX) {
-          s.r = (s.r + (s.count - KEEP)) % CAP
-          s.count = KEEP
+        // Far behind (a stall then a burst): skip to just above the target so
+        // the talk stays live, without emptying the cushion.
+        if (s.count > s.prime + 450 * MS) {
+          var keep = s.prime + 100 * MS
+          s.r = (s.r + (s.count - keep)) % CAP
+          s.count = keep
           s.frac = 0
         }
       },
@@ -4163,20 +4189,35 @@
               continue
             }
             s.wait += len
-            if (s.count < PRIME && s.wait < FLUSH && !s.ended) continue
+            // Start once the cushion is full (or the word ended / we waited
+            // long enough that a short word still plays).
+            if (s.count < s.prime && s.wait < outRate * 0.25 && !s.ended) continue
             s.primed = true
             s.wait = 0
+            s.gain = 0
+          }
+          // Steady for 8 s: allow a smaller cushion (lower delay).
+          s.calm += len
+          if (s.calm > outRate * 8 && s.prime > MIN_PRIME) {
+            s.prime -= 20 * MS
+            s.calm = 0
           }
           for (i = 0; i < len; i++) {
             if (s.count === 0) {
-              // Ran dry: the rest is silence; buffer up again before playing.
+              // Ran dry: a bigger cushion next time, then buffer up again.
               s.primed = false
               s.frac = 0
+              s.calm = 0
+              if (!s.ended && s.prime < MAX_PRIME) s.prime += 60 * MS
               break
             }
+            // Fade in after a start, fade out when about to run dry.
+            var left = s.count / step
+            var g = s.gain < 1 ? (s.gain = Math.min(1, s.gain + 1 / FADE)) : 1
+            if (left < FADE) g = Math.min(g, left / FADE)
             var a = s.buf[s.r]
             var b = s.count > 1 ? s.buf[(s.r + 1) % CAP] : a
-            out[i] += a + (b - a) * s.frac
+            out[i] += (a + (b - a) * s.frac) * g
             s.frac += step
             while (s.frac >= 1 && s.count > 0) {
               s.frac -= 1
@@ -4512,6 +4553,16 @@
     var mixStarting = false
     var mixScript = null // keeps the ScriptProcessor fallback alive
 
+    // Live talk plays through one gain node: the Voice slider.
+    function voiceOut(ctx) {
+      if (!voiceGain) {
+        voiceGain = ctx.createGain()
+        voiceGain.gain.value = voiceVolume
+        voiceGain.connect(ctx.destination)
+      }
+      return voiceGain
+    }
+
     function ensureMixer() {
       if (mixPost || mixStarting) return
       var ctx = audioCtx()
@@ -4524,7 +4575,7 @@
             numberOfOutputs: 1,
             outputChannelCount: [1],
           })
-          node.connect(ctx.destination)
+          node.connect(voiceOut(ctx))
           mixPost = function (msg, transfer) {
             node.port.postMessage(msg, transfer || [])
           }
@@ -4535,7 +4586,7 @@
           mixScript.onaudioprocess = function (e) {
             mix.process(e.outputBuffer.getChannelData(0))
           }
-          mixScript.connect(ctx.destination)
+          mixScript.connect(voiceOut(ctx))
           mixPost = function (msg) {
             if (msg.t === 'push') mix.push(msg.id, msg.pcm)
             else if (msg.t === 'end') mix.end(msg.id)
@@ -4730,6 +4781,7 @@
       if (!p.parts.length) return destroyPlayer(id)
       var url = URL.createObjectURL(new Blob(p.parts, { type: p.type }))
       var audio = new Audio(url)
+      audio.volume = Math.min(1, voiceVolume)
       p.audio = audio
       p.objectUrl = url
       audio.onended = audio.onerror = function () {
@@ -4745,6 +4797,7 @@
 
       var mediaSource = new MediaSource()
       var audio = new Audio()
+      audio.volume = Math.min(1, voiceVolume)
       var objectUrl = URL.createObjectURL(mediaSource)
       audio.src = objectUrl
       audio.autoplay = true
@@ -5825,6 +5878,38 @@
   })
   Room.isHostLocked = function () {
     return hostLocked
+  }
+
+  /* ---- Volume sheet (everyone): video and voice, kept on this device ----- */
+
+  var volumeBtn = document.getElementById('volumeBtn')
+  var volumeSheet = document.getElementById('volumeSheet')
+  if (volumeBtn && volumeSheet) {
+    var videoRange = document.getElementById('videoVolumeRange')
+    var voiceRange = document.getElementById('voiceVolumeRange')
+    var videoOut = document.getElementById('videoVolumeValue')
+    var voiceOutLabel = document.getElementById('voiceVolumeValue')
+    var showVolumes = function () {
+      videoRange.value = String(Math.round(videoVolume * 100))
+      voiceRange.value = String(Math.round(voiceVolume * 100))
+      videoOut.textContent = videoRange.value + '%'
+      voiceOutLabel.textContent = voiceRange.value + '%'
+    }
+    videoRange.addEventListener('input', function () {
+      setVideoVolume(Number(videoRange.value) / 100)
+      videoOut.textContent = videoRange.value + '%'
+    })
+    voiceRange.addEventListener('input', function () {
+      setVoiceVolume(Number(voiceRange.value) / 100)
+      voiceOutLabel.textContent = voiceRange.value + '%'
+    })
+    volumeBtn.addEventListener('click', function () {
+      showVolumes()
+      volumeSheet.showModal()
+    })
+    volumeSheet.querySelector('[data-close]').addEventListener('click', function () {
+      volumeSheet.close()
+    })
   }
 
   /* ---- Room settings sheet (managers) ------------------------------------ */

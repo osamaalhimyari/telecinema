@@ -25,7 +25,9 @@
   var progressFill = document.getElementById('avProgressFill')
   var progressLabel = document.getElementById('avProgressLabel')
   var sourcesBox = document.getElementById('avSources')
-  var mode = 'link'
+  // Created as a stream room: links are streamed, nothing else is offered.
+  var streamOnly = window.ROOM_VIDEO_MODE === 'stream'
+  var mode = streamOnly ? 'stream' : 'link'
   var busy = false
   var base = '/api/rooms/' + encodeURIComponent(slug) + '/source'
 
@@ -188,6 +190,12 @@
         poster: null,
         episodes: [],
         onPicked: function (r) {
+          if (streamOnly) {
+            sheet.showModal()
+            if (r.kind === 'magnet') return showError(window.errText({ message: 'room_stream_only' }))
+            var ref = window.Catalog.streamRefOf(r)
+            return send({ roomType: 'stream', videoUrl: r.url, streamSource: ref ? ref.source : null, streamRef: ref ? ref.ref : null })
+          }
           if (r.kind === 'magnet') {
             sheet.showModal()
             return send({ roomType: 'torrent', magnet: r.url })

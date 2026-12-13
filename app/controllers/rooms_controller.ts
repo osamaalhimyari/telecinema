@@ -9,6 +9,7 @@ import User from '#models/user'
 import Group from '#models/group'
 import { authEnforced, canManageRoom, findRoomForUser, isMember, isRoomHost, userGroupIds } from '#services/access'
 import { removeRoom, unlinkSubtitleIfUnused } from '#services/room_remover'
+import { directVideoUrl } from '#services/drive_link'
 import { resolveTelegramPost, isTelegramUrl, TelegramError } from '#services/telegram_resolver'
 import { webSocketToken } from '#services/web_socket_token'
 import { getSetting } from '#services/app_settings'
@@ -185,7 +186,7 @@ export default class RoomsController {
       name,
       password,
       roomType,
-      videoUrl,
+      videoUrl: rawVideoUrl,
       magnet,
       reactions,
       category,
@@ -196,6 +197,8 @@ export default class RoomsController {
       // `maxHeight` is validated like the API, but the website streams YouTube
       // links instead of downloading them, so no website flow uses it.
     } = await request.validateUsing(createRoomValidator)
+    // A Google Drive share link becomes the direct file link.
+    const videoUrl = directVideoUrl(rawVideoUrl)
     // Same per-browser id the website's /api calls send (public/js/ui.js), so a
     // download/torrent started here shows in the operations panel.
     const deviceId = request.header('x-device-id') ?? null

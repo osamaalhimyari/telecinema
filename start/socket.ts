@@ -712,6 +712,31 @@ const liveTalkers = new Map<string, Map<string, string>>()
 const liveRate = new Map<string, { windowStart: number; count: number }>()
 const LIVE_MAX_FRAME_BYTES = 8192
 const LIVE_MAX_FRAMES_PER_SEC = 80
+/**
+ * A listener whose connection already has this many packets waiting (~0.5 s
+ * of talk) skips frames until it catches up, so the talk stays live.
+ */
+const LIVE_MAX_QUEUED = 12
+
+/**
+ * Sends one live frame to everybody else in the room. Not `volatile`:
+ * socket.io drops a volatile packet whenever the listener's transport is
+ * still writing the previous one, which cut frames out all the time (heard
+ * as choppy voice). Each frame is delivered instead; only a listener that
+ * has fallen far behind skips frames.
+ */
+function relayLiveFrame(sender: Socket, slug: string, payload: { id: string; data: unknown }) {
+  const members = io?.sockets.adapter.rooms.get(slug)
+  if (!members) return
+  for (const id of members) {
+    if (id === sender.id) continue
+    const listener = io!.sockets.sockets.get(id)
+    if (!listener) continue
+    const queued = (listener.conn as unknown as { writeBuffer?: unknown[] }).writeBuffer?.length ?? 0
+    if (queued > LIVE_MAX_QUEUED) continue
+    listener.compress(false).emit('live_frame', payload)
+  }
+}
 
 function liveTalkersList(slug: string): Array<{ id: string; name: string }> {
   return [...(liveTalkers.get(slug) ?? new Map()).entries()].map(([id, name]) => ({ id, name }))
@@ -1265,8 +1290,8 @@ function registerHandlers(server: Server, socket: Socket) {
    * Separate from push-to-talk clips (`voice_*`) and voice messages. While a
    * mic is open the sender streams raw audio frames — PCM 16-bit little-endian,
    * mono, 16 kHz, ~40 ms each — and the server relays each frame immediately.
-   * Frames are `volatile`: a listener that falls behind drops audio instead of
-   * queueing it, so the talk stays live.
+   * Every frame is delivered; a listener that falls far behind skips frames
+   * instead of queueing them, so the talk stays live (relayLiveFrame).
    */
   socket.on('live_start', () => {
     const slug = socket.data.roomSlug
@@ -1292,7 +1317,7 @@ function registerHandlers(server: Server, socket: Socket) {
     const rate = liveRate.get(socket.id)
     if (!rate || now - rate.windowStart >= 1000) liveRate.set(socket.id, { windowStart: now, count: 1 })
     else if (++rate.count > LIVE_MAX_FRAMES_PER_SEC) return
-    socket.to(slug).volatile.compress(false).emit('live_frame', { id: socket.id, data: frame })
+    relayLiveFrame(socket, slug, { id: socket.id, data: frame })
   })
 
   socket.on('live_end', () => {

@@ -360,6 +360,13 @@
           '<input class="field-input" id="ceName" maxlength="80" autocomplete="off" dir="auto" />' +
           '<label class="field-label" for="cePass">' + esc(T('app.password')) + '</label>' +
           '<input class="field-input" id="cePass" type="password" maxlength="64" autocomplete="new-password" placeholder="' + esc(T('app.passwordOptionalHint')) + '" />' +
+          // Same choice as when a video is picked; `stream` stays for the room's life.
+          (window.STREAM_ENABLED === false ? '' :
+            '<label class="field-label" for="ceMode">' + esc(T('app.streamOrDownload')) + '</label>' +
+            '<select class="field-input" id="ceMode">' +
+            '<option value="stream">' + esc(T('app.streamAction')) + '</option>' +
+            '<option value="download" selected>' + esc(T('app.downloadAction')) + '</option>' +
+            '</select>') +
           '<p class="muted">' + esc(T('app.emptyRoomHint')) + '</p>' +
           '<div class="cat-ask-foot"><button class="btn" type="button" data-cancel>' + esc(T('app.cancel')) + '</button>' +
           '<button class="btn btn--primary" type="submit">' + esc(T('app.create')) + '</button></div></form>'
@@ -373,6 +380,7 @@
           var name = nameInput.value.trim()
           var password = s.body.querySelector('#cePass').value
           var groupId = Number(s.body.querySelector('#ceGroup').value)
+          var modeSel = s.body.querySelector('#ceMode')
           if (name.length < 2) return toast(T('web.errName'), 'error')
           if (password && password.length < 4) return toast(T('web.errPassword'), 'error')
           var btn = form.querySelector('[type=submit]')
@@ -382,6 +390,7 @@
             name: name,
             password: password || null,
             roomType: 'empty',
+            videoMode: modeSel ? modeSel.value : null,
             category: p.category || null,
             imdbId: p.imdbId || null,
             thumbnail: p.thumbnail || null,
@@ -828,21 +837,34 @@
     return errKey(key) === T('common.error') ? errKey('source_unavailable') : errKey(key)
   }
 
-  /** A result tile: quality badge, label, size / kind line. */
+  /** `(1.8GB)` / `(350MB)`: kept left-to-right so it stays put in Arabic text. */
+  function sizeTag(bytes) {
+    if (!(bytes > 0)) return ''
+    var gb = bytes / 1073741824
+    var text = gb >= 1 ? gb.toFixed(1).replace(/\.0$/, '') + 'GB' : bytes >= 1048576 ? Math.round(bytes / 1048576) + 'MB' : Math.max(1, Math.round(bytes / 1024)) + 'KB'
+    return '\u2066(' + text + ')\u2069'
+  }
+  /** The label without a size written in it, then the size in brackets. */
+  function resultTitle(r) {
+    var clean = String(r.label || '').replace(/\s*[,،·|-]?\s*\(?\d+(?:\.\d+)?\s*(?:GB|MB|KB)\)?/gi, '').trim()
+    var tag = sizeTag(r.size)
+    return tag ? clean + ' ' + tag : clean
+  }
+
+  /** A result tile: quality badge, label + size, kind line. */
   function resultBadge(r) {
     var m = /\d{3,4}p|4K/i.exec((r.quality || '') + ' ' + (r.label || ''))
     return m ? m[0] : r.kind === 'hls' ? 'HLS' : 'MP4'
   }
   function resultMeta(r) {
-    var x = r.extra || {}
-    return [x.resolution || null, r.size ? humanSize(r.size) : null, r.kind === 'hls' ? 'HLS' : null, r.url ? null : T('app.sourceMoreSteps')]
+    return [r.kind === 'hls' ? 'HLS' : null, r.url ? null : T('app.sourceMoreSteps')]
       .filter(Boolean)
       .join('  ·  ')
   }
   function resultTiles(list) {
     return list
       .map(function (r, i) {
-        return tileHtml(resultBadge(r), r.label, resultMeta(r), 'data-result="' + i + '"', icon(r.url ? 'download' : 'chevron-' + (document.dir === 'rtl' ? 'left' : 'right')))
+        return tileHtml(resultBadge(r), resultTitle(r), resultMeta(r), 'data-result="' + i + '"', icon(r.url ? 'download' : 'chevron-' + (document.dir === 'rtl' ? 'left' : 'right')))
       })
       .join('')
   }

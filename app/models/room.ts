@@ -272,6 +272,15 @@ export default class Room extends BaseModel {
   declare streamRelay: boolean
 
   /**
+   * Empty rooms: `stream` or `download`, chosen when the room is created.
+   * `stream` is kept for the room's whole life: every video added later is
+   * streamed (POST /api/rooms/:slug/source turns a link into a stream and
+   * refuses files, magnets and YouTube).
+   */
+  @column()
+  declare videoMode: 'stream' | 'download' | null
+
+  /**
    * What a `stream` room's player opens: the site's link itself (direct
    * play, the default), or `/ext/<slug>` for a relayed room. Null otherwise.
    */

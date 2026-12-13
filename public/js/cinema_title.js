@@ -40,7 +40,7 @@
       (rating ? '<span class="title-rating"><b>' + icon('star', 'icon--fill') + '</b> ' + esc(rating) + '</span>' : '') +
       (d && d.year ? '<span>' + esc(d.year) + '</span>' : '') +
       (d && d.runtime ? '<span dir="ltr">' + esc(d.runtime) + '</span>' : '') +
-      '</div><button class="btn btn--small title-create" type="button" data-create-empty>' + icon('plus') + ' ' + esc(T('app.createRoom')) + '</button></div></div>'
+      '</div><button class="btn btn--small title-create" type="button" data-create-empty>' + icon('plus') + ' ' + esc(T('app.useTitle')) + '</button></div></div>'
     if (genres.length) {
       html += '<div class="chips title-genres">' + genres.map(function (g) {
         return '<span class="chip" dir="auto">' + esc(g) + '</span>'

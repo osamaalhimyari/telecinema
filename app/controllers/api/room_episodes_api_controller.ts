@@ -10,6 +10,7 @@ import { apiUser, findRoomForUser, isRoomHost } from '#services/access'
 import { videoExtensions, videoSizeLimit } from '#services/upload_limits'
 import { startUrlDownload } from '#services/video_downloader'
 import { isYoutubeUrl } from '#services/youtube_downloader'
+import { directVideoUrl } from '#services/drive_link'
 import { isTelegramUrl, resolveTelegramPost, TelegramError } from '#services/telegram_resolver'
 import { getSetting } from '#services/app_settings'
 import { releaseRoomSource, removeEpisodeFiles, unlinkSubtitleIfUnused } from '#services/room_remover'
@@ -258,7 +259,7 @@ export default class RoomEpisodesApiController {
     }
 
     // ---- download from a link -------------------------------------------
-    const videoUrl = typeof ctx.request.input('videoUrl') === 'string' ? ctx.request.input('videoUrl').trim() : ''
+    const videoUrl = typeof ctx.request.input('videoUrl') === 'string' ? directVideoUrl(ctx.request.input('videoUrl').trim()) : ''
     if (!videoUrl) return fail(ctx, 422, 'Please choose a video file or paste a link.')
     if (isYoutubeUrl(videoUrl)) return fail(ctx, 422, 'episode_link_unsupported')
     let downloadUrl = videoUrl
