@@ -19,6 +19,7 @@ export type ScannedRoutes = {
     'web.settings': { paramsTuple?: []; params?: {} }
     'web.downloads': { paramsTuple?: []; params?: {} }
     'web.memes': { paramsTuple?: []; params?: {} }
+    'push.image': { paramsTuple: [ParamValue]; params: {'file': ParamValue} }
     'web.logout': { paramsTuple?: []; params?: {} }
     'web.join': { paramsTuple: [ParamValue]; params: {'code': ParamValue} }
     'web.shareRoom': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
@@ -182,6 +183,7 @@ export type ScannedRoutes = {
     'web.settings': { paramsTuple?: []; params?: {} }
     'web.downloads': { paramsTuple?: []; params?: {} }
     'web.memes': { paramsTuple?: []; params?: {} }
+    'push.image': { paramsTuple: [ParamValue]; params: {'file': ParamValue} }
     'web.join': { paramsTuple: [ParamValue]; params: {'code': ParamValue} }
     'web.shareRoom': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'rooms.create': { paramsTuple?: []; params?: {} }
@@ -255,6 +257,7 @@ export type ScannedRoutes = {
     'web.settings': { paramsTuple?: []; params?: {} }
     'web.downloads': { paramsTuple?: []; params?: {} }
     'web.memes': { paramsTuple?: []; params?: {} }
+    'push.image': { paramsTuple: [ParamValue]; params: {'file': ParamValue} }
     'web.join': { paramsTuple: [ParamValue]; params: {'code': ParamValue} }
     'web.shareRoom': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'rooms.create': { paramsTuple?: []; params?: {} }
