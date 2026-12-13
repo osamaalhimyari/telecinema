@@ -185,6 +185,20 @@ export const SETTINGS_REGISTRY: SettingSection[] = [
         env: 'BROWSE_PROXY_KEY',
         help: 'Empty = feature off. Must equal Endpoints.browseKey in the app build.',
       },
+      {
+        key: 'ad_block',
+        label: 'Block ads',
+        type: 'bool',
+        default: true,
+        help: 'Requests to ad, tracker and popup hosts are dropped. The list is resources/adblock/hosts.txt.',
+      },
+      {
+        key: 'ad_hosts',
+        label: 'Extra hosts to block',
+        type: 'list',
+        default: [],
+        help: 'One host per line, e.g. ads.example.com. A host also covers its subdomains.',
+      },
     ],
   },
   {

@@ -1,4 +1,5 @@
 import { getSettingSync } from '#services/app_settings'
+import { isAdHost } from '#services/ad_block'
 import { Readable } from 'node:stream'
 import type { HttpContext } from '@adonisjs/core/http'
 import {
@@ -141,6 +142,11 @@ export default class BrowseController {
     }
     if (!(await isPublicHost(target.hostname))) {
       return response.forbidden('That address is not allowed.')
+    }
+    // Ad blocking: a listed host is never contacted. An empty 204 leaves the
+    // page (and a popup or redirect that pointed there) where it is.
+    if (isAdHost(target.hostname)) {
+      return response.status(204).header('cache-control', 'max-age=3600').send('')
     }
 
     const method = request.method()

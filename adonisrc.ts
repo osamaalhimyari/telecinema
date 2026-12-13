@@ -129,6 +129,11 @@ export default defineConfig({
       reloadServer: false,
     },
     {
+      // Ad hosts blocked by the in-app browser, read at runtime by app/services/ad_block.ts
+      pattern: 'resources/adblock/*.txt',
+      reloadServer: false,
+    },
+    {
       // Website translations (English / Arabic), read at runtime by app/services/i18n.ts
       pattern: 'resources/lang/**/*.json',
       reloadServer: false,
