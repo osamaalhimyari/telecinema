@@ -18,6 +18,11 @@ const bodyParserConfig = defineConfig({
    */
   form: {
     /**
+     * A pasted notification picture (up to 1 MB, base64) travels in a form.
+     */
+    limit: '2mb',
+
+    /**
      * Convert empty strings to null values.
      * Helps maintain consistent data types in your application.
      */

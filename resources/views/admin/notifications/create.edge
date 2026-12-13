@@ -56,8 +56,9 @@
       <section class="form-section">
         <h3 class="section-title">Options</h3>
         <div class="field">
-          <label class="field-label" for="image">Image link <span class="muted">optional</span></label>
-          <input class="input" id="image" name="image" type="url" placeholder="https://…" value="{{ old('image') || '' }}" />
+          <label class="field-label" for="image">Image <span class="muted">optional</span></label>
+          <input class="input" id="image" name="image" type="text" autocomplete="off" placeholder="https://… or data:image/…;base64,…" value="{{ old('image') || '' }}" />
+          <p class="muted">A link, or a pasted picture (JPEG, PNG, WebP or GIF, up to 1 MB).</p>
         </div>
         <div class="field">
           <label class="field-label" for="room">Open room when pressed <span class="muted">optional</span></label>
@@ -107,7 +108,7 @@
         document.getElementById('pvBody').textContent = document.getElementById('body').value.trim()
         var img = document.getElementById('image').value.trim()
         var pv = document.getElementById('pvImage')
-        if (/^https:\/\//i.test(img)) { pv.src = img; pv.hidden = false } else { pv.hidden = true; pv.removeAttribute('src') }
+        if (/^https:\/\//i.test(img) || /^data:image\/(jpe?g|png|webp|gif);base64,/i.test(img)) { pv.src = img; pv.hidden = false } else { pv.hidden = true; pv.removeAttribute('src') }
       }
       document.getElementById('pvImage').addEventListener('error', function () { this.hidden = true })
       form.addEventListener('input', sync)

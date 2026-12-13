@@ -6,6 +6,7 @@ import Room from '#models/room'
 import DeviceToken from '#models/device_token'
 import { publicBaseUrl } from '#services/access'
 import { pushStatus, sendToUsers } from '#services/push'
+import { PUSH_IMAGE_NAME, isDataImage, pushImagePath, saveDataImage } from '#services/push_images'
 
 const TITLE_MAX = 80
 const BODY_MAX = 300
@@ -37,13 +38,15 @@ export default class AdminNotificationsController {
   async store({ request, response, session }: HttpContext) {
     /** Back to the form, keeping what was typed. */
     const back = () => {
-      session.flashAll()
+      // A pasted picture is far too big to keep in the session.
+      if (isDataImage(String(request.input('image') ?? ''))) session.flashExcept(['image'])
+      else session.flashAll()
       return response.redirect('/admin/notifications')
     }
     const title = String(request.input('title') ?? '').trim()
     const body = String(request.input('body') ?? '').trim()
     const audience = String(request.input('audience') ?? 'all')
-    const image = String(request.input('image') ?? '').trim()
+    let image = String(request.input('image') ?? '').trim()
     const roomSlug = String(request.input('room') ?? '').trim()
 
     if (!title || title.length > TITLE_MAX) {
@@ -54,8 +57,8 @@ export default class AdminNotificationsController {
       session.flash('error', `Message is limited to ${BODY_MAX} characters.`)
       return back()
     }
-    if (image && !/^https:\/\/\S+$/i.test(image)) {
-      session.flash('error', 'Image must be an https:// link.')
+    if (image && !isDataImage(image) && !/^https:\/\/\S+$/i.test(image)) {
+      session.flash('error', 'Image must be an https:// link or a pasted picture (data:image/…).')
       return back()
     }
 
@@ -92,6 +95,16 @@ export default class AdminNotificationsController {
       }
     }
 
+    // A pasted picture is saved on the server and sent as its link.
+    if (isDataImage(image)) {
+      try {
+        image = await saveDataImage(image)
+      } catch (error) {
+        session.flash('error', error instanceof Error ? error.message : 'That image could not be used.')
+        return back()
+      }
+    }
+
     const result = await sendToUsers(
       userIds,
       () => ({ title, body }),
@@ -112,5 +125,13 @@ export default class AdminNotificationsController {
     }
     session.flash('success', `Sent to ${audienceLabel}: ${result.sent} of ${result.devices} devices accepted it.`)
     return response.redirect('/admin/notifications')
+  }
+
+  /** GET /push-image/:file — a picture saved for a notification (public). */
+  async image({ params, response }: HttpContext) {
+    const name = String(params.file ?? '')
+    if (!PUSH_IMAGE_NAME.test(name)) return response.notFound('Not found')
+    response.header('cache-control', 'public, max-age=2592000, immutable')
+    return response.download(pushImagePath(name))
   }
 }

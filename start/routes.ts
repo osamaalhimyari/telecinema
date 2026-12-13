@@ -97,6 +97,8 @@ router.get('/favorites', [WebPagesController, 'favorites']).as('web.favorites')
 router.get('/settings', [WebPagesController, 'settings']).as('web.settings')
 router.get('/downloads', [WebPagesController, 'downloads']).as('web.downloads')
 router.get('/memes', [WebPagesController, 'memes']).as('web.memes')
+// Pictures pasted into Admin → Send notification (the phone fetches them).
+router.get('/push-image/:file', [AdminNotificationsController, 'image']).as('push.image')
 router.post('/logout', [WebAuthController, 'logout']).as('web.logout')
 router.get('/join/:code', [WebAuthController, 'join']).as('web.join')
 // Copy-room share link: pick one of my groups and get my own copy of the room.
