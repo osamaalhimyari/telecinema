@@ -1,6 +1,7 @@
 import { readdir, stat, statfs } from 'node:fs/promises'
 import { join } from 'node:path'
 import app from '@adonisjs/core/services/app'
+import { getSetting } from '#services/app_settings'
 import type { HttpContext } from '@adonisjs/core/http'
 import db from '@adonisjs/lucid/services/db'
 import HelperFile from '#models/helper_file'
@@ -212,28 +213,49 @@ async function folderSize(dir: string): Promise<{ bytes: number; count: number }
   return { bytes, count }
 }
 
+/** The whole site folder is walked at most every 10 minutes (it holds node_modules). */
+const SITE_CACHE_MS = 10 * 60 * 1000
+let siteCache: { at: number; bytes: number } | null = null
+
+async function siteBytes(): Promise<number> {
+  if (siteCache && Date.now() - siteCache.at < SITE_CACHE_MS) return siteCache.bytes
+  const { bytes } = await folderSize(app.makePath())
+  siteCache = { at: Date.now(), bytes }
+  return bytes
+}
+
 /**
- * This server: everything kept under storage/ (room videos, torrents, HLS,
- * subtitles, APKs, memes, sources, settings) and the free space its disk
- * reports for that folder.
+ * This server. With "Disk size of this server" set, used = the whole site
+ * folder (what a hosting plan counts) and free = that size minus it.
+ * Otherwise used = everything under storage/ and free = what the disk reports.
  */
 async function localStorage() {
   const root = app.makePath('storage')
   const videos = await folderSize(join(root, 'videos'))
-  const all = await folderSize(root)
+  const kept = await folderSize(root)
+  const diskGb = Number(await getSetting('uploads', 'disk_gb')) || 0
+
+  let usedBytes = kept.bytes
   let freeBytes: number | null = null
-  try {
-    const fsInfo = await statfs(root)
-    freeBytes = Number(fsInfo.bavail) * Number(fsInfo.bsize)
-  } catch {}
+  if (diskGb > 0) {
+    usedBytes = await siteBytes()
+    freeBytes = Math.max(0, diskGb * 1024 ** 3 - usedBytes)
+  } else {
+    try {
+      const fsInfo = await statfs(root)
+      freeBytes = Number(fsInfo.bavail) * Number(fsInfo.bsize)
+    } catch {}
+  }
   return {
     videos: size(videos.bytes),
     count: videos.count,
-    other: size(all.bytes - videos.bytes),
-    used: size(all.bytes),
-    usedBytes: all.bytes,
+    other: size(usedBytes - videos.bytes),
+    used: size(usedBytes),
+    usedBytes,
     freeBytes,
     diskFree: size(freeBytes),
+    planned: diskGb > 0,
+    disk: diskGb > 0 ? `${diskGb} GB` : null,
   }
 }
 

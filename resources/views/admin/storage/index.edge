@@ -76,7 +76,13 @@
         </tr>
         <tr>
           <td><strong>This server</strong></td>
-          <td>{{ local.used }} used, {{ local.diskFree }} free<br /><span class="muted">{{ local.videos }} videos, {{ local.other }} other files</span></td>
+          <td>
+            {{ local.used }} used, {{ local.diskFree }} free
+            <br /><span class="muted">{{ local.disk ? 'of ' + local.disk + ' · ' : '' }}{{ local.videos }} videos, {{ local.other }} other files</span>
+            @if(!local.planned)
+              <br /><span class="muted">Free space is what the host reports. Set your plan's size in <a href="/admin/settings">Settings → Uploads &amp; downloads</a>.</span>
+            @end
+          </td>
           <td>{{ local.count }}</td>
           <td class="muted">—</td>
           <td class="muted">—</td>

@@ -161,6 +161,15 @@ export const SETTINGS_REGISTRY: SettingSection[] = [
       },
       { key: 'max_subtitle_mb', label: 'Max subtitle size (MB)', type: 'number', default: 2, min: 1, max: 50 },
       { key: 'max_voice_mb', label: 'Max voice clip size (MB)', type: 'number', default: 10, min: 1, max: 100 },
+      {
+        key: 'disk_gb',
+        label: 'Disk size of this server (GB)',
+        type: 'number',
+        default: 0,
+        min: 0,
+        max: 100000,
+        help: "Your hosting plan's disk, shown in Admin → Storage servers. 0 = use what the host reports (on shared hosting that is the whole shared disk, not your plan).",
+      },
     ],
   },
   {
