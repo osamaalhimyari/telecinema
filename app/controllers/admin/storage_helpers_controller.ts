@@ -51,12 +51,15 @@ export default class StorageHelpersController {
 
     const sum = (pick: (h: StorageHelper) => number | null, only = helpers) =>
       only.reduce((t, h) => t + (pick(h) ?? 0), 0)
+    // Used space is real wherever the files are (last known numbers for a
+    // helper that does not answer now); free space counts only helpers that
+    // can take new downloads right now.
     const on = helpers.filter((h) => h.enabled && !h.lastError)
     const totals = {
       helpers: helpers.length,
       online: on.length,
-      max: size(sum((h) => h.maxBytes, on)),
-      used: size(sum((h) => h.usedBytes, on)),
+      max: size(sum((h) => h.maxBytes)),
+      used: size(sum((h) => h.usedBytes)),
       free: size(sum((h) => h.freeBytes, on)),
       files: sum((h) => h.filesCount),
       roomVideos: [...rooms.values()].reduce((t, n) => t + n, 0),
@@ -66,7 +69,23 @@ export default class StorageHelpersController {
       downloadedTotal: size(sum((h) => h.downloadedTotalBytes)),
     }
 
-    return view.render('admin/storage/index', { helpers: rows, totals, local: await localStorage() })
+    const local = await localStorage()
+    const charts = {
+      disk: [
+        // A helper that does not answer keeps its last known size, drawn faded.
+        ...helpers.map((h) =>
+          diskBar(
+            h.name,
+            h.usedBytes ?? 0,
+            on.includes(h) ? (h.freeBytes ?? 0) : Math.max(0, (h.maxBytes ?? 0) - (h.usedBytes ?? 0)),
+            !on.includes(h)
+          )
+        ),
+        diskBar('This server', local.usedBytes, local.freeBytes ?? 0, false),
+      ],
+      traffic: trafficBars(helpers),
+    }
+    return view.render('admin/storage/index', { helpers: rows, totals, local, charts })
   }
 
   async store({ request, response, session }: HttpContext) {
@@ -167,29 +186,82 @@ function size(bytes: number | null | undefined): string {
   return `${(bytes / 1024 ** 3).toFixed(1)} GB`
 }
 
-/** This server: room videos in storage/videos, and the disk's free space. */
-async function localStorage(): Promise<{ videos: string; count: number; diskFree: string }> {
-  const dir = app.makePath('storage/videos')
+/** Size and count of every file under a folder (and its subfolders). */
+async function folderSize(dir: string): Promise<{ bytes: number; count: number }> {
   let bytes = 0
   let count = 0
+  let entries
   try {
-    for (const name of await readdir(dir)) {
-      if (name.startsWith('.')) continue
+    entries = await readdir(dir, { withFileTypes: true })
+  } catch {
+    return { bytes, count }
+  }
+  for (const entry of entries) {
+    const path = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      const sub = await folderSize(path)
+      bytes += sub.bytes
+      count += sub.count
+    } else if (entry.isFile()) {
       try {
-        const info = await stat(join(dir, name))
-        if (info.isFile() && name !== 'README.md') {
-          bytes += info.size
-          count++
-        }
+        bytes += (await stat(path)).size
+        count++
       } catch {}
     }
-  } catch {}
-  let diskFree: string = '—'
+  }
+  return { bytes, count }
+}
+
+/**
+ * This server: everything kept under storage/ (room videos, torrents, HLS,
+ * subtitles, APKs, memes, sources, settings) and the free space its disk
+ * reports for that folder.
+ */
+async function localStorage() {
+  const root = app.makePath('storage')
+  const videos = await folderSize(join(root, 'videos'))
+  const all = await folderSize(root)
+  let freeBytes: number | null = null
   try {
-    const fsInfo = await statfs(app.makePath('storage'))
-    diskFree = size(fsInfo.bavail * fsInfo.bsize)
+    const fsInfo = await statfs(root)
+    freeBytes = Number(fsInfo.bavail) * Number(fsInfo.bsize)
   } catch {}
-  return { videos: size(bytes), count, diskFree }
+  return {
+    videos: size(videos.bytes),
+    count: videos.count,
+    other: size(all.bytes - videos.bytes),
+    used: size(all.bytes),
+    usedBytes: all.bytes,
+    freeBytes,
+    diskFree: size(freeBytes),
+  }
+}
+
+/** One bar of the disk chart: used and free as shares of the whole. */
+function diskBar(name: string, used: number, free: number, offline: boolean) {
+  const whole = used + free
+  const pct = (n: number) => (whole > 0 ? Math.round((n / whole) * 1000) / 10 : 0)
+  return {
+    name,
+    used: size(used),
+    free: size(free),
+    usedPct: pct(used),
+    freePct: whole > 0 ? Math.max(0, 100 - pct(used)) : 0,
+    offline,
+  }
+}
+
+/** Traffic this month per helper, as widths against the biggest number. */
+function trafficBars(helpers: StorageHelper[]) {
+  const top = Math.max(1, ...helpers.flatMap((h) => [h.servedMonthBytes ?? 0, h.downloadedMonthBytes ?? 0]))
+  const pct = (n: number | null) => Math.round(((n ?? 0) / top) * 1000) / 10
+  return helpers.map((h) => ({
+    name: h.name,
+    served: size(h.servedMonthBytes ?? 0),
+    downloaded: size(h.downloadedMonthBytes ?? 0),
+    servedPct: pct(h.servedMonthBytes),
+    downloadedPct: pct(h.downloadedMonthBytes),
+  }))
 }
 
 function gb(bytes: number | null): string {

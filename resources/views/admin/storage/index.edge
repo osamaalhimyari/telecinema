@@ -8,7 +8,53 @@
     </p>
   </div>
 
-  <div class="admin-card">
+  <div class="chart-grid">
+    <div class="admin-card">
+      <h2>Disk</h2>
+      <div class="chart-legend">
+        <span><i class="chart-key" style="background:var(--chart-1)"></i>Used</span>
+        <span><i class="chart-key" style="background:var(--chart-track)"></i>Free</span>
+      </div>
+      @each(b in charts.disk)
+        <div class="chart-row {{ b.offline ? 'is-offline' : '' }}">
+          <div class="chart-label">
+            <strong>{{ b.name }}</strong>
+            <span class="muted">{{ b.used }} used · {{ b.offline ? 'not reachable' : b.free + ' free' }}</span>
+          </div>
+          <div class="chart-bar" title="{{ b.name }}: {{ b.used }} used ({{ b.usedPct }}%), {{ b.offline ? 'not reachable' : b.free + ' free' }}">
+            <span class="chart-seg {{ b.usedPct ? '' : 'is-empty' }}" style="flex:0 0 {{ b.usedPct }}%;background:var(--chart-1)"></span>
+            <span class="chart-seg" style="flex:1 1 auto;background:var(--chart-track)"></span>
+          </div>
+        </div>
+      @end
+    </div>
+
+    @if(charts.traffic.length)
+      <div class="admin-card">
+        <h2>Traffic this month</h2>
+        <div class="chart-legend">
+          <span><i class="chart-key" style="background:var(--chart-1)"></i>To viewers</span>
+          <span><i class="chart-key" style="background:var(--chart-2)"></i>Downloaded</span>
+        </div>
+        @each(t in charts.traffic)
+          <div class="chart-row">
+            <div class="chart-label">
+              <strong>{{ t.name }}</strong>
+              <span class="muted">{{ t.served }} to viewers · {{ t.downloaded }} downloaded</span>
+            </div>
+            <div class="chart-bar" title="{{ t.name }}: {{ t.served }} to viewers">
+              <span class="chart-seg {{ t.servedPct ? '' : 'is-empty' }}" style="flex:0 0 {{ t.servedPct }}%;background:var(--chart-1)"></span>
+            </div>
+            <div class="chart-bar" title="{{ t.name }}: {{ t.downloaded }} downloaded">
+              <span class="chart-seg {{ t.downloadedPct ? '' : 'is-empty' }}" style="flex:0 0 {{ t.downloadedPct }}%;background:var(--chart-2)"></span>
+            </div>
+          </div>
+        @end
+      </div>
+    @end
+  </div>
+
+  <div class="admin-card" style="margin-top:16px">
     <h2>Overall</h2>
     <table class="table">
       <thead>
@@ -30,7 +76,7 @@
         </tr>
         <tr>
           <td><strong>This server</strong></td>
-          <td>{{ local.videos }} of videos<br /><span class="muted">{{ local.diskFree }} free on its disk</span></td>
+          <td>{{ local.used }} used, {{ local.diskFree }} free<br /><span class="muted">{{ local.videos }} videos, {{ local.other }} other files</span></td>
           <td>{{ local.count }}</td>
           <td class="muted">—</td>
           <td class="muted">—</td>
