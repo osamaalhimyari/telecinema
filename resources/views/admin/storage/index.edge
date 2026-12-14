@@ -159,7 +159,10 @@
                     </label>
                     <label class="field">
                       <span class="field-label">Key <span class="muted">(leave empty to keep the current one)</span></span>
-                      <input class="input" name="key" type="password" autocomplete="new-password" />
+                      <span class="key-row">
+                        <input class="input" name="key" type="password" autocomplete="new-password" />
+                        <button type="button" class="btn btn-sm" data-gen-key>Generate key</button>
+                      </span>
                     </label>
                     <label class="checkbox">
                       <input type="checkbox" name="enabled" value="1" {{ h.enabled ? 'checked' : '' }} />
@@ -193,12 +196,35 @@
       </label>
       <label class="field">
         <span class="field-label">Key</span>
-        <input class="input" name="key" type="password" autocomplete="new-password" minlength="32" required />
-        <span class="field-hint">The same value as HELPER_KEY in the helper's .env (at least 32 characters).</span>
+        <span class="key-row">
+          <input class="input" name="key" type="password" autocomplete="new-password" minlength="32" required />
+          <button type="button" class="btn btn-sm" data-gen-key>Generate key</button>
+        </span>
+        <span class="field-hint">The same value as HELPER_KEY in the helper's .env (at least 32 characters). Generate key makes a new one and copies it, so you can paste it into that .env. Use a different key for each storage server.</span>
       </label>
       <div class="form-actions">
         <button type="submit" class="btn btn-primary">Add and check</button>
       </div>
     </form>
   </div>
+  <script>
+    // A new random key per storage server: shown in the field and copied.
+    document.querySelectorAll('[data-gen-key]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const bytes = crypto.getRandomValues(new Uint8Array(32))
+        const key = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+        const input = btn.parentElement.querySelector('input[name=key]')
+        input.type = 'text'
+        input.value = key
+        input.select()
+        try {
+          await navigator.clipboard.writeText(key)
+          btn.textContent = 'Copied'
+        } catch {
+          btn.textContent = 'Copy it from the field'
+        }
+        setTimeout(() => (btn.textContent = 'Generate key'), 2500)
+      })
+    })
+  </script>
 @end
