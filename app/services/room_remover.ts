@@ -7,6 +7,7 @@ import Room from '#models/room'
 import RoomEpisode from '#models/room_episode'
 import { clearRoomEvents } from '#services/room_events'
 import { forgetVideoSize } from '#services/video_size'
+import { removeVideoFile } from '#services/video_store'
 import { dropRoom } from '#start/socket'
 import { removeRoomTorrent } from '#services/torrent_streamer'
 import { dropYoutubeStream } from '#services/youtube_stream'
@@ -92,8 +93,7 @@ export async function removeEpisodeFiles(ep: RoomEpisode, room: Room): Promise<v
   }
   if (ep.videoFilename) {
     if (!(await inUse('video_filename', ep.videoFilename))) {
-      await unlink(app.makePath('storage/videos', basename(ep.videoFilename))).catch(() => {})
-      forgetVideoSize(ep.videoFilename)
+      await removeVideoFile(ep.videoFilename)
     } else {
       // Kept for a copy: move a `<slug>.<ext>` name out of this room's way.
       await renameSlugFile(ep.videoFilename, room, null)
@@ -119,8 +119,7 @@ async function torrentStillUsed(room: Room): Promise<boolean> {
  */
 async function releaseVideo(filename: string, room: Room): Promise<void> {
   if (!(await usedByOtherRoom('video_filename', filename, room.id))) {
-    await unlink(app.makePath('storage/videos', basename(filename))).catch(() => {})
-    forgetVideoSize(filename)
+    await removeVideoFile(filename)
     return
   }
   await renameSlugFile(filename, room, room.id)

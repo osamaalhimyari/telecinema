@@ -30,6 +30,16 @@ import type { IncomingMessage } from 'node:http'
 import app from '@adonisjs/core/services/app'
 import hash from '@adonisjs/core/services/hash'
 import Room from '#models/room'
+import HelperFile from '#models/helper_file'
+import type StorageHelper from '#models/storage_helper'
+import {
+  HelperError,
+  helperErrorMessage,
+  helperRequest,
+  helpersAvailable,
+  pickHelper,
+  refreshHelper,
+} from '#services/storage_helpers'
 
 /**
  * Container extensions a downloaded video may end up with — kept in step with
@@ -109,12 +119,32 @@ export interface DownloadJob {
   finish?: DownloadFinisher
   /** Set by an episode download when done. */
   episodeId?: number | null
+  /** Where the file goes: this server's disk (default) or a storage helper. */
+  storage: DownloadStorage
 }
 
-/** Custom completion step: receives the finished temp file and its extension. */
-export type DownloadFinisher = (
-  tmpPath: string,
+/** Where a downloaded room video is kept. */
+export type DownloadStorage = 'server' | 'helper'
+
+/**
+ * A finished download, before it gets its final name. A local file is still a
+ * temporary file; a helper file is already stored on the helper.
+ */
+export interface DownloadedFile {
   ext: string
+  /**
+   * Gives the file its final name and returns the name the room must use. A
+   * local file is renamed to [preferredName] in storage/videos; a helper file
+   * keeps the helper's own name (recorded in `helper_files`).
+   */
+  place(preferredName: string): Promise<string>
+  /** Throws the download away (temporary file or helper file). */
+  discard(): Promise<void>
+}
+
+/** Custom completion step: receives the finished download. */
+export type DownloadFinisher = (
+  file: DownloadedFile
 ) => Promise<{ redirectTo: string; roomId: number; roomHasPassword: boolean; episodeId?: number }>
 
 /** The transfer kind reported to the client's operations panel. */
@@ -402,8 +432,7 @@ async function createRoom(
   category: string | null,
   imdbId: string | null,
   thumbnail: string | null,
-  tmpPath: string,
-  ext: string,
+  file: DownloadedFile,
   owner: { groupId: number | null; createdBy: number | null }
 ): Promise<Room> {
   const base = slugify(name) || 'room'
@@ -412,8 +441,7 @@ async function createRoom(
     slug = `${base}-${Math.random().toString(36).slice(2, 6)}`
   }
 
-  const videoFilename = `${slug}.${ext}`
-  await rename(tmpPath, app.makePath('storage/videos', videoFilename))
+  const videoFilename = await file.place(`${slug}.${file.ext}`)
 
   return Room.create({
     name,
@@ -509,53 +537,212 @@ async function runDownload(
 
     await pipeline(stream, counter, createWriteStream(tmpPath))
 
-    if (job.finish) {
-      /* Episode download: attach the file to the existing room instead. */
-      const result = await job.finish(tmpPath, ext)
-      job.status = 'done'
-      job.percent = 100
-      job.redirectTo = result.redirectTo
-      job.roomId = result.roomId
-      job.roomHasPassword = result.roomHasPassword
-      job.episodeId = result.episodeId ?? null
-      job.updatedAt = Date.now()
-      scheduleEviction(jobId)
-      return
-    }
-
-    /** The bytes are on disk — only now does the room come into existence. */
-    const room = await createRoom(
-      name,
-      password,
-      reactions,
-      category,
-      imdbId,
-      thumbnail,
-      tmpPath,
-      ext,
-      { groupId: job.groupId, createdBy: job.createdBy }
-    )
-
-    job.status = 'done'
-    job.percent = 100
-    job.redirectTo = `/room/${room.slug}`
-    job.roomId = room.id
-    job.roomHasPassword = room.hasPassword
-    job.updatedAt = Date.now()
+    const file = localFile(tmpPath, ext)
+    await completeJob(job, file, name, password, reactions, category, imdbId, thumbnail)
   } catch (error) {
     await unlink(tmpPath).catch(() => {})
-    job.status = 'error'
-    // A user cancel aborts the request (an AbortError); keep the stable cancel
-    // key the client translates rather than the raw abort message.
-    if (job.controller.signal.aborted) {
-      job.error = 'operation_canceled'
-    } else {
-      job.error = error instanceof Error ? error.message : 'The video could not be downloaded.'
-    }
-    job.updatedAt = Date.now()
+    failJob(job, error)
   }
 
   scheduleEviction(jobId)
+}
+
+/** A finished local download still sitting in its temporary file. */
+function localFile(tmpPath: string, ext: string): DownloadedFile {
+  return {
+    ext,
+    async place(preferredName: string) {
+      await rename(tmpPath, app.makePath('storage/videos', preferredName))
+      return preferredName
+    },
+    async discard() {
+      await unlink(tmpPath).catch(() => {})
+    },
+  }
+}
+
+/** Records a failed job (a user cancel keeps the stable key the client translates). */
+function failJob(job: DownloadJob, error: unknown): void {
+  job.status = 'error'
+  if (job.controller.signal.aborted) {
+    job.error = 'operation_canceled'
+  } else {
+    job.error = error instanceof Error ? error.message : 'The video could not be downloaded.'
+  }
+  job.updatedAt = Date.now()
+}
+
+/** The bytes are stored: create the room, or hand the file to the job's own finisher. */
+async function completeJob(
+  job: DownloadJob,
+  file: DownloadedFile,
+  name: string,
+  password: string | null,
+  reactions: string | null,
+  category: string | null,
+  imdbId: string | null,
+  thumbnail: string | null
+): Promise<void> {
+  if (job.finish) {
+    /* Episode download: attach the file to the existing room instead. */
+    const result = await job.finish(file)
+    job.status = 'done'
+    job.percent = 100
+    job.redirectTo = result.redirectTo
+    job.roomId = result.roomId
+    job.roomHasPassword = result.roomHasPassword
+    job.episodeId = result.episodeId ?? null
+    job.updatedAt = Date.now()
+    return
+  }
+
+  /** The bytes are stored — only now does the room come into existence. */
+  let room: Room
+  try {
+    room = await createRoom(name, password, reactions, category, imdbId, thumbnail, file, {
+      groupId: job.groupId,
+      createdBy: job.createdBy,
+    })
+  } catch (error) {
+    await file.discard()
+    throw error
+  }
+
+  job.status = 'done'
+  job.percent = 100
+  job.redirectTo = `/room/${room.slug}`
+  job.roomId = room.id
+  job.roomHasPassword = room.hasPassword
+  job.updatedAt = Date.now()
+}
+
+/**
+ * Picks where a download goes, by itself: a switched-on storage helper with
+ * free space when there is one, otherwise this server's disk. When the helper
+ * cannot fetch the link (some file hosts only answer the server that found the
+ * link), the download is retried here.
+ */
+async function runAutoDownload(
+  jobId: string,
+  url: URL,
+  name: string,
+  password: string | null,
+  reactions: string | null,
+  category: string | null,
+  imdbId: string | null,
+  thumbnail: string | null
+): Promise<void> {
+  const job = jobs.get(jobId)
+  if (!job) return
+  let helper: StorageHelper | null = null
+  try {
+    if (await helpersAvailable()) helper = await pickHelper()
+  } catch {
+    helper = null // full or unreachable: keep the download working on this server
+  }
+  if (!helper) return runDownload(jobId, url, name, password, reactions, category, imdbId, thumbnail)
+
+  job.storage = 'helper'
+  const outcome = await runHelperDownload(jobId, helper, url, name, password, reactions, category, imdbId, thumbnail)
+  if (outcome === 'link_failed' && !job.controller.signal.aborted) {
+    job.storage = 'server'
+    job.status = 'downloading'
+    job.error = null
+    job.bytesDownloaded = 0
+    job.totalBytes = null
+    job.percent = null
+    return runDownload(jobId, url, name, password, reactions, category, imdbId, thumbnail)
+  }
+  scheduleEviction(jobId)
+}
+
+/** How often a helper download's progress is read. */
+const HELPER_POLL_MS = 1000
+
+/**
+ * Runs one download on a storage helper: the helper fetches the link itself,
+ * so neither the bytes nor the disk space touch this server. Its progress is
+ * copied into [job], so clients poll exactly as for a local download.
+ */
+async function runHelperDownload(
+  jobId: string,
+  helper: StorageHelper,
+  url: URL,
+  name: string,
+  password: string | null,
+  reactions: string | null,
+  category: string | null,
+  imdbId: string | null,
+  thumbnail: string | null
+): Promise<'done' | 'failed' | 'link_failed'> {
+  const job = jobs.get(jobId)
+  if (!job) return 'failed'
+  let started = false
+  try {
+    const referer = refererFor(url)
+    await helperRequest(helper, 'POST', '/jobs', {
+      id: jobId,
+      url: url.toString(),
+      maxBytes: maxVideoBytes(),
+      extensions: videoExts(),
+      headers: referer ? { referer } : {},
+    })
+    started = true
+
+    let state: { status: string; bytes: number; total: number | null; error: string | null; file: { name: string; size: number } | null }
+    let misses = 0
+    for (;;) {
+      await new Promise((r) => setTimeout(r, HELPER_POLL_MS))
+      if (job.controller.signal.aborted) throw new Error('operation_canceled')
+      try {
+        state = await helperRequest(helper, 'GET', `/jobs/${jobId}`)
+        misses = 0
+      } catch (error) {
+        // A short network hiccup must not lose a long download.
+        if (++misses >= 30) throw error
+        continue
+      }
+      job.bytesDownloaded = state.bytes
+      job.totalBytes = state.total
+      job.percent = state.total ? Math.min(99, Math.floor((state.bytes / state.total) * 100)) : null
+      job.updatedAt = Date.now()
+      if (state.status !== 'downloading') break
+    }
+    if (state.status !== 'done' || !state.file) {
+      throw new HelperError(state.error ?? 'download_failed')
+    }
+
+    const stored = state.file
+    const owner = helper
+    const file: DownloadedFile = {
+      ext: extname(stored.name).slice(1),
+      async place() {
+        await HelperFile.create({ filename: stored.name, helperId: owner.id, size: stored.size })
+        return stored.name
+      },
+      async discard() {
+        await HelperFile.query().where('filename', stored.name).delete().catch(() => {})
+        await helperRequest(owner, 'DELETE', `/files/${encodeURIComponent(stored.name)}`).catch(() => {})
+      },
+    }
+    await completeJob(job, file, name, password, reactions, category, imdbId, thumbnail)
+    refreshHelper(owner).catch(() => {})
+    return 'done'
+  } catch (error) {
+    if (started) {
+      await helperRequest(helper, 'DELETE', `/jobs/${jobId}`).catch(() => {})
+    }
+    // The helper could not fetch the link itself: let this server try it.
+    if (error instanceof HelperError && /^link_http_|^link_host_not_found$/.test(error.message)) {
+      return 'link_failed'
+    }
+    if (error instanceof HelperError) {
+      failJob(job, new Error(helperErrorMessage(error.message)))
+    } else {
+      failJob(job, error)
+    }
+    return 'failed'
+  }
 }
 
 /**
@@ -577,6 +764,11 @@ export function startUrlDownload(opts: {
   createdBy?: number | null
   /** Optional: attach the file somewhere else instead of creating a room. */
   finish?: DownloadFinisher
+  /**
+   * Where the file goes. Default `auto`: a switched-on storage helper with
+   * room for it, otherwise this server's disk.
+   */
+  storage?: DownloadStorage | 'auto'
 }): string {
   const url = parseHttpUrl(opts.url)
   const jobId = randomUUID()
@@ -599,10 +791,11 @@ export function startUrlDownload(opts: {
     controller: new AbortController(),
     finish: opts.finish,
     episodeId: null,
+    storage: 'server',
   })
 
   /** Detached on purpose: progress is observed via `getJob`, never awaited. */
-  void runDownload(
+  void (opts.storage === 'server' ? runDownload : runAutoDownload)(
     jobId,
     url,
     opts.name,

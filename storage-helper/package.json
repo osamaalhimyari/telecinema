@@ -1,0 +1,13 @@
+{
+  "name": "telecinema-storage-helper",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Keeps TeleCinema room videos on another hosting account and serves them to viewers.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.mjs"
+  }
+}

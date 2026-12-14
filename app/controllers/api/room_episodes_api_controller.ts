@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { rename, unlink } from 'node:fs/promises'
+import { unlink } from 'node:fs/promises'
 import type { HttpContext } from '@adonisjs/core/http'
 import app from '@adonisjs/core/services/app'
 import db from '@adonisjs/lucid/services/db'
@@ -9,6 +9,7 @@ import type User from '#models/user'
 import { apiUser, findRoomForUser, isRoomHost } from '#services/access'
 import { videoExtensions, videoSizeLimit } from '#services/upload_limits'
 import { startUrlDownload } from '#services/video_downloader'
+import { removeVideoFile } from '#services/video_store'
 import { isYoutubeUrl } from '#services/youtube_downloader'
 import { directVideoUrl } from '#services/drive_link'
 import { isTelegramUrl, resolveTelegramPost, TelegramError } from '#services/telegram_resolver'
@@ -281,15 +282,14 @@ export default class RoomEpisodesApiController {
         deviceId: ctx.request.header('x-device-id') ?? null,
         groupId: room.groupId,
         createdBy: found.user.id,
-        finish: async (tmpPath, ext) => {
+        finish: async (file) => {
           // The room may have been deleted while the file was downloading.
           const target = await Room.find(roomId)
           if (!target) {
-            await unlink(tmpPath).catch(() => {})
+            await file.discard()
             throw new Error('room_not_found')
           }
-          const filename = episodeFilename(target, ext)
-          await rename(tmpPath, app.makePath('storage/videos', filename))
+          const filename = await file.place(episodeFilename(target, file.ext))
           try {
             const episode = await addEpisode(target, title, filename)
             return {
@@ -299,7 +299,7 @@ export default class RoomEpisodesApiController {
               episodeId: episode.id,
             }
           } catch (error) {
-            await unlink(app.makePath('storage/videos', filename)).catch(() => {})
+            await removeVideoFile(filename)
             throw error
           }
         },

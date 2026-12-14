@@ -175,6 +175,21 @@ export class FavoriteSchema extends BaseModel {
   declare userId: number | null
 }
 
+export class HelperFileSchema extends BaseModel {
+  static $columns = ['createdAt', 'filename', 'helperId', 'id', 'size'] as const
+  $columns = HelperFileSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime | null
+  @column()
+  declare filename: string
+  @column()
+  declare helperId: number
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare size: bigint | number
+}
+
 export class QuickMessageSchema extends BaseModel {
   static $columns = ['id', 'position', 'text', 'userId'] as const
   $columns = QuickMessageSchema.$columns
@@ -469,6 +484,49 @@ export class SourceSchema extends BaseModel {
   declare updatedAt: DateTime | null
   @column()
   declare version: number
+}
+
+export class StorageHelperSchema extends BaseModel {
+  static $columns = ['createdAt', 'downloadedMonthBytes', 'downloadedTotalBytes', 'enabled', 'filesCount', 'freeBytes', 'id', 'lastError', 'lastSeenAt', 'maxBytes', 'name', 'secret', 'servedMonthBytes', 'servedTotalBytes', 'trafficMonth', 'updatedAt', 'url', 'usedBytes', 'version'] as const
+  $columns = StorageHelperSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime | null
+  @column()
+  declare downloadedMonthBytes: bigint | number | null
+  @column()
+  declare downloadedTotalBytes: bigint | number | null
+  @column()
+  declare enabled: boolean
+  @column()
+  declare filesCount: number | null
+  @column()
+  declare freeBytes: bigint | number | null
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare lastError: string | null
+  @column.dateTime()
+  declare lastSeenAt: DateTime | null
+  @column()
+  declare maxBytes: bigint | number | null
+  @column()
+  declare name: string
+  @column()
+  declare secret: string
+  @column()
+  declare servedMonthBytes: bigint | number | null
+  @column()
+  declare servedTotalBytes: bigint | number | null
+  @column()
+  declare trafficMonth: string | null
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+  @column()
+  declare url: string
+  @column()
+  declare usedBytes: bigint | number | null
+  @column()
+  declare version: string | null
 }
 
 export class UserSchema extends BaseModel {

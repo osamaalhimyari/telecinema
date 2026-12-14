@@ -37,6 +37,7 @@ const AdminRoomsController = () => import('#controllers/admin/rooms_controller')
 const AdminSettingsController = () => import('#controllers/admin/settings_controller')
 const AdminNotificationsController = () => import('#controllers/admin/notifications_controller')
 const AdminReleasesController = () => import('#controllers/admin/releases_controller')
+const AdminStorageHelpersController = () => import('#controllers/admin/storage_helpers_controller')
 const ReleasesApiController = () => import('#controllers/api/releases_api_controller')
 const BrowseController = () => import('#controllers/browse_controller')
 const WebAuthController = () => import('#controllers/web_auth_controller')
@@ -403,6 +404,22 @@ router
      * uploaded from the app, and the audio is immutable once stored.
      */
     router.get('/admin/memes', [AdminMemesController, 'index']).as('admin.memes.index')
+
+    /* Storage helpers: other servers that keep room videos. */
+    router.get('/admin/storage', [AdminStorageHelpersController, 'index']).as('admin.storage.index')
+    router.post('/admin/storage', [AdminStorageHelpersController, 'store']).as('admin.storage.store')
+    router
+      .post('/admin/storage/:id', [AdminStorageHelpersController, 'update'])
+      .as('admin.storage.update')
+      .where('id', router.matchers.number())
+    router
+      .post('/admin/storage/:id/check', [AdminStorageHelpersController, 'check'])
+      .as('admin.storage.check')
+      .where('id', router.matchers.number())
+    router
+      .post('/admin/storage/:id/delete', [AdminStorageHelpersController, 'destroy'])
+      .as('admin.storage.destroy')
+      .where('id', router.matchers.number())
     router
       .post('/admin/memes/:id', [AdminMemesController, 'update'])
       .as('admin.memes.update')

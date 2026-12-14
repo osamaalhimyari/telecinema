@@ -1,0 +1,198 @@
+import { readdir, stat, statfs } from 'node:fs/promises'
+import { join } from 'node:path'
+import app from '@adonisjs/core/services/app'
+import type { HttpContext } from '@adonisjs/core/http'
+import db from '@adonisjs/lucid/services/db'
+import HelperFile from '#models/helper_file'
+import StorageHelper from '#models/storage_helper'
+import {
+  encryptHelperKey,
+  helperErrorMessage,
+  helperRequest,
+  normalizeHelperUrl,
+  refreshHelper,
+} from '#services/storage_helpers'
+
+const MIN_KEY_LENGTH = 32
+
+/**
+ * Admin → Storage servers. Each helper is another server (a separate hosting
+ * account running `storage-helper/`) that keeps room videos on its own disk.
+ */
+export default class StorageHelpersController {
+  async index({ view }: HttpContext) {
+    const helpers = await StorageHelper.query().orderBy('id', 'asc')
+    // Fresh numbers for the page; a helper that does not answer quickly keeps its last ones.
+    await Promise.all(helpers.filter((h) => h.enabled).map((h) => refreshHelper(h, PAGE_TIMEOUT_MS)))
+    const counts = await db.from('helper_files').select('helper_id').count('* as total').groupBy('helper_id')
+    const rooms = new Map<number, number>(counts.map((c: any) => [Number(c.helper_id), Number(c.total)]))
+
+    const rows = helpers.map((h) => ({
+      id: h.id,
+      name: h.name,
+      url: h.url,
+      enabled: h.enabled,
+      ok: !h.lastError && !!h.lastSeenAt,
+      error: h.lastError ? helperErrorMessage(h.lastError) : null,
+      version: h.version,
+      max: size(h.maxBytes),
+      used: size(h.usedBytes),
+      free: size(h.freeBytes),
+      usedPct: h.maxBytes ? Math.min(100, Math.round(((h.usedBytes ?? 0) / h.maxBytes) * 100)) : 0,
+      files: h.filesCount ?? 0,
+      roomVideos: rooms.get(h.id) ?? 0,
+      servedMonth: size(h.servedMonthBytes),
+      downloadedMonth: size(h.downloadedMonthBytes),
+      servedTotal: size(h.servedTotalBytes),
+      downloadedTotal: size(h.downloadedTotalBytes),
+      month: h.trafficMonth,
+      lastSeen: h.lastSeenAt ? h.lastSeenAt.toFormat('yyyy-LL-dd HH:mm') : null,
+    }))
+
+    const sum = (pick: (h: StorageHelper) => number | null, only = helpers) =>
+      only.reduce((t, h) => t + (pick(h) ?? 0), 0)
+    const on = helpers.filter((h) => h.enabled && !h.lastError)
+    const totals = {
+      helpers: helpers.length,
+      online: on.length,
+      max: size(sum((h) => h.maxBytes, on)),
+      used: size(sum((h) => h.usedBytes, on)),
+      free: size(sum((h) => h.freeBytes, on)),
+      files: sum((h) => h.filesCount),
+      roomVideos: [...rooms.values()].reduce((t, n) => t + n, 0),
+      servedMonth: size(sum((h) => h.servedMonthBytes)),
+      downloadedMonth: size(sum((h) => h.downloadedMonthBytes)),
+      servedTotal: size(sum((h) => h.servedTotalBytes)),
+      downloadedTotal: size(sum((h) => h.downloadedTotalBytes)),
+    }
+
+    return view.render('admin/storage/index', { helpers: rows, totals, local: await localStorage() })
+  }
+
+  async store({ request, response, session }: HttpContext) {
+    const name = String(request.input('name') ?? '').trim().slice(0, 80)
+    const url = normalizeHelperUrl(String(request.input('url') ?? ''))
+    const key = String(request.input('key') ?? '').trim()
+    if (!name || !url) {
+      session.flash('error', 'Enter a name and a valid address (https://…).')
+      return response.redirect('/admin/storage')
+    }
+    if (key.length < MIN_KEY_LENGTH) {
+      session.flash('error', `The key must be at least ${MIN_KEY_LENGTH} characters, the same as HELPER_KEY on the helper.`)
+      return response.redirect('/admin/storage')
+    }
+    if (await StorageHelper.findBy('url', url)) {
+      session.flash('error', 'A storage server with that address already exists.')
+      return response.redirect('/admin/storage')
+    }
+    const helper = await StorageHelper.create({ name, url, secret: encryptHelperKey(key), enabled: true })
+    const status = await refreshHelper(helper)
+    if (status) {
+      session.flash('success', `Added "${name}". It has ${gb(status.freeBytes)} free.`)
+    } else {
+      helper.enabled = false
+      await helper.save()
+      session.flash(
+        'error',
+        `Added "${name}" but it is switched off: ${helperErrorMessage(helper.lastError ?? '')} Fix it, then press Check.`
+      )
+    }
+    return response.redirect('/admin/storage')
+  }
+
+  async update({ params, request, response, session }: HttpContext) {
+    const helper = await StorageHelper.findOrFail(params.id)
+    const name = String(request.input('name') ?? '').trim().slice(0, 80)
+    const url = normalizeHelperUrl(String(request.input('url') ?? ''))
+    const key = String(request.input('key') ?? '').trim()
+    if (!name || !url) {
+      session.flash('error', 'Enter a name and a valid address (https://…).')
+      return response.redirect('/admin/storage')
+    }
+    if (key && key.length < MIN_KEY_LENGTH) {
+      session.flash('error', `The key must be at least ${MIN_KEY_LENGTH} characters.`)
+      return response.redirect('/admin/storage')
+    }
+    helper.merge({ name, url, enabled: request.input('enabled') === '1' })
+    if (key) helper.secret = encryptHelperKey(key)
+    await helper.save()
+    session.flash('success', `Saved "${helper.name}".`)
+    return response.redirect('/admin/storage')
+  }
+
+  /** Asks the helper for its space and compares its files with ours. */
+  async check({ params, response, session }: HttpContext) {
+    const helper = await StorageHelper.findOrFail(params.id)
+    const status = await refreshHelper(helper)
+    if (!status) {
+      session.flash('error', `"${helper.name}": ${helperErrorMessage(helper.lastError ?? '')}`)
+      return response.redirect('/admin/storage')
+    }
+    let note = ''
+    try {
+      const { files } = await helperRequest<{ files: { name: string }[] }>(helper, 'GET', '/files')
+      const theirs = new Set(files.map((f) => f.name))
+      const ours = (await HelperFile.query().where('helper_id', helper.id)).map((f) => f.filename)
+      const missing = ours.filter((n) => !theirs.has(n)).length
+      const extra = files.length - (ours.length - missing)
+      if (missing) note += ` ${missing} room video(s) are missing on it.`
+      if (extra > 0) note += ` ${extra} file(s) on it belong to no room.`
+    } catch {}
+    session.flash(
+      'success',
+      `"${helper.name}" is reachable: ${gb(status.freeBytes)} free of ${gb(status.maxBytes)}, ${status.files} file(s).${note}`
+    )
+    return response.redirect('/admin/storage')
+  }
+
+  async destroy({ params, response, session }: HttpContext) {
+    const helper = await StorageHelper.findOrFail(params.id)
+    const used = await HelperFile.query().where('helper_id', helper.id).first()
+    if (used) {
+      session.flash('error', `"${helper.name}" still keeps room videos. Switch it off and delete those videos first.`)
+      return response.redirect('/admin/storage')
+    }
+    await helper.delete()
+    session.flash('success', `Removed "${helper.name}".`)
+    return response.redirect('/admin/storage')
+  }
+}
+
+const PAGE_TIMEOUT_MS = 5000
+
+/** Bytes as a short text: 512 MB, 3.4 GB. */
+function size(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined) return '—'
+  if (bytes < 1024 ** 3) return `${Math.round(bytes / 1024 ** 2)} MB`
+  return `${(bytes / 1024 ** 3).toFixed(1)} GB`
+}
+
+/** This server: room videos in storage/videos, and the disk's free space. */
+async function localStorage(): Promise<{ videos: string; count: number; diskFree: string }> {
+  const dir = app.makePath('storage/videos')
+  let bytes = 0
+  let count = 0
+  try {
+    for (const name of await readdir(dir)) {
+      if (name.startsWith('.')) continue
+      try {
+        const info = await stat(join(dir, name))
+        if (info.isFile() && name !== 'README.md') {
+          bytes += info.size
+          count++
+        }
+      } catch {}
+    }
+  } catch {}
+  let diskFree: string = '—'
+  try {
+    const fsInfo = await statfs(app.makePath('storage'))
+    diskFree = size(fsInfo.bavail * fsInfo.bsize)
+  } catch {}
+  return { videos: size(bytes), count, diskFree }
+}
+
+function gb(bytes: number | null): string {
+  if (bytes === null || bytes === undefined) return '—'
+  return `${(bytes / 1024 ** 3).toFixed(1)} GB`
+}

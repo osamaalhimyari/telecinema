@@ -1,6 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import app from '@adonisjs/core/services/app'
+import HelperFile from '#models/helper_file'
 
 /**
  * Size in bytes of a video under storage/videos (null when there is no such
@@ -26,6 +27,11 @@ export async function videoFileSize(filename: string | null | undefined): Promis
     size = info.isFile() ? info.size : null
   } catch {
     size = null
+  }
+  if (size === null) {
+    // A file kept on a storage helper: its size is recorded when it is stored.
+    const kept = await HelperFile.findBy('filename', name).catch(() => null)
+    if (kept) size = kept.size
   }
   if (sizes.size >= MAX_ENTRIES) sizes.clear()
   sizes.set(name, { size, at: Date.now() })

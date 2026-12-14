@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdir, rename, unlink } from 'node:fs/promises'
+import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { videoFileSize } from '#services/video_size'
 import { randomUUID } from 'node:crypto'
 import Room from '#models/room'
@@ -945,16 +945,15 @@ export default class RoomsApiController {
           deviceId,
           groupId: room.groupId,
           createdBy: user.id,
-          finish: async (tmpPath, ext) => {
+          finish: async (file) => {
             let target: Room
             try {
               target = await stillEmpty()
             } catch (error) {
-              await unlink(tmpPath).catch(() => {})
+              await file.discard()
               throw error
             }
-            const filename = `${target.slug}-${randomUUID().slice(0, 8)}.${ext}`
-            await rename(tmpPath, app.makePath('storage/videos', filename))
+            const filename = await file.place(`${target.slug}-${randomUUID().slice(0, 8)}.${file.ext}`)
             await done(target, (r) => {
               r.videoFilename = filename
               r.roomType = 'download'

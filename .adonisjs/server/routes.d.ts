@@ -149,6 +149,11 @@ export type ScannedRoutes = {
     'admin.emojis.groups.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.emojis.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.memes.index': { paramsTuple?: []; params?: {} }
+    'admin.storage.index': { paramsTuple?: []; params?: {} }
+    'admin.storage.store': { paramsTuple?: []; params?: {} }
+    'admin.storage.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.storage.check': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.storage.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.memes.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.memes.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.sources.index': { paramsTuple?: []; params?: {} }
@@ -236,6 +241,7 @@ export type ScannedRoutes = {
     'admin.emojis.index': { paramsTuple?: []; params?: {} }
     'admin.emojis.groups': { paramsTuple?: []; params?: {} }
     'admin.memes.index': { paramsTuple?: []; params?: {} }
+    'admin.storage.index': { paramsTuple?: []; params?: {} }
     'admin.sources.index': { paramsTuple?: []; params?: {} }
     'admin.scrapers.index': { paramsTuple?: []; params?: {} }
     'browse.start': { paramsTuple?: []; params?: {} }
@@ -310,6 +316,7 @@ export type ScannedRoutes = {
     'admin.emojis.index': { paramsTuple?: []; params?: {} }
     'admin.emojis.groups': { paramsTuple?: []; params?: {} }
     'admin.memes.index': { paramsTuple?: []; params?: {} }
+    'admin.storage.index': { paramsTuple?: []; params?: {} }
     'admin.sources.index': { paramsTuple?: []; params?: {} }
     'admin.scrapers.index': { paramsTuple?: []; params?: {} }
     'browse.start': { paramsTuple?: []; params?: {} }
@@ -380,6 +387,10 @@ export type ScannedRoutes = {
     'admin.emojis.groups.toggle': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.emojis.groups.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.emojis.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.storage.store': { paramsTuple?: []; params?: {} }
+    'admin.storage.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.storage.check': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.storage.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.memes.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.memes.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.sources.upload': { paramsTuple?: []; params?: {} }

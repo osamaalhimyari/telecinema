@@ -1,0 +1,152 @@
+@admin.shell({ title: 'Storage servers', active: 'storage' })
+  <div class="toolbar">
+    <p class="muted">
+      Other servers that keep room videos on their own disk. Every video downloaded from a link goes
+      by itself to the switched-on storage server with the most free space, and viewers load it straight
+      from there, so this server's disk and traffic are not used. When no storage server can take it, the
+      video is saved on this server as before. Install a storage server from the <code>storage-helper</code> folder.
+    </p>
+  </div>
+
+  <div class="admin-card">
+    <h2>Overall</h2>
+    <table class="table">
+      <thead>
+        <tr>
+          <th></th>
+          <th>Disk</th>
+          <th>Files</th>
+          <th>Traffic this month</th>
+          <th>Traffic in total</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Storage servers</strong><br /><span class="muted">{{ totals.online }} of {{ totals.helpers }} working</span></td>
+          <td>{{ totals.used }} used, {{ totals.free }} free<br /><span class="muted">of {{ totals.max }}</span></td>
+          <td>{{ totals.files }}<br /><span class="muted">{{ totals.roomVideos }} used by rooms</span></td>
+          <td>{{ totals.servedMonth }} to viewers<br /><span class="muted">{{ totals.downloadedMonth }} downloaded</span></td>
+          <td>{{ totals.servedTotal }} to viewers<br /><span class="muted">{{ totals.downloadedTotal }} downloaded</span></td>
+        </tr>
+        <tr>
+          <td><strong>This server</strong></td>
+          <td>{{ local.videos }} of videos<br /><span class="muted">{{ local.diskFree }} free on its disk</span></td>
+          <td>{{ local.count }}</td>
+          <td class="muted">—</td>
+          <td class="muted">—</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  @if(helpers.length === 0)
+    <div class="empty" style="margin-top:16px">No storage servers yet. Add one below.</div>
+  @else
+    <div class="admin-card" style="margin-top:16px">
+      <h2>Storage servers</h2>
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Name and address</th>
+            <th>State</th>
+            <th>Disk</th>
+            <th>Files</th>
+            <th>Traffic this month</th>
+            <th>Traffic in total</th>
+            <th class="ta-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @each(h in helpers)
+            <tr>
+              <td>
+                <strong>{{ h.name }}</strong><br />
+                <span class="muted">{{ h.url }}</span>
+              </td>
+              <td>
+                @if(!h.enabled)
+                  <span class="badge">Off</span>
+                @elseif(h.error)
+                  <span class="badge badge-danger">{{ h.error }}</span>
+                @else
+                  <span class="badge badge-ok">Working</span>
+                @end
+                <br /><span class="muted">checked {{ h.lastSeen || 'never' }}{{ h.version ? ' · v' + h.version : '' }}</span>
+              </td>
+              <td>{{ h.used }} used, {{ h.free }} free<br /><span class="muted">of {{ h.max }} ({{ h.usedPct }}% full)</span></td>
+              <td>{{ h.files }}<br /><span class="muted">{{ h.roomVideos }} used by rooms</span></td>
+              <td>{{ h.servedMonth }} to viewers<br /><span class="muted">{{ h.downloadedMonth }} downloaded{{ h.month ? ' · ' + h.month : '' }}</span></td>
+              <td>{{ h.servedTotal }} to viewers<br /><span class="muted">{{ h.downloadedTotal }} downloaded</span></td>
+              <td class="ta-right">
+                <div class="actions">
+                  <form method="POST" action="/admin/storage/{{ h.id }}/check" class="inline">
+                    {{ csrfField() }}
+                    <button class="btn btn-sm">Check</button>
+                  </form>
+                  <form method="POST" action="/admin/storage/{{ h.id }}/delete" class="inline"
+                    onsubmit="return confirm('Remove &quot;{{ h.name }}&quot;? Its files on the storage server are not touched.')">
+                    {{ csrfField() }}
+                    <button class="btn btn-sm btn-danger">Remove</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <td colspan="7">
+                <details>
+                  <summary class="muted">Edit</summary>
+                  <form method="POST" action="/admin/storage/{{ h.id }}" class="stack" style="margin-top:8px">
+                    {{ csrfField() }}
+                    <label class="field">
+                      <span class="field-label">Name</span>
+                      <input class="input" name="name" value="{{ h.name }}" maxlength="80" required />
+                    </label>
+                    <label class="field">
+                      <span class="field-label">Address</span>
+                      <input class="input" name="url" value="{{ h.url }}" required />
+                    </label>
+                    <label class="field">
+                      <span class="field-label">Key <span class="muted">(leave empty to keep the current one)</span></span>
+                      <input class="input" name="key" type="password" autocomplete="new-password" />
+                    </label>
+                    <label class="checkbox">
+                      <input type="checkbox" name="enabled" value="1" {{ h.enabled ? 'checked' : '' }} />
+                      <span>Switched on: new downloads may go to this server</span>
+                    </label>
+                    <div class="form-actions">
+                      <button type="submit" class="btn btn-primary">Save</button>
+                    </div>
+                  </form>
+                </details>
+              </td>
+            </tr>
+          @end
+        </tbody>
+      </table>
+    </div>
+  @end
+
+  <div class="admin-card admin-form-card" style="margin-top:16px">
+    <h2>Add a storage server</h2>
+    <form method="POST" action="/admin/storage" class="stack">
+      {{ csrfField() }}
+      <label class="field">
+        <span class="field-label">Name</span>
+        <input class="input" name="name" maxlength="80" placeholder="Storage 1" required />
+      </label>
+      <label class="field">
+        <span class="field-label">Address</span>
+        <input class="input" name="url" placeholder="https://s1.your-domain.com" required />
+        <span class="field-hint">Must be https on a live site, because the website is https.</span>
+      </label>
+      <label class="field">
+        <span class="field-label">Key</span>
+        <input class="input" name="key" type="password" autocomplete="new-password" minlength="32" required />
+        <span class="field-hint">The same value as HELPER_KEY in the helper's .env (at least 32 characters).</span>
+      </label>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Add and check</button>
+      </div>
+    </form>
+  </div>
+@end

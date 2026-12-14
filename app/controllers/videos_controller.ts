@@ -10,6 +10,8 @@ import { headersOf, refreshStream, sourceHostMatcher } from '#services/stream_ro
 import { safeFetch } from '#services/sources/net'
 import { SourceError } from '#services/sources/errors'
 import { ensureHls, ensureSegment, hlsDir } from '#services/hls_transcoder'
+import { helperFileFor } from '#services/video_store'
+import { signedViewUrl } from '#services/storage_helpers'
 import type { HttpContext } from '@adonisjs/core/http'
 import { authEnforced, canSeeRoom, requestUser } from '#services/access'
 
@@ -97,6 +99,14 @@ export default class VideosController {
     const owners = await Room.query().where('video_filename', filename)
     if (!(await canStreamAny(ctx, owners))) {
       return response.status(404).send('Video file not found')
+    }
+
+    // A file kept on a storage helper: send the viewer there with a short-lived
+    // signed link, so the video bytes never pass through this server.
+    const kept = await helperFileFor(filename)
+    if (kept) {
+      response.header('Cache-Control', 'no-store')
+      return response.redirect(signedViewUrl(kept.helper, filename))
     }
 
     const filePath = app.makePath('storage/videos', filename)
@@ -409,7 +419,7 @@ export default class VideosController {
     // HLS is only meaningful for rooms backed by a file on disk. torrent/
     // youtube/external/tv carry no videoFilename, so this naturally excludes
     // them (and they keep their own streaming routes).
-    if (!room.videoFilename) {
+    if (!room.videoFilename || (await helperFileFor(room.videoFilename))) {
       return response.status(404).send('HLS not available for this room')
     }
 

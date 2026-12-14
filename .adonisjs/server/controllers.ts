@@ -16,6 +16,7 @@ export const controllers = {
     ScraperSites: () => import('#controllers/admin/scraper_sites_controller'),
     Settings: () => import('#controllers/admin/settings_controller'),
     Sources: () => import('#controllers/admin/sources_controller'),
+    StorageHelpers: () => import('#controllers/admin/storage_helpers_controller'),
     Users: () => import('#controllers/admin/users_controller'),
   },
   api: {
