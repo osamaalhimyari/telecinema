@@ -3,7 +3,7 @@ import { BaseModel, column } from '@adonisjs/lucid/orm'
 
 /**
  * A storage helper: a separate small server that keeps room videos on its own
- * disk (see `storage-helper/`). `secret` is the shared key, stored encrypted
+ * disk (the storage helper, its own repo). `secret` is the shared key, stored encrypted
  * with the app key; use `helperKey()` in `#services/storage_helpers` to read it.
  */
 export default class StorageHelper extends BaseModel {

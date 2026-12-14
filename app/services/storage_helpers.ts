@@ -3,7 +3,7 @@
 | Storage helpers — client for the small servers that keep room videos
 |--------------------------------------------------------------------------
 |
-| A helper (see `storage-helper/server.mjs`) only obeys orders signed with its
+| A helper (the storage helper, its own repo: server.mjs) only obeys orders signed with its
 | key: HMAC-SHA256 over `METHOD\nPATH\nTIMESTAMP\nsha256(body)`, sent in the
 | `x-helper-ts` / `x-helper-sig` headers. Viewers get a short-lived link signed
 | over `v\nNAME\nEXPIRY`, so the video bytes never pass through this server.

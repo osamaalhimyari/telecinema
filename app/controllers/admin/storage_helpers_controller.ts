@@ -17,7 +17,7 @@ const MIN_KEY_LENGTH = 32
 
 /**
  * Admin → Storage servers. Each helper is another server (a separate hosting
- * account running `storage-helper/`) that keeps room videos on its own disk.
+ * account running the storage helper, its own repo) that keeps room videos on its own disk.
  */
 export default class StorageHelpersController {
   async index({ view }: HttpContext) {
