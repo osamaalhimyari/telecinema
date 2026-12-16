@@ -420,5 +420,6 @@
   "youtubeSearchHint": "ابحث أو الصق رابط YouTube",
   "youtubeSearchPrompt": "ابحث في YouTube — أو الصق رابط فيديو — لبدء مشاهدة جماعية.",
   "youtubeTab": "YouTube",
-  "youtubeUnavailable": "YouTube غير متاح حالياً."
+  "youtubeUnavailable": "YouTube غير متاح حالياً.",
+  "noPermission": "منشئ الغرفة لم يسمح لك بفعل هذا."
 }

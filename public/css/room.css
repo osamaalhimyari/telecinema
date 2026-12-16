@@ -438,7 +438,7 @@ html[dir='rtl'] .presence-notice--hand {
   color: var(--accent);
 }
 
-/* ---- Host-only: playback controls dimmed for non-hosts ----------------------- */
+/* ---- No "control" privilege: playback controls dimmed --------------------------- */
 .player.is-host-locked #playPause,
 .player.is-host-locked #back10,
 .player.is-host-locked #fwd10,
@@ -641,7 +641,8 @@ html[dir='rtl'] .presence-notice--hand {
   flex: 1;
   min-width: 0;
 }
-.room-sheet .switch {
+.room-sheet .switch,
+.sub-setting .switch {
   position: relative;
   width: 44px;
   height: 24px;
@@ -652,7 +653,8 @@ html[dir='rtl'] .presence-notice--hand {
   flex-shrink: 0;
   padding: 0;
 }
-.room-sheet .switch::after {
+.room-sheet .switch::after,
+.sub-setting .switch::after {
   content: '';
   position: absolute;
   top: 2px;
@@ -663,17 +665,143 @@ html[dir='rtl'] .presence-notice--hand {
   background: var(--text-dim);
   transition: inset-inline-start 0.15s ease, background 0.15s ease;
 }
-.room-sheet .switch[aria-checked='true'] {
+.room-sheet .switch[aria-checked='true'],
+.sub-setting .switch[aria-checked='true'] {
   background: var(--accent);
   border-color: var(--accent);
 }
-.room-sheet .switch[aria-checked='true']::after {
+.room-sheet .switch[aria-checked='true']::after,
+.sub-setting .switch[aria-checked='true']::after {
   inset-inline-start: 22px;
   background: #fff;
 }
 .room-sheet .switch:disabled {
   opacity: 0.6;
   cursor: wait;
+}
+.room-setting > .btn {
+  flex-shrink: 0;
+}
+
+/* ---- Privileges sheet: a plain table of switches ------------------------------- */
+dialog.perm-sheet {
+  width: min(680px, calc(100vw - 24px));
+}
+.perm-sheet .sheet-body .muted {
+  margin: 0;
+  font-size: 0.85rem;
+}
+.perm-table-wrap {
+  overflow-x: auto;
+  max-height: 55vh;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.perm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.perm-table th,
+.perm-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: center;
+  vertical-align: middle;
+}
+.perm-table tbody tr:last-child th,
+.perm-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.perm-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-2);
+  color: var(--text-dim);
+  font-weight: 600;
+  line-height: 1.3;
+  min-width: 84px;
+}
+.perm-table th[scope='row'],
+.perm-table thead th:first-child {
+  text-align: start;
+  min-width: 150px;
+}
+.perm-table tbody th {
+  font-weight: 500;
+}
+.perm-table .perm-all th,
+.perm-table .perm-all td {
+  background: var(--surface-2);
+}
+.perm-table .perm-all th {
+  font-weight: 600;
+}
+.perm-member {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.perm-member .avatar {
+  width: 26px;
+  height: 26px;
+  font-size: 0.75rem;
+  flex-shrink: 0;
+}
+.perm-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 180px;
+}
+.perm-table .switch {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+/* ---- Subtitle modal: what is shown now, for me / for everyone ----------------- */
+.sub-current {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.sub-current-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+.sub-current-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sub-current-actions .btn-ghost {
+  padding: 5px 10px;
+  font-size: 0.82rem;
+}
+/* Buttons shown by privilege: their display rules would beat [hidden]. */
+#addVideoBtn[hidden],
+#deleteVideoBtn[hidden],
+#privilegesBtn[hidden],
+.sub-current-actions [hidden],
+.sub-scope [hidden] {
+  display: none;
+}
+.sub-current-actions .icon {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+}
+.sub-scope {
+  margin-bottom: 12px;
 }
 
 /* ---- Series rooms: episode title, list sheet, add form ------------------------- */
@@ -684,13 +812,17 @@ html[dir='rtl'] .presence-notice--hand {
   min-width: 0;
 }
 #roomTitle {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.room-episode {
   flex-shrink: 1;
   min-width: 0;
   overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The current video's name: shrinks before the room name does. */
+.room-episode {
+  flex-shrink: 3;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
   text-overflow: ellipsis;
   font-size: 0.85rem;
   font-weight: 500;
@@ -784,4 +916,43 @@ html[dir='rtl'] .presence-notice--hand {
 .chat-flyover--replay .chat-flyover-name .icon {
   width: 12px;
   height: 12px;
+}
+
+/* ---- Subtitles: this device's background choice and the show switch ----------- */
+.subtitle-text.subtitle-text--bg-none:not(:empty) {
+  background: none;
+  padding: 0 4px;
+  backdrop-filter: none;
+  text-shadow:
+    0 0 3px #000,
+    0 2px 6px rgba(0, 0, 0, 0.95);
+}
+.subtitle-text.subtitle-text--bg-solid:not(:empty) {
+  background: #000;
+  backdrop-filter: none;
+}
+.subtitle-overlay[hidden] {
+  display: none;
+}
+.sub-setting--row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sub-setting--row .sub-setting-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin-bottom: 0;
+}
+/* A mid-grey "picture" behind the sample, so each background choice shows. */
+.sub-preview {
+  background: #6b7280;
+}
+.sub-setting-note {
+  font-size: 0.78rem;
+}
+.sub-setting .chips {
+  margin-top: 8px;
 }

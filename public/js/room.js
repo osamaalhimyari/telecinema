@@ -1859,7 +1859,13 @@
      (proxied by the server to dodge CORS) or by uploading an .srt/.vtt; both
      paths store the file on the room and broadcast `subtitle_changed`. The
      timing/weight/size are shared via `set_subtitle_settings`, so adjusting a
-     slider updates the look for everyone — matching the mobile app.
+     slider updates the look for everyone — matching the mobile app. Both need
+     the "subtitles" privilege; without it the settings apply on this device.
+
+     "For me only": a viewer's own subtitle, shown on this device only and
+     never stored (an OpenSubtitles result through /subtitle/personal, or a
+     file read here). While it is on, the room's `subtitle_changed` is only
+     remembered; "Use the general subtitle" or an episode switch goes back.
      ------------------------------------------------------------------------ */
 
   var subtitleText = document.getElementById('subtitleText')
@@ -1883,6 +1889,13 @@
   var confirmSubtitle = document.getElementById('confirmSubtitle')
   var cancelSubtitle = document.getElementById('cancelSubtitle')
 
+  // For me only / for everyone, what is shown now, back to general, download
+  var subtitleScopeEl = document.getElementById('subtitleScope')
+  var subtitleCurrent = document.getElementById('subtitleCurrent')
+  var subtitleUseGeneral = document.getElementById('subtitleUseGeneral')
+  var subtitleDownload = document.getElementById('subtitleDownload')
+  var subtitleSettingsScope = document.getElementById('subtitleSettingsScope')
+
   // Settings controls
   var subtitlePreviewText = document.getElementById('subtitlePreviewText')
   var subtitleTimingRange = document.getElementById('subtitleTimingRange')
@@ -1898,10 +1911,28 @@
   var subtitleCues = []
   /** Last rendered cue index — caches the linear-scan starting point. */
   var lastCueIndex = -1
-  /** Room-shared display settings (seeded/updated by `subtitle_settings_changed`). */
+  /** Display settings in use (the room's, seeded/updated by `subtitle_settings_changed`, or this viewer's own). */
   var subtitleOffset = 0
   var subtitleWeight = 500
   var subtitleSize = 28
+  /** The room's last shared settings, kept while this viewer uses their own. */
+  var roomSubSettings = { offset: 0, weight: 500, size: 28 }
+  /** A viewer without the "subtitles" privilege changed the look on this device. */
+  var subLocalTweaked = false
+  /** The look in use before a personal subtitle (restored on the way back). */
+  var generalLook = null
+
+  /** The room's general subtitle file (remembered while a personal one is on). */
+  var generalSubtitle = window.ROOM_SUBTITLE || null
+  /** This viewer's own subtitle, `{ name }`, or null for the general one. */
+  var personalSub = null
+  /** The text and a name of the subtitle shown now ("Download subtitle"). */
+  var shownSubText = ''
+  var shownSubName = ''
+  /** Bumped per load, so a late general fetch cannot replace a newer subtitle. */
+  var subLoadSeq = 0
+  /** Picked in the modal: 'me' / 'all'; null = the default (everyone when allowed). */
+  var subScope = null
 
   /** Languages offered in the search picker — ISO 639-2/B, mirroring the app. */
   var SUBTITLE_LANGS = [
@@ -2013,17 +2044,60 @@
     return video ? video.currentTime : 0
   }
 
-  /** Pushes the shared weight/size onto the overlay (and the settings preview). */
+  /* This device's own display choices (localStorage, never shared): hide the
+     subtitles, and the background behind the text — none (shadow only), dim
+     (see-through black, the default) or solid black. */
+  var SUB_BGS = ['none', 'dim', 'solid']
+  var subtitleOverlay = document.getElementById('subtitleOverlay')
+  var subtitleVisibleSwitch = document.getElementById('subtitleVisibleSwitch')
+  var subtitleBgChoice = document.getElementById('subtitleBgChoice')
+  var subtitlesHidden = localStorage.getItem('tc_sub_hidden') === '1'
+  var subtitleBg = SUB_BGS.indexOf(localStorage.getItem('tc_sub_bg')) >= 0 ? localStorage.getItem('tc_sub_bg') : 'dim'
+
+  /** Pushes the shared weight/size and this device's background onto the overlay (and the settings preview). */
   function applySubtitleStyle() {
-    if (subtitleText) {
-      subtitleText.style.fontSize = subtitleSize + 'px'
-      subtitleText.style.fontWeight = String(subtitleWeight)
-    }
-    if (subtitlePreviewText) {
-      subtitlePreviewText.style.fontSize = subtitleSize + 'px'
-      subtitlePreviewText.style.fontWeight = String(subtitleWeight)
+    ;[subtitleText, subtitlePreviewText].forEach(function (el) {
+      if (!el) return
+      el.style.fontSize = subtitleSize + 'px'
+      el.style.fontWeight = String(subtitleWeight)
+      SUB_BGS.forEach(function (bg) {
+        el.classList.toggle('subtitle-text--bg-' + bg, bg === subtitleBg)
+      })
+    })
+    if (subtitleOverlay) subtitleOverlay.hidden = subtitlesHidden
+    if (subtitleVisibleSwitch) subtitleVisibleSwitch.setAttribute('aria-checked', subtitlesHidden ? 'false' : 'true')
+    if (subtitleBgChoice) {
+      subtitleBgChoice.querySelectorAll('[data-sub-bg]').forEach(function (chip) {
+        var on = chip.getAttribute('data-sub-bg') === subtitleBg
+        chip.classList.toggle('is-active', on)
+        chip.setAttribute('aria-pressed', on ? 'true' : 'false')
+      })
     }
   }
+
+  /** Shows or hides the subtitles on this device (the H key and the settings switch). */
+  function setSubtitlesHidden(hidden) {
+    subtitlesHidden = !!hidden
+    localStorage.setItem('tc_sub_hidden', subtitlesHidden ? '1' : '0')
+    applySubtitleStyle()
+  }
+  Room.toggleSubtitles = function () {
+    setSubtitlesHidden(!subtitlesHidden)
+    if (window.showToast) showToast(T(subtitlesHidden ? 'room.subHidden' : 'room.subShown'))
+  }
+
+  if (subtitleVisibleSwitch)
+    subtitleVisibleSwitch.addEventListener('click', function () {
+      setSubtitlesHidden(!subtitlesHidden)
+    })
+  if (subtitleBgChoice)
+    subtitleBgChoice.addEventListener('click', function (e) {
+      var chip = e.target.closest('[data-sub-bg]')
+      if (!chip) return
+      subtitleBg = chip.getAttribute('data-sub-bg')
+      localStorage.setItem('tc_sub_bg', subtitleBg)
+      applySubtitleStyle()
+    })
 
   /**
    * Parses an SRT or WebVTT string into a sorted `{start, end, text}` cue list.
@@ -2079,10 +2153,13 @@
    * Pass `null` to clear the overlay entirely.
    */
   function setSubtitleSource(filename) {
+    var seq = ++subLoadSeq
     if (!filename) {
       subtitleCues = []
       lastCueIndex = -1
+      shownSubText = ''
       if (subtitleText) subtitleText.textContent = ''
+      renderSubtitleScope()
       return
     }
 
@@ -2093,14 +2170,132 @@
         return res.text()
       })
       .then(function (text) {
+        if (seq !== subLoadSeq) return
         subtitleCues = parseSubtitles(text)
         lastCueIndex = -1
+        shownSubText = text
+        shownSubName = window.ROOM_NAME || ''
+        renderSubtitleScope()
       })
       .catch(function () {
+        if (seq !== subLoadSeq) return
         subtitleCues = []
         lastCueIndex = -1
+        shownSubText = ''
         if (subtitleText) subtitleText.textContent = ''
+        renderSubtitleScope()
       })
+  }
+
+  /** Shows this viewer's own subtitle (on this device only). False when the text has no cues. */
+  function setPersonalSubtitle(text, name) {
+    var cues = parseSubtitles(text)
+    if (cues.length === 0) return false
+    subLoadSeq++
+    if (!personalSub) generalLook = { offset: subtitleOffset, weight: subtitleWeight, size: subtitleSize }
+    personalSub = { name: String(name || '') }
+    // The room's timing belongs to the room's file: start this one in sync.
+    subtitleOffset = 0
+    subtitleCues = cues
+    lastCueIndex = -1
+    shownSubText = text
+    shownSubName = personalSub.name
+    syncSettingsControls()
+    renderSubtitleScope()
+    return true
+  }
+
+  /** A subtitle file's text: UTF-8, else Windows-1256 (common for Arabic), like the server. */
+  function decodeSubtitle(buffer) {
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(buffer)
+    } catch (e) {
+      return new TextDecoder('windows-1256').decode(buffer)
+    }
+  }
+
+  /** Back to the room's general subtitle (and the look that goes with it). */
+  function useGeneralSubtitle() {
+    if (!personalSub) return
+    personalSub = null
+    var look = subLocalTweaked && generalLook ? generalLook : roomSubSettings
+    subtitleOffset = look.offset
+    subtitleWeight = look.weight
+    subtitleSize = look.size
+    generalLook = null
+    syncSettingsControls()
+    setSubtitleSource(generalSubtitle)
+  }
+
+  /** Saves the subtitle shown now (personal or general) as an .srt / .vtt file. */
+  function downloadShownSubtitle() {
+    if (!shownSubText) return
+    var vtt = /^\uFEFF?\s*WEBVTT/.test(shownSubText)
+    var base = String(shownSubName || window.ROOM_NAME || 'subtitle')
+      .replace(/\.(srt|vtt)$/i, '')
+      .replace(/[\\/:*?"<>|]+/g, ' ')
+      .trim() || 'subtitle'
+    var blob = new Blob([shownSubText], { type: vtt ? 'text/vtt' : 'application/x-subrip' })
+    var a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = base + (vtt ? '.vtt' : '.srt')
+    document.body.appendChild(a)
+    a.click()
+    setTimeout(function () {
+      URL.revokeObjectURL(a.href)
+      a.remove()
+    }, 1000)
+  }
+
+  /** 'me' or 'all': where a subtitle picked in the modal goes. */
+  function subtitleTarget() {
+    if (!canDo('subtitles')) return 'me'
+    return subScope || 'all'
+  }
+
+  /** The modal's "For me only / For everyone" choice and what is shown now. */
+  function renderSubtitleScope() {
+    var target = subtitleTarget()
+    if (subtitleScopeEl) {
+      subtitleScopeEl.querySelectorAll('[data-sub-scope]').forEach(function (chip) {
+        var scope = chip.getAttribute('data-sub-scope')
+        if (scope === 'all') chip.hidden = !canDo('subtitles')
+        chip.classList.toggle('is-active', scope === target)
+        chip.setAttribute('aria-pressed', scope === target ? 'true' : 'false')
+      })
+    }
+    if (confirmSubtitle && !confirmSubtitle.disabled) {
+      confirmSubtitle.textContent = T(target === 'me' ? 'room.subUseFile' : 'room.uploadFile')
+    }
+    if (subtitleResults) {
+      subtitleResults.querySelectorAll('.sub-result-add:not(:disabled)').forEach(function (b) {
+        b.textContent = T(target === 'me' ? 'room.subUse' : 'room.add')
+      })
+    }
+    if (subtitleCurrent) {
+      subtitleCurrent.textContent = personalSub
+        ? T('room.subShowingMine', { name: personalSub.name })
+        : generalSubtitle
+          ? T('room.subShowingGeneral')
+          : T('room.subNone')
+      subtitleCurrent.title = subtitleCurrent.textContent
+    }
+    if (subtitleUseGeneral) subtitleUseGeneral.hidden = !personalSub
+    if (subtitleDownload) subtitleDownload.hidden = !shownSubText
+    if (subtitleSettingsScope) {
+      subtitleSettingsScope.textContent = T(subtitleSettingsShared() ? 'room.appliesToAll' : 'room.appliesToMe')
+    }
+  }
+
+  /** Whether the timing/weight/size are the room's (broadcast) or this viewer's own. */
+  function subtitleSettingsShared() {
+    return !personalSub && canDo('subtitles')
+  }
+
+  /** The text of a web route's error answer (`{ error }`), or the "not allowed" one on 403. */
+  function subtitleErrorText(status, body, fallback) {
+    if (status === 403) return T('app.noPermission')
+    return (body && body.error) || fallback
   }
 
   /**
@@ -2166,18 +2361,33 @@
     applySubtitleStyle()
   }
 
-  /** Inbound shared settings — seeds a newcomer on join + live updates. */
+  /**
+   * Inbound shared settings — seeds a newcomer on join + live updates. Kept
+   * aside (not shown) while this viewer uses their own subtitle or look.
+   */
   function applyRemoteSubtitleSettings(payload) {
     if (!payload) return
-    if (isFinite(Number(payload.offset))) subtitleOffset = Number(payload.offset)
-    if (isFinite(Number(payload.weight))) subtitleWeight = Number(payload.weight)
-    if (isFinite(Number(payload.size))) subtitleSize = Number(payload.size)
+    if (isFinite(Number(payload.offset))) roomSubSettings.offset = Number(payload.offset)
+    if (isFinite(Number(payload.weight))) roomSubSettings.weight = Number(payload.weight)
+    if (isFinite(Number(payload.size))) roomSubSettings.size = Number(payload.size)
+    if (personalSub || subLocalTweaked) return
+    subtitleOffset = roomSubSettings.offset
+    subtitleWeight = roomSubSettings.weight
+    subtitleSize = roomSubSettings.size
     lastCueIndex = -1
     syncSettingsControls()
   }
 
-  /** Broadcasts the current shared settings to the room (clamped server-side). */
+  /**
+   * Broadcasts the current shared settings to the room (clamped server-side).
+   * Without the "subtitles" privilege, or with a personal subtitle on, they
+   * stay on this device.
+   */
   function commitSubtitleSettings() {
+    if (!subtitleSettingsShared()) {
+      if (!personalSub) subLocalTweaked = true
+      return
+    }
     socket.emit('set_subtitle_settings', {
       offset: subtitleOffset,
       weight: subtitleWeight,
@@ -2204,6 +2414,7 @@
     if (subtitleQuery && !subtitleQuery.value) subtitleQuery.value = window.ROOM_NAME || ''
     var firstOpen = !seSeeded
     seedSeasonEpisode()
+    renderSubtitleScope()
     openModalEl(subtitleModal)
     // Like the app: with an IMDb id, the first open searches straight away.
     if (firstOpen && subtitleImdb && subtitleImdb.value.trim()) runSearch()
@@ -2226,6 +2437,7 @@
       return
     }
     var max = Math.min(results.length, 30)
+    var addLabel = T(subtitleTarget() === 'me' ? 'room.subUse' : 'room.add')
     for (var i = 0; i < max; i++) {
       var r = results[i]
       var row = document.createElement('div')
@@ -2241,7 +2453,7 @@
         '<span class="sub-result-title">' + escapeHtml(r.releaseName || r.fileName || T('room.subtitle')) + '</span>' +
         '<span class="sub-result-meta">' + meta + '</span>' +
         '</span>' +
-        '<button class="btn-primary sub-result-add" type="button">' + escapeHtml(T('room.add')) + '</button>'
+        '<button class="btn-primary sub-result-add" type="button">' + escapeHtml(addLabel) + '</button>'
       ;(function (result, button) {
         button.addEventListener('click', function () {
           attachSubtitle(result, button)
@@ -2302,6 +2514,7 @@
 
   function attachSubtitle(result, button) {
     if (!result || !result.downloadLink) return
+    if (subtitleTarget() === 'me') return usePersonalResult(result, button)
     if (button) {
       button.disabled = true
       button.textContent = T('room.adding')
@@ -2314,7 +2527,7 @@
     })
       .then(function (res) {
         return res.json().then(function (b) {
-          return { ok: res.ok, body: b }
+          return { ok: res.ok, status: res.status, body: b }
         })
       })
       .then(function (r) {
@@ -2324,10 +2537,12 @@
         }
         if (r.ok && r.body && r.body.filename) {
           // Server broadcasts `subtitle_changed`; our handler loads it.
+          // The room's new subtitle replaces a personal one here too.
+          useGeneralSubtitle()
           closeModalEl(subtitleModal)
           if (window.showToast) showToast(T('app.subtitleAdded'), 'success')
         } else if (window.showToast) {
-          showToast((r.body && r.body.error) || T('app.subtitleApplyFailed'), 'error')
+          showToast(subtitleErrorText(r.status, r.body, T('app.subtitleApplyFailed')), 'error')
         }
       })
       .catch(function () {
@@ -2335,6 +2550,52 @@
           button.disabled = false
           button.textContent = T('room.add')
         }
+        if (window.showToast) showToast(T('room.networkError'), 'error')
+      })
+  }
+
+  /** "For me only": the result's text comes back to this viewer; nothing is stored. */
+  function usePersonalResult(result, button) {
+    if (button) {
+      button.disabled = true
+      button.textContent = T('room.adding')
+    }
+    var done = function () {
+      if (button) {
+        button.disabled = false
+        button.textContent = T(subtitleTarget() === 'me' ? 'room.subUse' : 'room.add')
+      }
+    }
+    var csrf = document.querySelector('input[name="_csrf"]')
+    fetch('/room/' + encodeURIComponent(slug) + '/subtitle/personal', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/plain, application/json',
+        'X-CSRF-TOKEN': csrf ? csrf.value : '',
+      },
+      body: JSON.stringify({ downloadLink: result.downloadLink })
+    })
+      .then(function (res) {
+        // Success is the subtitle's text; a failure is JSON `{ error }`.
+        if (res.ok) return res.text().then(function (text) { return { ok: true, text: text } })
+        return res
+          .json()
+          .catch(function () { return {} })
+          .then(function (b) { return { ok: false, status: res.status, body: b } })
+      })
+      .then(function (r) {
+        done()
+        if (r.ok && setPersonalSubtitle(r.text, result.releaseName || result.fileName || T('room.subtitle'))) {
+          closeModalEl(subtitleModal)
+          if (window.showToast) showToast(T('room.subPersonalOn'), 'success')
+        } else if (window.showToast) {
+          showToast(r.ok ? T('room.subUnreadable') : subtitleErrorText(r.status, r.body, T('app.subtitleApplyFailed')), 'error')
+        }
+      })
+      .catch(function () {
+        done()
         if (window.showToast) showToast(T('room.networkError'), 'error')
       })
   }
@@ -2351,6 +2612,31 @@
       return
     }
 
+    // "For me only": read here, never uploaded.
+    if (subtitleTarget() === 'me') {
+      if (!/\.(srt|vtt)$/i.test(file.name || '')) {
+        subtitleModalError.textContent = T('room.subUnreadable')
+        subtitleModalError.hidden = false
+        return
+      }
+      var reader = new FileReader()
+      reader.onload = function () {
+        if (setPersonalSubtitle(decodeSubtitle(reader.result), file.name)) {
+          closeModalEl(subtitleModal)
+          if (window.showToast) showToast(T('room.subPersonalOn'), 'success')
+        } else {
+          subtitleModalError.textContent = T('room.subUnreadable')
+          subtitleModalError.hidden = false
+        }
+      }
+      reader.onerror = function () {
+        subtitleModalError.textContent = T('room.subUnreadable')
+        subtitleModalError.hidden = false
+      }
+      reader.readAsArrayBuffer(file)
+      return
+    }
+
     var form = new FormData()
     form.append('subtitle', file)
 
@@ -2363,7 +2649,7 @@
 
     xhr.addEventListener('load', function () {
       confirmSubtitle.disabled = false
-      confirmSubtitle.textContent = T('room.uploadFile')
+      confirmSubtitle.textContent = T(subtitleTarget() === 'me' ? 'room.subUseFile' : 'room.uploadFile')
       var body = {}
       try {
         body = JSON.parse(xhr.responseText)
@@ -2371,16 +2657,18 @@
 
       if (xhr.status >= 200 && xhr.status < 300 && body.filename) {
         // The server already broadcast `subtitle_changed` — our handler loads it.
+        // The room's new subtitle replaces a personal one here too.
+        useGeneralSubtitle()
         closeModalEl(subtitleModal)
         if (window.showToast) showToast(T('app.subtitleAdded'), 'success')
       } else {
-        subtitleModalError.textContent = body.error || T('room.uploadFailed', { status: xhr.status })
+        subtitleModalError.textContent = subtitleErrorText(xhr.status, body, T('room.uploadFailed', { status: xhr.status }))
         subtitleModalError.hidden = false
       }
     })
     xhr.addEventListener('error', function () {
       confirmSubtitle.disabled = false
-      confirmSubtitle.textContent = T('room.uploadFile')
+      confirmSubtitle.textContent = T(subtitleTarget() === 'me' ? 'room.subUseFile' : 'room.uploadFile')
       subtitleModalError.textContent = T('room.networkError')
       subtitleModalError.hidden = false
     })
@@ -2414,10 +2702,24 @@
       if ((subtitleImdb && subtitleImdb.value.trim()) || (subtitleQuery && subtitleQuery.value.trim())) runSearch()
     })
   if (confirmSubtitle) confirmSubtitle.addEventListener('click', uploadSubtitleFile)
+  if (subtitleScopeEl)
+    subtitleScopeEl.addEventListener('click', function (e) {
+      var chip = e.target.closest('[data-sub-scope]')
+      if (!chip) return
+      subScope = chip.getAttribute('data-sub-scope')
+      renderSubtitleScope()
+    })
+  if (subtitleUseGeneral)
+    subtitleUseGeneral.addEventListener('click', function () {
+      useGeneralSubtitle()
+      renderSubtitleScope()
+    })
+  if (subtitleDownload) subtitleDownload.addEventListener('click', downloadShownSubtitle)
 
   if (subtitleSettingsBtn)
     subtitleSettingsBtn.addEventListener('click', function () {
       syncSettingsControls()
+      renderSubtitleScope()
       openModalEl(subtitleSettingsModal)
     })
   if (closeSubtitleSettings)
@@ -2465,6 +2767,9 @@
   /** Broadcast: a new subtitle was uploaded/attached. Each client refetches it. */
   socket.on('subtitle_changed', function (payload) {
     var filename = payload && typeof payload.filename === 'string' ? payload.filename : null
+    generalSubtitle = filename
+    // A viewer on their own subtitle keeps it; this one waits for "Use the general subtitle".
+    if (personalSub) return renderSubtitleScope()
     setSubtitleSource(filename)
   })
 
@@ -2474,6 +2779,12 @@
   populateLanguages()
   applySubtitleStyle()
   if (window.ROOM_SUBTITLE) setSubtitleSource(window.ROOM_SUBTITLE)
+  /** An episode switch drops this viewer's own subtitle: back to the room's. */
+  Room.dropPersonalSubtitle = function (filename) {
+    if (typeof filename === 'string' || filename === null) generalSubtitle = filename || null
+    useGeneralSubtitle()
+    renderSubtitleScope()
+  }
 
   /* ------------------------------------------------------------------------
      Delete-room modal — a confirmation gate in front of the delete form.
@@ -3671,6 +3982,21 @@
       case 'D':
         var drawToggleBtn = document.getElementById('drawToggle')
         if (drawToggleBtn) drawToggleBtn.click()
+        break
+      case 'h':
+      case 'H':
+        // Hide / show the subtitles on this device.
+        if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.isContentEditable) break
+        if (Room.toggleSubtitles) Room.toggleSubtitles()
+        break
+      case 'n':
+      case 'N':
+      case 'p':
+      case 'P':
+        // Next / previous episode (series rooms), like the buttons beside play.
+        if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) break
+        if (e.target.isContentEditable) break
+        if (stepEpisode(e.key === 'n' || e.key === 'N' ? 1 : -1)) e.preventDefault()
         break
       case '?':
         openShortcuts()
@@ -5759,7 +6085,7 @@
   })()
 
   /* ------------------------------------------------------------------------
-     Host-only playback, room settings (host-only + watch time), the
+     Members' privileges, room settings (privileges + watch time), the
      scheduled time with "who's coming", the ready check, and "continue
      where the group stopped". Things over the video live inside the player
      so they show in fullscreen too.
@@ -5800,12 +6126,18 @@
     return errText(err)
   }
 
-  /* ---- Host-only ----------------------------------------------------------
-     `room_host` names the host (the room creator). In a host-only room
-     everyone else gets dimmed playback controls; pressing one explains why. */
+  /* ---- Privileges -----------------------------------------------------------
+     `room_host` names the host (the room creator, who can do everything) and
+     what every other member may do: `control` (playback, episodes, ready
+     check), `add` (videos / episodes), `edit` (rename / delete them) and
+     `subtitles` (the room's general subtitle). Without `control` the playback
+     controls are dimmed; pressing one explains why. */
 
+  var ROOM_ACTIONS = ['control', 'add', 'edit', 'subtitles']
   var hostOnly = false
   var hostIds = []
+  // Until the first `room_host`: the server's defaults (playback for everyone).
+  var myActions = { control: true, add: false, edit: false, subtitles: true }
   var hostLocked = false
   var HOST_TARGETS = '#playPause, #back10, #fwd10, #speedBtn, #sourceBtn, #resyncBtn, .controls-row--seek'
   var deniedAt = 0
@@ -5816,12 +6148,39 @@
     playerNotice('lock', T('room.hostOnlyDenied'))
   }
 
+  /** A room action this viewer is not allowed to do (once per 3 s). */
+  function permissionDenied() {
+    if (Date.now() - deniedAt < 3000) return
+    deniedAt = Date.now()
+    playerNotice('lock', T('app.noPermission'))
+  }
+
   function isManager() {
-    return !!myUserId && hostIds.indexOf(myUserId) >= 0
+    return !!myUserId && !!hostIds && hostIds.indexOf(myUserId) >= 0
+  }
+
+  /** Whether this viewer may do `action` (one of ROOM_ACTIONS). The host may do everything. */
+  function canDo(action) {
+    if (isManager() || (myUserId && window.ROOM_CREATED_BY === myUserId)) return true
+    return !!(myActions && myActions[action])
+  }
+
+  /** My privileges from a `room_host` payload: mine if set, else the "All members" ones. */
+  function readMyActions(data) {
+    var perms = data && data.permissions
+    // An older server without privileges: only the host-only switch.
+    if (!perms || !perms.all) return { control: !hostOnly, add: false, edit: false, subtitles: true }
+    var own = myUserId && perms.users ? perms.users[String(myUserId)] : null
+    var set = own || perms.all
+    var out = {}
+    ROOM_ACTIONS.forEach(function (a) {
+      out[a] = !!set[a]
+    })
+    return out
   }
 
   function applyHost() {
-    hostLocked = hostOnly && !isManager()
+    hostLocked = !canDo('control')
     player.classList.toggle('is-host-locked', hostLocked)
     document.querySelectorAll(HOST_TARGETS).forEach(function (el) {
       if (hostLocked) {
@@ -5838,9 +6197,16 @@
     })
     if (seek) seek.disabled = hostLocked
     if (settingsBtn) settingsBtn.hidden = !isManager()
-    if (hostSwitch) hostSwitch.setAttribute('aria-checked', hostOnly ? 'true' : 'false')
     if (hostLocked) hideResume()
+    var deleteVideoBtn = document.getElementById('deleteVideoBtn')
+    if (deleteVideoBtn) deleteVideoBtn.hidden = !canDo('edit')
+    // Empty room: the "Add video" button, or the waiting text for the rest.
+    var addVideoBtn = document.getElementById('addVideoBtn')
+    var emptyWaiting = document.getElementById('emptyWaiting')
+    if (addVideoBtn) addVideoBtn.hidden = !canDo('add')
+    if (emptyWaiting) emptyWaiting.hidden = canDo('add')
     renderEpisodeControls()
+    renderSubtitleScope()
   }
 
   // Swallow presses on the playback controls before their own handlers
@@ -5865,6 +6231,7 @@
     if (!data) return
     hostOnly = !!data.hostOnly
     hostIds = (Array.isArray(data.hostUserIds) ? data.hostUserIds : []).map(Number)
+    myActions = readMyActions(data)
     applyHost()
   })
   // The server put our player back (sent with a `sync`). Only explain it when
@@ -5873,12 +6240,16 @@
   ;['pointerdown', 'keydown'].forEach(function (type) {
     document.addEventListener(type, function () { lastLocalInput = Date.now() }, true)
   })
-  socket.on('control_denied', function () {
-    if (Date.now() - lastLocalInput < 2000) hostDenied()
+  socket.on('control_denied', function (data) {
+    if (Date.now() - lastLocalInput >= 2000) return
+    if (data && data.reason === 'no_permission') permissionDenied()
+    else hostDenied()
   })
   Room.isHostLocked = function () {
     return hostLocked
   }
+  /** Whether this viewer may do a room action ('control', 'add', 'edit', 'subtitles'). */
+  Room.canDo = canDo
 
   /* ---- Volume sheet (everyone): video and voice, kept on this device ----- */
 
@@ -5916,7 +6287,6 @@
 
   var settingsBtn = document.getElementById('roomSettingsBtn')
   var settingsSheet = document.getElementById('roomSettingsSheet')
-  var hostSwitch = document.getElementById('hostOnlySwitch')
   var startsInput = document.getElementById('startsAtInput')
   var startsSave = document.getElementById('startsAtSave')
   var startsClear = document.getElementById('startsAtClear')
@@ -5935,10 +6305,6 @@
     if (btn) btn.disabled = true
     return api('PATCH', '/api/rooms/' + encodeURIComponent(slug) + '/settings', body)
       .then(function (d) {
-        if (d && typeof d.hostOnly === 'boolean') {
-          hostOnly = d.hostOnly
-          applyHost()
-        }
         if (d && 'startsAt' in d) setStartsAt(d.startsAt)
         return d
       })
@@ -5965,9 +6331,125 @@
       openSheet(settingsSheet)
     })
   }
-  if (hostSwitch) {
-    hostSwitch.addEventListener('click', function () {
-      saveSettings({ hostOnly: !hostOnly }, hostSwitch).catch(function () {})
+
+  /* ---- Privileges sheet (the room creator) ----------------------------------
+     A table: "All members" first, then each member of the room's group, with
+     one switch per action. A switch in "All members" sets that column for
+     every member too (they follow "All members"). Save → PUT; the server
+     drops members equal to "All members" and tells the room (`room_host`). */
+
+  var privilegesBtn = document.getElementById('privilegesBtn')
+  var privilegesSheet = document.getElementById('privilegesSheet')
+  var privilegesBody = document.getElementById('privilegesBody')
+  var privilegesError = document.getElementById('privilegesError')
+  var privilegesSave = document.getElementById('privilegesSave')
+  var permAll = null
+  var permMembers = []
+  var PERM_LABELS = { control: 'room.permControl', add: 'room.permAdd', edit: 'room.permEdit', subtitles: 'room.permSubtitles' }
+
+  function permCopy(set) {
+    var out = {}
+    ROOM_ACTIONS.forEach(function (a) {
+      out[a] = !!(set && set[a])
+    })
+    return out
+  }
+
+  function permSwitch(row, action, on) {
+    return (
+      '<td><button class="switch" type="button" role="switch" aria-checked="' + (on ? 'true' : 'false') + '"' +
+      ' data-perm-row="' + row + '" data-perm-action="' + action + '"' +
+      ' aria-label="' + esc(T(PERM_LABELS[action])) + '"></button></td>'
+    )
+  }
+
+  function renderPrivileges() {
+    if (!privilegesBody) return
+    if (!permAll) {
+      privilegesBody.innerHTML = '<tr><td colspan="5" class="muted">' + esc(T('common.loading')) + '</td></tr>'
+      return
+    }
+    var rows =
+      '<tr class="perm-all"><th scope="row">' + esc(T('room.permAllMembers')) + '</th>' +
+      ROOM_ACTIONS.map(function (a) { return permSwitch('all', a, permAll[a]) }).join('') +
+      '</tr>'
+    permMembers.forEach(function (m) {
+      rows +=
+        '<tr><th scope="row"><span class="perm-member">' + avatarHtml(m.name, m.avatarUrl) +
+        '<span class="perm-name" dir="auto">' + esc(m.name) + '</span></span></th>' +
+        ROOM_ACTIONS.map(function (a) { return permSwitch(String(m.id), a, m.permissions[a]) }).join('') +
+        '</tr>'
+    })
+    privilegesBody.innerHTML = rows
+  }
+
+  function setPrivileges(d) {
+    permAll = permCopy(d && d.all)
+    permMembers = (d && Array.isArray(d.members) ? d.members : []).map(function (m) {
+      return { id: m.id, name: m.name || '', avatarUrl: m.avatarUrl || '', permissions: permCopy(m.permissions) }
+    })
+    renderPrivileges()
+  }
+
+  function showPrivilegesError(err) {
+    if (!privilegesError) return
+    privilegesError.textContent = settingsErrorText(err)
+    privilegesError.hidden = false
+  }
+
+  if (privilegesBtn && privilegesSheet) {
+    var permUrl = '/api/rooms/' + encodeURIComponent(slug) + '/permissions'
+    privilegesBtn.addEventListener('click', function () {
+      if (settingsSheet && settingsSheet.open) settingsSheet.close()
+      permAll = null
+      permMembers = []
+      if (privilegesError) privilegesError.hidden = true
+      if (privilegesSave) privilegesSave.disabled = true
+      renderPrivileges()
+      openSheet(privilegesSheet)
+      api('GET', permUrl)
+        .then(function (d) {
+          setPrivileges(d)
+          if (privilegesSave) privilegesSave.disabled = false
+        })
+        .catch(showPrivilegesError)
+    })
+    privilegesBody.addEventListener('click', function (e) {
+      var sw = e.target.closest('[data-perm-action]')
+      if (!sw || !permAll) return
+      var action = sw.getAttribute('data-perm-action')
+      var row = sw.getAttribute('data-perm-row')
+      var on = sw.getAttribute('aria-checked') !== 'true'
+      if (row === 'all') {
+        permAll[action] = on
+        permMembers.forEach(function (m) {
+          m.permissions[action] = on
+        })
+      } else {
+        permMembers.forEach(function (m) {
+          if (String(m.id) === row) m.permissions[action] = on
+        })
+      }
+      renderPrivileges()
+    })
+    privilegesSave.addEventListener('click', function () {
+      if (!permAll) return
+      var users = {}
+      permMembers.forEach(function (m) {
+        users[String(m.id)] = permCopy(m.permissions)
+      })
+      if (privilegesError) privilegesError.hidden = true
+      privilegesSave.disabled = true
+      api('PUT', permUrl, { all: permCopy(permAll), users: users })
+        .then(function (d) {
+          setPrivileges(d)
+          privilegesSheet.close()
+          toast(T('room.privilegesSaved'), 'success')
+        })
+        .catch(showPrivilegesError)
+        .finally(function () {
+          privilegesSave.disabled = false
+        })
     })
   }
   if (startsSave && startsInput) {
@@ -6235,7 +6717,8 @@
   /* ---- Series rooms: episodes ------------------------------------------------
      Upload / download / local rooms can hold episodes, added one at a time
      (a file or a link). Anyone allowed to control playback can switch
-     (Previous / Next, or Play in the list); managers add, rename and delete.
+     (Previous / Next, N / P, or Play in the list); members with the "add"
+     privilege add, those with "edit" rename and delete.
      A switch arrives as `source_changed` (with `episodeId`) and then
      `episode_changed`: the player loads the new file, paused at its spot. */
 
@@ -6250,6 +6733,7 @@
   var prevEpBtn = document.getElementById('prevEpBtn')
   var nextEpBtn = document.getElementById('nextEpBtn')
   var roomEpisodeEl = document.getElementById('roomEpisode')
+  var roomEpisodeText = document.getElementById('roomEpisodeText')
   var episodes = []
   var episodeFile = window.ROOM_RELEASE || ''
   var renamingId = null
@@ -6264,6 +6748,7 @@
       title_required: 'room.epTitleRequired',
       not_room_manager: 'room.notRoomManagerSettings',
       host_only: 'room.hostOnlyDenied',
+      no_permission: 'app.noPermission',
     }
     var code = String((err && err.message) || '')
     if (map[code]) return T(map[code])
@@ -6277,25 +6762,70 @@
     return -1
   }
 
+  /* The current video's name beside the room name: the episode title in a
+     series room, else a readable name from the file (or the magnet), hidden
+     when that name says nothing (generated from the room name, random). */
+
+  function slugify(text) {
+    return String(text || '').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, '')
+  }
+
+  /** "The.Movie.2024.1080p.mkv" → "The Movie 2024 1080p"; '' when not meaningful. */
+  function readableVideoName(file) {
+    var base = String(file || '').split(/[?#]/)[0].split(/[\\/]/).pop() || ''
+    try {
+      base = decodeURIComponent(base)
+    } catch (e) {}
+    var stem = base.replace(/\.(mp4|m4v|mkv|webm|mov|avi|wmv|flv|ts|mpe?g|m3u8)$/i, '').trim()
+    if (!stem) return ''
+    var roomSlug = String(slug || '').toLowerCase()
+    var low = stem.toLowerCase()
+    // Stored as `<room slug>.<ext>` or `<room slug>-<random>.<ext>`.
+    if (roomSlug && (low === roomSlug || low.indexOf(roomSlug + '-') === 0)) return ''
+    // A uuid, a long hex / random token, or digits only.
+    if (/^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i.test(stem)) return ''
+    if (/^[0-9a-f]{12,}$/i.test(stem) || /^\d+$/.test(stem)) return ''
+    if (!/[\s._-]/.test(stem) && stem.length >= 16 && /\d/.test(stem) && /[a-z]/i.test(stem)) return ''
+    var name = stem.replace(/[._]+/g, ' ').replace(/\s+/g, ' ').trim()
+    if (!name || slugify(name) === slugify(window.ROOM_NAME)) return ''
+    return name
+  }
+
+  function renderVideoName() {
+    if (!roomEpisodeEl) return
+    var series = !!Room.episodeId
+    var cur = series ? episodes[currentIndex()] : null
+    var name = ''
+    var title = ''
+    if (series) {
+      name = cur ? cur.title : ''
+      title = cur ? T('room.episodeN', { n: cur.position }) + ' · ' + cur.title : ''
+    } else {
+      name = readableVideoName(window.ROOM_RELEASE) || readableVideoName(magnetDisplayName())
+      title = name
+    }
+    roomEpisodeEl.hidden = !name
+    if (roomEpisodeText) roomEpisodeText.textContent = name
+    else roomEpisodeEl.textContent = name
+    roomEpisodeEl.title = title
+  }
+
   function renderEpisodeControls() {
     var series = !!Room.episodeId
-    if (episodesBtn) episodesBtn.hidden = !(series || (isSeriesType && isManager()))
+    if (episodesBtn) episodesBtn.hidden = !(series || (isSeriesType && canDo('add')))
     var i = currentIndex()
     var canSwitch = series && !hostLocked
     if (prevEpBtn) prevEpBtn.hidden = !(canSwitch && i > 0)
     if (nextEpBtn) nextEpBtn.hidden = !(canSwitch && i >= 0 && i < episodes.length - 1)
-    if (roomEpisodeEl) {
-      var cur = episodes[i]
-      roomEpisodeEl.hidden = !(series && cur)
-      roomEpisodeEl.textContent = cur ? cur.title : ''
-      roomEpisodeEl.title = cur ? T('room.episodeN', { n: cur.position }) : ''
-    }
-    if (episodeAdd) episodeAdd.hidden = !isManager()
+    renderVideoName()
+    if (episodeAdd) episodeAdd.hidden = !canDo('add')
+    // Privileges changed while the list is open: redraw its buttons.
+    if (episodesSheet && episodesSheet.open && renamingId === null) renderEpisodeList()
   }
 
   function renderEpisodeList() {
     if (!episodeListEl) return
-    var manager = isManager()
+    var manager = canDo('edit')
     episodeEmpty.hidden = episodes.length > 0
     episodeListEl.hidden = episodes.length === 0
     episodeListEl.innerHTML = episodes
@@ -6392,16 +6922,35 @@
       loadEpisodes()
     })
   }
+  /**
+   * Plays the episode `delta` away from the current one (Previous / Next and
+   * the N / P keys). False when this is not a series room or there is none.
+   */
+  var stepBusy = false
+  function stepEpisode(delta) {
+    if (!Room.episodeId) return false
+    if (hostLocked) {
+      hostDenied()
+      return true
+    }
+    var i = currentIndex()
+    var j = i + delta
+    if (i < 0 || j < 0 || j >= episodes.length) return false
+    if (stepBusy) return true
+    stepBusy = true
+    playEpisode(episodes[j].id).finally(function () {
+      stepBusy = false
+    })
+    return true
+  }
   if (prevEpBtn) {
     prevEpBtn.addEventListener('click', function () {
-      var i = currentIndex()
-      if (i > 0) playEpisode(episodes[i - 1].id)
+      stepEpisode(-1)
     })
   }
   if (nextEpBtn) {
     nextEpBtn.addEventListener('click', function () {
-      var i = currentIndex()
-      if (i >= 0 && i < episodes.length - 1) playEpisode(episodes[i + 1].id)
+      stepEpisode(1)
     })
   }
 
@@ -6585,6 +7134,7 @@
       window.ROOM_RELEASE = file
       lastSync = { isPlaying: false, currentTime: Number(p.currentTime) || 0, playbackRate: 1, serverTime: Date.now() }
       hideResume()
+      if (Room.dropPersonalSubtitle) Room.dropPersonalSubtitle(p.subtitleFilename)
       var src = typeof p.url === 'string' ? p.url : file ? '/video/' + encodeURIComponent(file) : ''
       if (Room.setEpisodeSource) Room.setEpisodeSource(src)
       Room.emit('episode', { id: p.episodeId, title: p.title || '' })

@@ -32,6 +32,7 @@ export type ScannedRoutes = {
     'rooms.subtitle': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'rooms.subtitles.search': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'rooms.subtitle.attach': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'rooms.subtitle.personal': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'rooms.update': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'subtitles.stream': { paramsTuple: [ParamValue]; params: {'filename': ParamValue} }
     'videos.stream': { paramsTuple: [ParamValue]; params: {'filename': ParamValue} }
@@ -78,6 +79,8 @@ export type ScannedRoutes = {
     'api.push.unregister': { paramsTuple?: []; params?: {} }
     'api.rooms.invite': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.settings': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'api.rooms.permissions': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'api.rooms.permissions.update': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.rsvp': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.rsvp.answer': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.events': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
@@ -213,6 +216,7 @@ export type ScannedRoutes = {
     'api.rooms.shared': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'api.rooms.show': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.push.config': { paramsTuple?: []; params?: {} }
+    'api.rooms.permissions': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.rsvp': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.events': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.episodes': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
@@ -288,6 +292,7 @@ export type ScannedRoutes = {
     'api.rooms.shared': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'api.rooms.show': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.push.config': { paramsTuple?: []; params?: {} }
+    'api.rooms.permissions': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.rsvp': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.events': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.episodes': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
@@ -331,6 +336,7 @@ export type ScannedRoutes = {
     'rooms.destroy': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'rooms.subtitle': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'rooms.subtitle.attach': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'rooms.subtitle.personal': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.auth.google': { paramsTuple?: []; params?: {} }
     'api.auth.logout': { paramsTuple?: []; params?: {} }
     'api.groups.store': { paramsTuple?: []; params?: {} }
@@ -408,6 +414,7 @@ export type ScannedRoutes = {
   }
   PUT: {
     'rooms.update': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'api.rooms.permissions.update': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.quickMessages.replace': { paramsTuple?: []; params?: {} }
     'browse.proxy': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
   }

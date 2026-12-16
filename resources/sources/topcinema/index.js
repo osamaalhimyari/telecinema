@@ -29,7 +29,10 @@ export const meta = {
 
 const NOT_FOUND = 'topcinema_not_found'
 const UNAVAILABLE = 'topcinema_unavailable'
-const LINK_RE = /href="(https:\/\/(?:[\w-]+\.)*topcinemaa?\.(?:fan|com)\/[^"]+)"/g
+// Any https link; which hosts count as "the site" is decided by isSiteHost —
+// the TopCinema brand domains plus every mirror the admin added (Admin → Sources).
+const HREF_RE = /href="(https:\/\/[^"\/]+\/[^"]+)"/g
+const BRAND_HOST = /(?:^|\.)topcinemaa?\.(?:fan|com)$/i
 const ORDINALS = ['', 'الاول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر']
 const QUALITY_ORDER = ['x', 'h', 'n', 'l']
 const VIDTUBE_LINK = /href="(https:\/\/(?:[\w-]+\.)?vidtube\.one\/d\/[^"]+\.html)"/i
@@ -52,9 +55,33 @@ async function get(ctx, url, referer) {
   return r.status === 200 ? r.body : null
 }
 
+/** example.com for web6.example.com (last two labels). */
+const baseDomain = (host) => String(host).toLowerCase().split('.').slice(-2).join('.')
+
+/** True for a TopCinema brand host or any host on the domain of an admin mirror. */
+function isSiteHost(ctx, host) {
+  if (BRAND_HOST.test(host)) return true
+  const base = baseDomain(host)
+  return ctx.sites().some((s) => {
+    try {
+      return baseDomain(new URL(s).hostname) === base
+    } catch {
+      return false
+    }
+  })
+}
+
 function links(ctx, html) {
   const out = []
-  for (const m of html.matchAll(LINK_RE)) out.push({ raw: m[1], dec: ctx.decode(m[1]) })
+  for (const m of html.matchAll(HREF_RE)) {
+    let host
+    try {
+      host = new URL(m[1]).hostname
+    } catch {
+      continue
+    }
+    if (isSiteHost(ctx, host)) out.push({ raw: m[1], dec: ctx.decode(m[1]) })
+  }
   return out
 }
 
@@ -215,7 +242,7 @@ async function resolvePage(ctx, pageUrl) {
   } catch {
     ctx.fail(NOT_FOUND, 404)
   }
-  if (!/(?:^|\.)topcinemaa?\.(?:fan|com)$/i.test(host) && !ctx.sites().some((s) => s.includes(host))) ctx.fail(NOT_FOUND, 404)
+  if (!isSiteHost(ctx, host)) ctx.fail(NOT_FOUND, 404)
 
   const body = await get(ctx, page.endsWith('/') ? `${page}download/` : `${page}/download/`)
   const vt = body ? (body.match(VIDTUBE_PRO_LINK)?.[1] ?? body.match(VIDTUBE_LINK)?.[1] ?? null) : null

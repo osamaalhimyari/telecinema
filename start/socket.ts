@@ -24,6 +24,7 @@ import Group from '#models/group'
 import Room from '#models/room'
 import User from '#models/user'
 import { authEnforced, isMember, userGroupIds } from '#services/access'
+import { memberActions, readPermissions, type RoomAction, type RoomPermissions } from '#services/room_permissions'
 import { getSettingSync } from '#services/app_settings'
 import {
   clearRoomEvents,
@@ -184,12 +185,18 @@ function handsList(slug: string) {
 }
 
 /**
- * Host-only rooms: who may play / pause / seek / change speed. Loaded on join,
- * refreshed when the room's settings or group change (`refreshRoomHost`).
+ * Who may do what in a room: its host (creator) and the members' privileges
+ * (app/services/room_permissions.ts). Loaded on join, refreshed when the
+ * room's settings, privileges or group change (`refreshRoomHost`).
  */
-const roomHosts = new Map<string, { hostOnly: boolean; hosts: number[] }>()
+interface HostInfo {
+  hostOnly: boolean
+  hosts: number[]
+  permissions: RoomPermissions
+}
+const roomHosts = new Map<string, HostInfo>()
 
-async function hostInfo(slug: string, fresh = false): Promise<{ hostOnly: boolean; hosts: number[] }> {
+async function hostInfo(slug: string, fresh = false): Promise<HostInfo> {
   const cached = fresh ? undefined : roomHosts.get(slug)
   if (cached) return cached
   const room = await Room.findBy('slug', slug)
@@ -201,22 +208,36 @@ async function hostInfo(slug: string, fresh = false): Promise<{ hostOnly: boolea
     const group = await Group.find(room.groupId)
     if (group?.ownerId) hosts.push(group.ownerId)
   }
-  const info = { hostOnly: !!room?.hostOnly, hosts }
+  const permissions = room
+    ? readPermissions(room)
+    : { all: { control: false, add: false, edit: false, subtitles: false }, users: {} }
+  const info = { hostOnly: !!room?.hostOnly, hosts, permissions }
   roomHosts.set(slug, info)
   return info
 }
 
 /**
- * Whether this socket may control playback in `slug` (always, unless
- * host-only). Host info is loaded before a socket joins, so missing info
- * means the room was just deleted: refuse.
+ * Whether this socket may do [action] in `slug`: the host always, a member by
+ * the room's privileges (guests in open mode follow "all members"). Host info
+ * is loaded before a socket joins, so missing info means the room was just
+ * deleted: refuse.
  */
-function mayControl(socket: Socket, slug: string): boolean {
+function mayDo(socket: Socket, slug: string, action: RoomAction): boolean {
   const info = roomHosts.get(slug)
   if (!info) return false
-  if (!info.hostOnly) return true
   const uid = socket.data.userId
-  return typeof uid === 'number' && info.hosts.includes(uid)
+  if (typeof uid !== 'number') return info.permissions.all[action]
+  return info.hosts.includes(uid) || memberActions(info.permissions, uid)[action]
+}
+
+/** Whether this socket may play / pause / seek / change speed in `slug`. */
+function mayControl(socket: Socket, slug: string): boolean {
+  return mayDo(socket, slug, 'control')
+}
+
+/** The `room_host` payload: the host plus every member's privileges. */
+function hostPayload(info: HostInfo) {
+  return { hostOnly: info.hostOnly, hostUserIds: info.hosts, permissions: info.permissions }
 }
 
 /** Room options changed (host-only, group owner): reload and tell the room. */
@@ -224,7 +245,7 @@ export async function refreshRoomHost(slug: string): Promise<void> {
   // Reload over the old entry (never empty it first: controls arriving
   // meanwhile are still checked against the previous hosts).
   const info = await hostInfo(slug, true)
-  io?.to(slug).emit('room_host', { hostOnly: info.hostOnly, hostUserIds: info.hosts })
+  io?.to(slug).emit('room_host', hostPayload(info))
 }
 
 /**
@@ -887,8 +908,8 @@ function registerHandlers(server: Server, socket: Socket) {
     /* Hands currently raised in the room. */
     socket.emit('hands', { users: handsList(slug) })
 
-    /* Who may control playback (host-only rooms). */
-    socket.emit('room_host', { hostOnly: host.hostOnly, hostUserIds: host.hosts })
+    /* The host and what every member may do. */
+    socket.emit('room_host', hostPayload(host))
 
     /* Open live mics, so a late joiner hears the talk already in progress. */
     socket.emit('live_talkers', { items: liveTalkersList(slug) })
@@ -1179,8 +1200,8 @@ function registerHandlers(server: Server, socket: Socket) {
   /**
    * Update the room's shared subtitle settings — the timing offset (to fix a
    * subtitle that runs ahead of or behind the scene), the text weight and the
-   * size. Any client may change them (like playback control, there is no host);
-   * the values are clamped, persisted on the room row so late joiners inherit
+   * size. Members with the `subtitles` privilege may change them; the values
+   * are clamped, persisted on the room row so late joiners inherit
    * them, and broadcast to everyone (including the sender) so all clients
    * converge on the same look. Only the provided fields are touched.
    */
@@ -1190,6 +1211,10 @@ function registerHandlers(server: Server, socket: Socket) {
       const slug = socket.data.roomSlug
       if (typeof slug !== 'string' || slug.length === 0) return
 
+      if (!mayDo(socket, slug, 'subtitles')) {
+        socket.emit('control_denied', { reason: 'no_permission' })
+        return
+      }
       const room = await Room.findBy('slug', slug)
       if (!room) return
 

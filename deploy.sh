@@ -3,8 +3,6 @@ set -e
 #cd ~/app/html/taxi-api-backend
 #git pull
 node ace build
-cd build
-mkdir -p tmp
 npm ci --omit=dev
 ln -sf ../.env .env
 # Apply any pending database migrations (creates the rooms/users tables on a

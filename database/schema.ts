@@ -327,7 +327,7 @@ export class RoomRsvpSchema extends BaseModel {
 }
 
 export class RoomSchema extends BaseModel {
-  static $columns = ['category', 'createdAt', 'createdBy', 'currentEpisodeId', 'externalUrl', 'groupId', 'hostOnly', 'id', 'imdbId', 'isUserCreated', 'lastPosition', 'lastPositionAt', 'magnet', 'name', 'passwordHash', 'reactions', 'reminderSentAt', 'roomType', 'slug', 'startsAt', 'streamHeaders', 'streamKind', 'streamRef', 'streamRelay', 'streamSource', 'subtitleFilename', 'subtitleOffset', 'subtitleSize', 'subtitleWeight', 'thumbnailFilename', 'torrentDir', 'videoFilename', 'videoMode', 'viewCount'] as const
+  static $columns = ['category', 'createdAt', 'createdBy', 'currentEpisodeId', 'externalUrl', 'groupId', 'hostOnly', 'id', 'imdbId', 'isUserCreated', 'lastPosition', 'lastPositionAt', 'magnet', 'memberPermissions', 'name', 'passwordHash', 'reactions', 'reminderSentAt', 'roomType', 'slug', 'startsAt', 'streamHeaders', 'streamKind', 'streamRef', 'streamRelay', 'streamSource', 'subtitleFilename', 'subtitleOffset', 'subtitleSize', 'subtitleWeight', 'thumbnailFilename', 'torrentDir', 'videoFilename', 'videoMode', 'viewCount'] as const
   $columns = RoomSchema.$columns
   @column()
   declare category: string | null
@@ -355,6 +355,8 @@ export class RoomSchema extends BaseModel {
   declare lastPositionAt: DateTime | null
   @column()
   declare magnet: string | null
+  @column()
+  declare memberPermissions: string | null
   @column()
   declare name: string
   @column()

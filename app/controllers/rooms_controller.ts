@@ -8,6 +8,7 @@ import Room from '#models/room'
 import User from '#models/user'
 import Group from '#models/group'
 import { authEnforced, canManageRoom, findRoomForUser, isMember, isRoomHost, userGroupIds } from '#services/access'
+import { canDo } from '#services/room_permissions'
 import { removeRoom, unlinkSubtitleIfUnused } from '#services/room_remover'
 import { directVideoUrl } from '#services/drive_link'
 import { resolveTelegramPost, isTelegramUrl, TelegramError } from '#services/telegram_resolver'
@@ -712,6 +713,9 @@ export default class RoomsController {
     if (!room) {
       return response.status(404).json({ error: 'That room no longer exists.' })
     }
+    if (!(await canDo(webUser(auth), room, 'subtitles'))) {
+      return response.status(403).json({ error: 'The room creator has not allowed you to change the room subtitle.' })
+    }
 
     const subtitle = request.file('subtitle', {
       size: await subtitleSizeLimit(),
@@ -821,6 +825,31 @@ export default class RoomsController {
   }
 
   /**
+   * Personal subtitle: downloads one OpenSubtitles result and hands the text
+   * back to this viewer only. Nothing is stored and the room is not changed,
+   * so no privilege is needed (any member of the room may call it).
+   */
+  async personalSubtitle({ params, request, response, auth }: HttpContext) {
+    const room = await findRoomForUser(params.slug, webUser(auth))
+    if (!room) {
+      return response.status(404).json({ error: 'That room no longer exists.' })
+    }
+    const downloadLink = String(request.input('downloadLink', '')).trim()
+    if (downloadLink.length === 0) {
+      return response.status(400).json({ error: 'No subtitle was selected.' })
+    }
+    let bytes: Buffer
+    try {
+      bytes = await downloadOpenSubtitle(downloadLink)
+    } catch {
+      return response.status(502).json({ error: 'That subtitle could not be downloaded — try another one.' })
+    }
+    response.header('Cache-Control', 'no-store')
+    response.header('Content-Type', 'text/plain; charset=utf-8')
+    return response.send(bytes.toString('utf8'))
+  }
+
+  /**
    * Attaches a subtitle chosen from a previous OpenSubtitles search. The server
    * downloads + gunzips + UTF-8-normalizes the file, stores it like an upload,
    * and broadcasts `subtitle_changed` so every viewer fetches it — mirroring
@@ -830,6 +859,9 @@ export default class RoomsController {
     const room = await findRoomForUser(params.slug, webUser(auth))
     if (!room) {
       return response.status(404).json({ error: 'That room no longer exists.' })
+    }
+    if (!(await canDo(webUser(auth), room, 'subtitles'))) {
+      return response.status(403).json({ error: 'The room creator has not allowed you to change the room subtitle.' })
     }
 
     const downloadLink = String(request.input('downloadLink', '')).trim()

@@ -146,6 +146,7 @@ router.get('/room/:slug/subtitles/search', [RoomsController, 'searchSubtitles'])
 router
   .post('/room/:slug/subtitle/opensubtitles', [RoomsController, 'attachSubtitle'])
   .as('rooms.subtitle.attach')
+router.post('/room/:slug/subtitle/personal', [RoomsController, 'personalSubtitle']).as('rooms.subtitle.personal')
 router.put('/room/:slug', [RoomsController, 'update']).as('rooms.update')
   })
   .use(middleware.webAuth())
@@ -247,6 +248,8 @@ router
     router.post('/push/unregister', [PushApiController, 'unregister']).as('api.push.unregister')
     router.post('/rooms/:slug/invite', [PushApiController, 'invite']).as('api.rooms.invite')
     router.patch('/rooms/:slug/settings', [RoomExtrasApiController, 'roomSettings']).as('api.rooms.settings')
+    router.get('/rooms/:slug/permissions', [RoomExtrasApiController, 'permissionsShow']).as('api.rooms.permissions')
+    router.put('/rooms/:slug/permissions', [RoomExtrasApiController, 'permissionsUpdate']).as('api.rooms.permissions.update')
     router.get('/rooms/:slug/rsvp', [RoomExtrasApiController, 'rsvpIndex']).as('api.rooms.rsvp')
     router.post('/rooms/:slug/rsvp', [RoomExtrasApiController, 'rsvpAnswer']).as('api.rooms.rsvp.answer')
     // Replay: chat / reactions stamped with the movie time.

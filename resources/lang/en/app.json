@@ -420,5 +420,6 @@
   "youtubeSearchHint": "Search or paste a YouTube link",
   "youtubeSearchPrompt": "Search YouTube — or paste a video link — to start a watch party.",
   "youtubeTab": "YouTube",
-  "youtubeUnavailable": "YouTube is unavailable right now."
+  "youtubeUnavailable": "YouTube is unavailable right now.",
+  "noPermission": "The room creator hasn't allowed you to do this."
 }

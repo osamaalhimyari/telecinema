@@ -176,6 +176,10 @@ export default class Room extends BaseModel {
   @column({ consume: (v) => !!v })
   declare hostOnly: boolean
 
+  /** Per-member privileges JSON (see app/services/room_permissions.ts); null = defaults. */
+  @column({ serializeAs: null })
+  declare memberPermissions: string | null
+
   /** Where the group stopped (seconds), saved when playback pauses or the room empties. */
   @column()
   declare lastPosition: number | null

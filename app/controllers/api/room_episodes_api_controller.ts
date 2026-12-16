@@ -6,7 +6,8 @@ import db from '@adonisjs/lucid/services/db'
 import Room from '#models/room'
 import RoomEpisode from '#models/room_episode'
 import type User from '#models/user'
-import { apiUser, findRoomForUser, isRoomHost } from '#services/access'
+import { apiUser, findRoomForUser } from '#services/access'
+import { canDo, type RoomAction } from '#services/room_permissions'
 import { videoExtensions, videoSizeLimit } from '#services/upload_limits'
 import { startUrlDownload } from '#services/video_downloader'
 import { removeVideoFile } from '#services/video_store'
@@ -189,11 +190,12 @@ export default class RoomEpisodesApiController {
     return { user, room }
   }
 
-  private async loadManaged(ctx: Ctx): Promise<{ user: User; room: Room } | null> {
+  /** The room, when the caller may do [action] in it (the creator, or a member the creator allowed). */
+  private async loadManaged(ctx: Ctx, action: RoomAction): Promise<{ user: User; room: Room } | null> {
     const found = await this.load(ctx)
     if (!found) return null
-    if (!(await isRoomHost(found.user, found.room))) {
-      fail(ctx, 403, 'not_room_manager')
+    if (!(await canDo(found.user, found.room, action))) {
+      fail(ctx, 403, 'no_permission')
       return null
     }
     return found
@@ -224,7 +226,7 @@ export default class RoomEpisodesApiController {
    * `jobId` on GET /api/rooms/download/:jobId — `episodeId` is set when done).
    */
   async store(ctx: Ctx) {
-    const found = await this.loadManaged(ctx)
+    const found = await this.loadManaged(ctx, 'add')
     if (!found) return
     const { room } = found
     if (!SERIES_ROOM_TYPES.includes(room.roomType)) return fail(ctx, 422, 'episodes_not_supported')
@@ -312,7 +314,7 @@ export default class RoomEpisodesApiController {
 
   /** PATCH /api/rooms/:slug/episodes/:id { title?, position? } */
   async update(ctx: Ctx) {
-    const found = await this.loadManaged(ctx)
+    const found = await this.loadManaged(ctx, 'edit')
     if (!found) return
     const { room } = found
     const episode = await this.episodeOf(room, ctx.params.id)
@@ -354,7 +356,7 @@ export default class RoomEpisodesApiController {
 
   /** DELETE /api/rooms/:slug/episodes/:id — the row and its files; never the current one. */
   async destroy(ctx: Ctx) {
-    const found = await this.loadManaged(ctx)
+    const found = await this.loadManaged(ctx, 'edit')
     if (!found) return
     const { room } = found
     const result = await withRoomLock(room.id, async () => {
@@ -379,7 +381,7 @@ export default class RoomEpisodesApiController {
     const found = await this.load(ctx)
     if (!found) return
     const { user, room } = found
-    if (room.hostOnly && !(await isRoomHost(user, room))) {
+    if (!(await canDo(user, room, 'control'))) {
       return fail(ctx, 403, 'host_only')
     }
 
@@ -411,7 +413,7 @@ export default class RoomEpisodesApiController {
    *   `empty` — the host can add a new video, viewers reload.
    */
   async destroyVideo(ctx: Ctx) {
-    const found = await this.loadManaged(ctx)
+    const found = await this.loadManaged(ctx, 'edit')
     if (!found) return
     const { room } = found
     const wanted = ctx.request.input('episodeId')

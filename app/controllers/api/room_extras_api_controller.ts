@@ -8,6 +8,7 @@ import type Room from '#models/room'
 import { apiUser, findRoomForUser, isRoomHost } from '#services/access'
 import { io, refreshRoomHost } from '#start/socket'
 import { listRoomEvents } from '#services/room_events'
+import { ROOM_ACTIONS, readPermissions, setHostOnly, writePermissions } from '#services/room_permissions'
 
 const QUICK_MAX_ITEMS = 100
 const QUICK_MAX_LENGTH = 200
@@ -128,7 +129,7 @@ export default class RoomExtrasApiController {
     if ('hostOnly' in body) {
       const hostOnly = body.hostOnly === true || body.hostOnly === 'true'
       hostChanged = hostOnly !== room.hostOnly
-      room.hostOnly = hostOnly
+      if (hostChanged) setHostOnly(room, hostOnly)
     }
     if ('startsAt' in body) {
       if (body.startsAt === null || body.startsAt === '') {
@@ -150,6 +151,76 @@ export default class RoomExtrasApiController {
       success: true,
       data: { hostOnly: room.hostOnly, startsAt: room.startsAt ? room.startsAt.toISO() : null },
     })
+  }
+
+  /**
+   * GET /api/rooms/:slug/permissions — room creator only. The group's members
+   * with what each may do (`custom` = their own set, else "all members").
+   */
+  async permissionsShow(ctx: HttpContext) {
+    const found = await this.managedRoom(ctx)
+    if (!found) return
+    return ctx.response.json({ success: true, data: await this.permissionsData(found.room) })
+  }
+
+  /**
+   * PUT /api/rooms/:slug/permissions { all: {control, add, edit, subtitles},
+   * users: { "<id>": {...} } } — room creator only. Every member in the room
+   * is told at once (`room_host`).
+   */
+  async permissionsUpdate(ctx: HttpContext) {
+    const found = await this.managedRoom(ctx)
+    if (!found) return
+    const { room } = found
+    const memberIds = (await this.groupMembers(room)).map((m) => m.userId)
+    writePermissions(room, ctx.request.body(), memberIds)
+    await room.save()
+    await refreshRoomHost(room.slug)
+    return ctx.response.json({ success: true, data: await this.permissionsData(room) })
+  }
+
+  /** The room when the caller is its creator; otherwise answers 401/404/403 and returns null. */
+  private async managedRoom(ctx: HttpContext): Promise<{ room: Room } | null> {
+    const user = apiUser(ctx)
+    if (!user) {
+      ctx.response.status(401).json({ success: false, message: 'unauthenticated' })
+      return null
+    }
+    const room = await findRoomForUser(String(ctx.params.slug), user)
+    if (!room) {
+      ctx.response.status(404).json({ success: false, message: 'room_not_found' })
+      return null
+    }
+    if (!(await isRoomHost(user, room))) {
+      ctx.response.status(403).json({ success: false, message: 'not_room_manager' })
+      return null
+    }
+    return { room }
+  }
+
+  private async groupMembers(room: Room) {
+    if (room.groupId === null) return []
+    return GroupMember.query().where('group_id', room.groupId).preload('user').orderBy('id', 'asc')
+  }
+
+  private async permissionsData(room: Room) {
+    const perms = readPermissions(room)
+    // The host is not listed: the creator, or the group owner in old rooms
+    // with no recorded creator (same rule as `isRoomHost`).
+    const isHost = (m: GroupMember) => (room.createdBy ? m.userId === room.createdBy : m.role === 'owner')
+    const members = (await this.groupMembers(room))
+      .filter((m) => m.user && !isHost(m))
+      .map((m) => {
+        const own = perms.users[String(m.userId)]
+        return {
+          id: m.user.id,
+          name: m.user.displayName,
+          avatarUrl: m.user.avatarUrl,
+          custom: !!own,
+          permissions: own ?? perms.all,
+        }
+      })
+    return { actions: ROOM_ACTIONS, all: perms.all, members }
   }
 
   /**

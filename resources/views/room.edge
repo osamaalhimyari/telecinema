@@ -4,7 +4,7 @@
   <head>
     @include('partials/page_head')
     <title>{{ room.name }} — TeleCinema</title>
-    <link rel="stylesheet" href="/css/room.css?v=10" />
+    <link rel="stylesheet" href="/css/room.css?v=13" />
     <link rel="stylesheet" href="/css/room_memes.css?v=2" />
     <link rel="stylesheet" href="/css/room_downloads.css?v=3" />
     <link rel="stylesheet" href="/css/room_extras.css?v=2" />
@@ -15,7 +15,7 @@
 
     <div class="room-topbar">
       <a class="room-back" href="{{ room.groupId ? '/group/' + room.groupId : '/' }}">{{ icon(dir === 'rtl' ? 'chevron-right' : 'chevron-left') }} {{ t('app.roomsTab') }}</a>
-      <h1 class="room-title"><span id="roomTitle">{{ room.name }}</span><span class="room-episode" id="roomEpisode" hidden></span></h1>
+      <h1 class="room-title"><span id="roomTitle">{{ room.name }}</span><span class="room-episode" id="roomEpisode" hidden><bdi id="roomEpisodeText"></bdi></span></h1>
       <div class="presence-area" id="presenceArea">
         <button class="room-presence-btn" id="presenceBtn" type="button" title="{{ t('app.viewersTab') }}">
           <span class="presence-avatars" id="presenceAvatars"></span>
@@ -69,8 +69,9 @@
           <button class="room-delete-btn" id="replaceLocalBtn" type="button" title="{{ t('room.replaceLocalHint') }}">{{ t('app.replaceLocalFile') }}</button>
         @end
         <button class="room-delete-btn" id="editBtn" type="button">{{ t('room.edit') }}</button>
-        @if(isHost && room.roomType !== 'empty' && room.roomType !== 'tv')
-          <button class="room-delete-btn" id="deleteVideoBtn" type="button">{{ t('room.deleteVideo') }}</button>
+        {{-- Shown by room.js to members allowed to edit videos (the "edit" privilege). --}}
+        @if(room.roomType !== 'empty' && room.roomType !== 'tv')
+          <button class="room-delete-btn" id="deleteVideoBtn" type="button" {{ isHost ? '' : 'hidden' }}>{{ t('room.deleteVideo') }}</button>
         @end
         <button class="room-delete-btn" id="deleteBtn" type="button">{{ t('app.delete') }}</button>
         <button class="room-delete-btn room-icon-btn" type="button" data-set-lang="{{ lang === 'ar' ? 'en' : 'ar' }}" title="{{ t('app.language') }}">{{ lang === 'ar' ? 'EN' : 'ع' }}</button>
@@ -171,15 +172,13 @@
               <span>{{ t('app.streamFailed') }}</span>
             </div>
           @elseif(room.roomType === 'empty')
-            {{-- Created before it had a video: the host adds it (room_empty.js). --}}
+            {{-- Created before it had a video: whoever may add videos adds it
+                 (room_empty.js); room.js shows the button or the waiting text. --}}
             <video id="video" class="player-video" preload="none" playsinline></video>
             <div class="player-notice player-notice--empty">
               <strong>{{ t('room.emptyTitle') }}</strong>
-              @if(isHost)
-                <button class="btn btn--primary" type="button" id="addVideoBtn">{{ icon('plus') }} {{ t('room.addVideo') }}</button>
-              @else
-                <span>{{ t('room.emptyWaiting') }}</span>
-              @end
+              <button class="btn btn--primary" type="button" id="addVideoBtn" {{ isHost ? '' : 'hidden' }}>{{ icon('plus') }} {{ t('room.addVideo') }}</button>
+              <span id="emptyWaiting" {{ isHost ? 'hidden' : '' }}>{{ t('room.emptyWaiting') }}</span>
             </div>
           @elseif(room.roomType === 'local')
             {{-- "Play locally" rooms: each viewer plays their own copy of the
@@ -561,9 +560,12 @@
           <span class="shortcut-key">{{ icon('arrow-right') }}</span><span class="shortcut-desc">{{ t('room.scFwd10') }}</span>
           <span class="shortcut-key">{{ icon('arrow-up') }}</span><span class="shortcut-desc">{{ t('room.scFwd60') }}</span>
           <span class="shortcut-key">{{ icon('arrow-down') }}</span><span class="shortcut-desc">{{ t('room.scBack60') }}</span>
+          <span class="shortcut-key">N</span><span class="shortcut-desc">{{ t('room.nextEpisode') }}</span>
+          <span class="shortcut-key">P</span><span class="shortcut-desc">{{ t('room.prevEpisode') }}</span>
           <span class="shortcut-key">F</span><span class="shortcut-desc">{{ t('app.fullscreen') }}</span>
           <span class="shortcut-key">M</span><span class="shortcut-desc">{{ t('app.holdToTalk') }}</span>
           <span class="shortcut-key">D</span><span class="shortcut-desc">{{ t('app.draw') }}</span>
+          <span class="shortcut-key">H</span><span class="shortcut-desc">{{ t('room.subToggle') }}</span>
           <span class="shortcut-key">C</span><span class="shortcut-desc">{{ t('room.toggleChat') }}</span>
           <span class="shortcut-key">Enter</span><span class="shortcut-desc">{{ t('room.scEnter') }}</span>
           <span class="shortcut-key">Esc</span><span class="shortcut-desc">{{ t('room.scEsc') }}</span>
@@ -635,10 +637,24 @@
 
     {{-- Subtitle modal — search OpenSubtitles by IMDb id (season/episode
          parsed from the room name or the magnet) or by name, or upload an
-         .srt/.vtt. Either path stores the file on the room for everyone. --}}
+         .srt/.vtt. "For everyone" (the "subtitles" privilege) stores the file
+         on the room; "For me only" shows it on this device only (room.js). --}}
     <div class="modal" id="subtitleModal" aria-hidden="true">
       <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="subtitleModalTitle">
         <h2 class="modal-title" id="subtitleModalTitle">{{ t('room.subtitles') }}</h2>
+
+        <div class="sub-current">
+          <span class="sub-current-label" id="subtitleCurrent" dir="auto"></span>
+          <span class="sub-current-actions">
+            <button class="btn-ghost" id="subtitleUseGeneral" type="button" hidden>{{ t('room.subUseGeneral') }}</button>
+            <button class="btn-ghost" id="subtitleDownload" type="button" hidden>{{ icon('download') }} {{ t('room.subDownload') }}</button>
+          </span>
+        </div>
+
+        <div class="chips sub-scope" id="subtitleScope" role="group" aria-label="{{ t('room.subtitles') }}">
+          <button class="chip is-active" type="button" data-sub-scope="me">{{ t('room.subForMe') }}</button>
+          <button class="chip" type="button" data-sub-scope="all" hidden>{{ t('room.subForAll') }}</button>
+        </div>
 
         <div class="sub-section">
           <div class="sub-section-title">{{ t('app.downloadSubtitle') }}</div>
@@ -681,9 +697,29 @@
     <div class="modal" id="subtitleSettingsModal" aria-hidden="true">
       <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="subtitleSettingsTitle">
         <h2 class="modal-title" id="subtitleSettingsTitle">{{ t('app.subtitleSettings') }}</h2>
-        <p class="modal-text">{{ t('room.appliesToAll') }}</p>
+        <p class="modal-text" id="subtitleSettingsScope">{{ t('room.appliesToAll') }}</p>
 
         <div class="sub-preview"><span class="subtitle-text" id="subtitlePreviewText">AaBb — أبجد</span></div>
+
+        {{-- This device only (room.js): show / hide, and the background behind the text. --}}
+        <div class="sub-setting sub-setting--row">
+          <div class="sub-setting-head">
+            <span class="field-label" id="subtitleVisibleLabel">{{ t('room.subShow') }}</span>
+            <span class="muted sub-setting-note">{{ t('room.subThisDevice') }}</span>
+          </div>
+          <button class="switch" type="button" role="switch" id="subtitleVisibleSwitch" aria-checked="true" aria-labelledby="subtitleVisibleLabel"></button>
+        </div>
+        <div class="sub-setting">
+          <div class="sub-setting-head">
+            <span class="field-label" id="subtitleBgLabel">{{ t('room.subBackground') }}</span>
+            <span class="muted sub-setting-note">{{ t('room.subThisDevice') }}</span>
+          </div>
+          <div class="chips" id="subtitleBgChoice" role="group" aria-labelledby="subtitleBgLabel">
+            <button class="chip" type="button" data-sub-bg="none" aria-pressed="false">{{ t('room.subBgNone') }}</button>
+            <button class="chip" type="button" data-sub-bg="dim" aria-pressed="false">{{ t('room.subBgDim') }}</button>
+            <button class="chip" type="button" data-sub-bg="solid" aria-pressed="false">{{ t('room.subBgSolid') }}</button>
+          </div>
+        </div>
 
         <div class="sub-setting">
           <div class="sub-setting-head">
@@ -784,8 +820,9 @@
       </dialog>
     @end
 
-    @if(isHost && room.roomType !== 'empty' && room.roomType !== 'tv')
-      {{-- Delete the video but keep the room; a series room picks the episode (room_video_delete.js). --}}
+    @if(room.roomType !== 'empty' && room.roomType !== 'tv')
+      {{-- Delete the video but keep the room; a series room picks the episode (room_video_delete.js).
+           Opened only by members with the "edit" privilege. --}}
       <dialog class="sheet room-sheet" id="deleteVideoSheet">
         <div class="sheet-head">
           <h2>{{ t('room.deleteVideo') }}</h2>
@@ -803,8 +840,8 @@
       </dialog>
     @end
 
-    @if(room.roomType === 'empty' && isHost)
-      {{-- Empty room: the host adds the video (room_empty.js). --}}
+    @if(room.roomType === 'empty')
+      {{-- Empty room: whoever may add videos adds it (room_empty.js). --}}
       <dialog class="sheet room-sheet" id="addVideoSheet">
         <div class="sheet-head">
           <h2>{{ t('room.addVideo') }}</h2>
@@ -864,7 +901,7 @@
       </div>
     </dialog>
 
-    {{-- Room settings (the host = room creator): host-only playback, watch time. --}}
+    {{-- Room settings (the host = room creator): members' privileges, watch time. --}}
     <dialog class="sheet room-sheet" id="roomSettingsSheet">
       <div class="sheet-head">
         <h2>{{ t('room.roomSettings') }}</h2>
@@ -873,10 +910,10 @@
       <div class="sheet-body">
         <div class="room-setting">
           <div class="list-row-main">
-            <div class="list-row-title" id="hostOnlyLabel">{{ icon('lock') }} {{ t('room.hostOnly') }}</div>
-            <p class="muted">{{ t('room.hostOnlyHint') }}</p>
+            <div class="list-row-title">{{ icon('lock') }} {{ t('room.privileges') }}</div>
+            <p class="muted">{{ t('room.privilegesHint') }}</p>
           </div>
-          <button class="switch" type="button" role="switch" id="hostOnlySwitch" aria-checked="false" aria-labelledby="hostOnlyLabel"></button>
+          <button class="btn" type="button" id="privilegesBtn">{{ t('room.privilegesOpen') }}</button>
         </div>
         <div class="room-setting room-setting--stack">
           <label class="list-row-title" for="startsAtInput">{{ icon('clock') }} {{ t('room.watchTime') }}</label>
@@ -888,6 +925,36 @@
           </div>
         </div>
         <p class="form-error" id="roomSettingsError" hidden></p>
+      </div>
+    </dialog>
+
+    {{-- Members' privileges (the room creator): what each member may do (room.js). --}}
+    <dialog class="sheet room-sheet perm-sheet" id="privilegesSheet">
+      <div class="sheet-head">
+        <h2>{{ t('room.privileges') }}</h2>
+        <button class="btn btn--small" type="button" data-close aria-label="{{ t('app.close') }}" title="{{ t('app.close') }}">{{ icon('x') }}</button>
+      </div>
+      <div class="sheet-body">
+        <p class="muted">{{ t('room.privilegesTableHint') }}</p>
+        <div class="perm-table-wrap">
+          <table class="perm-table">
+            <thead>
+              <tr>
+                <th scope="col">{{ t('room.permMember') }}</th>
+                <th scope="col">{{ t('room.permControl') }}</th>
+                <th scope="col">{{ t('room.permAdd') }}</th>
+                <th scope="col">{{ t('room.permEdit') }}</th>
+                <th scope="col">{{ t('room.permSubtitles') }}</th>
+              </tr>
+            </thead>
+            <tbody id="privilegesBody"></tbody>
+          </table>
+        </div>
+        <p class="form-error" id="privilegesError" hidden></p>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn" type="button" data-close>{{ t('app.cancel') }}</button>
+        <button class="btn btn--primary" type="button" id="privilegesSave">{{ t('app.save') }}</button>
       </div>
     </dialog>
 
@@ -919,16 +986,14 @@
       @end
       <script src="/js/room_stream.js?v=1"></script>
     @end
-    <script src="/js/room.js?v=47"></script>
+    <script src="/js/room.js?v=50"></script>
     @if(room.roomType === 'empty')
-      @if(isHost)
-        <link rel="stylesheet" href="/css/browse.css?v=4" />
-        <script src="/js/catalog.js?v=8"></script>
-      @end
+      <link rel="stylesheet" href="/css/browse.css?v=4" />
+      <script src="/js/catalog.js?v=8"></script>
       <script src="/js/room_empty.js?v=3"></script>
     @end
-    @if(isHost && room.roomType !== 'empty' && room.roomType !== 'tv')
-      <script src="/js/room_video_delete.js?v=2"></script>
+    @if(room.roomType !== 'empty' && room.roomType !== 'tv')
+      <script src="/js/room_video_delete.js?v=3"></script>
     @end
     <script src="/js/room_reactions.js?v=3"></script>
     <script src="/js/room_bookmarks.js?v=3"></script>

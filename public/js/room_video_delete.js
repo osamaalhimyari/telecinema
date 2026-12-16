@@ -1,5 +1,6 @@
 /*
- * Host: delete the room's video but keep the room. DELETE /api/rooms/:slug/video.
+ * Delete the room's video but keep the room (the host, or a member with the
+ * "edit" privilege; room.js shows the button). DELETE /api/rooms/:slug/video.
  * A series room lists its episodes to choose from; the one playing moves the
  * room to the next episode, the last one makes the room empty (everyone then
  * reloads into "No video yet").

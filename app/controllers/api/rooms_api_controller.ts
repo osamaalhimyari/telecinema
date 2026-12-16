@@ -7,7 +7,8 @@ import Group from '#models/group'
 import { createRoomValidator } from '#validators/room'
 import { moveRoomValidator } from '#validators/group'
 import { getViewerCount, io, broadcastVoiceMessage, setRoomGroup, roomMoved, roomVideoReady } from '#start/socket'
-import { canManageRoom, findRoomForUser, isMember, isRoomHost, userGroupIds, apiUser } from '#services/access'
+import { canManageRoom, findRoomForUser, isMember, userGroupIds, apiUser } from '#services/access'
+import { canDo } from '#services/room_permissions'
 import { releaseRoomSource, removeRoom, unlinkSubtitleIfUnused } from '#services/room_remover'
 import { videoSizeLimit, videoExtensions, subtitleSizeLimit, voiceSizeLimit } from '#services/upload_limits'
 import { directVideoUrl } from '#services/drive_link'
@@ -688,6 +689,9 @@ export default class RoomsApiController {
     const { request, response } = ctx
     const room = await findRoomForUser(ctx.params.slug, this.user(ctx))
     if (!room) return roomNotFound(response)
+    if (!(await canDo(this.user(ctx), room, 'subtitles'))) {
+      return response.status(403).json({ success: false, message: 'no_permission' })
+    }
 
     const subtitle = request.file('subtitle', {
       size: await subtitleSizeLimit(),
@@ -799,10 +803,12 @@ export default class RoomsApiController {
     if (!user) return fail('unauthenticated', 401)
     const room = await findRoomForUser(ctx.params.slug, user)
     if (!room) return roomNotFound(response)
-    if (!(await isRoomHost(user, room))) return fail('not_room_manager', 403)
+    if (!(await canDo(user, room, 'add'))) return fail('no_permission', 403)
     // A room that already has a video is only changed when asked to.
     const replace = request.input('replace') === true || request.input('replace') === 'true'
     if (room.roomType !== 'empty' && !replace) return fail('room_has_video')
+    // Replacing deletes the old video, so it also needs the `edit` privilege.
+    if (room.roomType !== 'empty' && !(await canDo(user, room, 'edit'))) return fail('no_permission', 403)
     if (room.roomType === 'tv' || room.roomType === 'external') return fail('room_has_video')
 
     const roomId = room.id
