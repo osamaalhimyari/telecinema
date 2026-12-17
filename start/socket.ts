@@ -26,6 +26,7 @@ import User from '#models/user'
 import { authEnforced, isMember, userGroupIds } from '#services/access'
 import { memberActions, readPermissions, type RoomAction, type RoomPermissions } from '#services/room_permissions'
 import { getSettingSync } from '#services/app_settings'
+import { cameraListPayload, endCamera, registerCameraHandlers } from '#services/room_cameras'
 import {
   clearRoomEvents,
   forgetRoomEvents,
@@ -783,6 +784,7 @@ function leaveCurrentRoom(server: Server, socket: Socket): void {
   /* Close any in-flight voice burst for listeners. */
   socket.to(slug).emit('voice_end', { id: socket.id })
   endLiveTalk(socket, slug)
+  endCamera(server, socket, slug)
   /* Drop any lingering "is writing…" bubble this socket left behind. */
   socket.to(slug).emit('typing', { id: socket.id, name: '', typing: false })
 
@@ -811,6 +813,8 @@ function leaveCurrentRoom(server: Server, socket: Socket): void {
  * Wires up all event handlers for a freshly connected socket.
  */
 function registerHandlers(server: Server, socket: Socket) {
+  registerCameraHandlers(server, socket)
+
   /**
    * A home-page client subscribing to live viewer counts.
    */
@@ -913,6 +917,9 @@ function registerHandlers(server: Server, socket: Socket) {
 
     /* Open live mics, so a late joiner hears the talk already in progress. */
     socket.emit('live_talkers', { items: liveTalkersList(slug) })
+
+    /* Cameras now on, and whether cameras are allowed on this site. */
+    socket.emit('cam_list', cameraListPayload(slug))
 
     /* A running ready check. */
     const ready = readyPayload(slug)
@@ -1553,6 +1560,7 @@ function registerHandlers(server: Server, socket: Socket) {
      */
     socket.to(slug).emit('voice_end', { id: socket.id })
     endLiveTalk(socket, slug)
+    endCamera(server, socket, slug)
     liveRate.delete(socket.id)
     /* Clear any "is writing…" bubble so a disconnect mid-typing doesn't stick. */
     socket.to(slug).emit('typing', { id: socket.id, name: '', typing: false })

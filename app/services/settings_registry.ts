@@ -221,6 +221,16 @@ export const SETTINGS_REGISTRY: SettingSection[] = [
     ],
   },
   {
+    key: 'camera',
+    title: 'Room cameras',
+    description: 'Members can open their camera in a room (app). The video goes through this server, about 0.2 Mbit/s per camera, only to viewers who show it.',
+    toggle: 'enabled',
+    fields: [
+      { key: 'enabled', label: 'Enabled', type: 'bool', default: true },
+      { key: 'max_cameras', label: 'Most cameras at once in a room', type: 'number', default: 4, min: 1, max: 8 },
+    ],
+  },
+  {
     key: 'notifications',
     title: 'Notifications',
     description: 'Push notifications (Firebase Cloud Messaging): a new room in a group, and invites to watch.',
