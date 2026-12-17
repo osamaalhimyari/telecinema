@@ -26,6 +26,10 @@ export default class DeviceToken extends BaseModel {
   @column()
   declare lang: string
 
+  /** The app draws invites itself, with answer buttons (newer Android versions). */
+  @column({ consume: (v) => !!v })
+  declare actions: boolean
+
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
 

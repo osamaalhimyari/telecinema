@@ -8,7 +8,7 @@ import Room from '#models/room'
 import User from '#models/user'
 import Group from '#models/group'
 import { authEnforced, canManageRoom, findRoomForUser, isMember, isRoomHost, userGroupIds } from '#services/access'
-import { canDo } from '#services/room_permissions'
+import { canDeleteRoom, canDo } from '#services/room_permissions'
 import { removeRoom, unlinkSubtitleIfUnused } from '#services/room_remover'
 import { directVideoUrl } from '#services/drive_link'
 import { resolveTelegramPost, isTelegramUrl, TelegramError } from '#services/telegram_resolver'
@@ -669,10 +669,9 @@ export default class RoomsController {
      * A protected room can only be torn down by someone who knows its
      * password.
      */
-    /* Only the room's creator or its group owner may delete it. */
-    const user = webUser(auth)
-    if (user && !(await canManageRoom(user, room))) {
-      session.flash('error', 'Only the room creator or the group owner can delete this room.')
+    /* The room's creator, its group owner, or a member allowed to delete it. */
+    if (!(await canDeleteRoom(webUser(auth), room))) {
+      session.flash('error', "The room creator hasn't allowed you to delete this room.")
       return response.redirect().back()
     }
 

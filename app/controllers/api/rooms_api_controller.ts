@@ -8,7 +8,7 @@ import { createRoomValidator } from '#validators/room'
 import { moveRoomValidator } from '#validators/group'
 import { getViewerCount, io, broadcastVoiceMessage, setRoomGroup, roomMoved, roomVideoReady } from '#start/socket'
 import { canManageRoom, findRoomForUser, isMember, userGroupIds, apiUser } from '#services/access'
-import { canDo } from '#services/room_permissions'
+import { canDeleteRoom, canDo } from '#services/room_permissions'
 import { releaseRoomSource, removeRoom, unlinkSubtitleIfUnused } from '#services/room_remover'
 import { videoSizeLimit, videoExtensions, subtitleSizeLimit, voiceSizeLimit } from '#services/upload_limits'
 import { directVideoUrl } from '#services/drive_link'
@@ -659,9 +659,9 @@ export default class RoomsApiController {
     const room = await findRoomForUser(ctx.params.slug, user)
     if (!room) return roomNotFound(response)
 
-    // Only the room's creator or its group owner may delete it.
-    if (user && !(await canManageRoom(user, room))) {
-      return response.status(403).json({ success: false, message: 'not_room_manager' })
+    // The room's creator, its group owner, or a member allowed to delete it.
+    if (!(await canDeleteRoom(user, room))) {
+      return response.status(403).json({ success: false, message: 'no_permission' })
     }
 
     if (room.passwordHash) {

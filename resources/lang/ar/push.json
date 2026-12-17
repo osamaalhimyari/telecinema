@@ -2,6 +2,8 @@
   "roomCreatedBy": "{user} أنشأ غرفة في {group}",
   "roomCreated": "غرفة جديدة في {group}",
   "invite": "{user} يدعوك للمشاهدة",
+  "answerSaved": "ردك: {answer}",
+  "answerFailed": "لم يتم إرسال ردك. افتح الغرفة للرد.",
   "notifications": "الإشعارات",
   "blocked": "الإشعارات محظورة لهذا الموقع من إعدادات المتصفح.",
   "unavailable": "الإشعارات غير متاحة بعد.",

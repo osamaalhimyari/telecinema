@@ -210,7 +210,7 @@ async function hostInfo(slug: string, fresh = false): Promise<HostInfo> {
   }
   const permissions = room
     ? readPermissions(room)
-    : { all: { control: false, add: false, edit: false, subtitles: false }, users: {} }
+    : { all: { control: false, add: false, edit: false, subtitles: false, delete: false }, users: {} }
   const info = { hostOnly: !!room?.hostOnly, hosts, permissions }
   roomHosts.set(slug, info)
   return info

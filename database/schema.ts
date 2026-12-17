@@ -92,8 +92,10 @@ export class AuthAccessTokenSchema extends BaseModel {
 }
 
 export class DeviceTokenSchema extends BaseModel {
-  static $columns = ['createdAt', 'id', 'lang', 'platform', 'token', 'updatedAt', 'userId'] as const
+  static $columns = ['actions', 'createdAt', 'id', 'lang', 'platform', 'token', 'updatedAt', 'userId'] as const
   $columns = DeviceTokenSchema.$columns
+  @column()
+  declare actions: boolean
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
   @column({ isPrimary: true })
@@ -312,12 +314,16 @@ export class RoomEventSchema extends BaseModel {
 }
 
 export class RoomRsvpSchema extends BaseModel {
-  static $columns = ['answer', 'id', 'roomId', 'updatedAt', 'userId'] as const
+  static $columns = ['answer', 'id', 'invited', 'note', 'roomId', 'updatedAt', 'userId'] as const
   $columns = RoomRsvpSchema.$columns
   @column()
   declare answer: string
   @column({ isPrimary: true })
   declare id: number
+  @column()
+  declare invited: boolean
+  @column()
+  declare note: string | null
   @column()
   declare roomId: number
   @column.dateTime({ autoCreate: true, autoUpdate: true })

@@ -1,6 +1,6 @@
 import type Room from '#models/room'
 import type User from '#models/user'
-import { isRoomHost } from '#services/access'
+import { canManageRoom, isRoomHost } from '#services/access'
 
 /*
 |--------------------------------------------------------------------------
@@ -14,13 +14,14 @@ import { isRoomHost } from '#services/access'
 |   add       — add videos and episodes (also a video to an empty room)
 |   edit      — rename / delete episodes, delete the room's video
 |   subtitles — change the room's general subtitle and its settings
+|   delete    — delete the whole room (the group owner always may too)
 |
 | `all.control` is kept in `rooms.host_only` (inverted) so app versions that
 | only know the host-only switch keep working; the rest is JSON in
 | `rooms.member_permissions`.
 */
 
-export const ROOM_ACTIONS = ['control', 'add', 'edit', 'subtitles'] as const
+export const ROOM_ACTIONS = ['control', 'add', 'edit', 'subtitles', 'delete'] as const
 export type RoomAction = (typeof ROOM_ACTIONS)[number]
 export type ActionSet = Record<RoomAction, boolean>
 
@@ -46,10 +47,10 @@ function fill(src: Partial<ActionSet> | undefined, base: ActionSet): ActionSet {
   return out
 }
 
-/** The room's privileges with defaults filled in (members: playback and general subtitle on, add/edit off). */
+/** The room's privileges with defaults filled in (members: playback and general subtitle on, add/edit/delete off). */
 export function readPermissions(room: Room): RoomPermissions {
   const stored = parse(room.memberPermissions)
-  const all = fill(stored.all, { control: true, add: false, edit: false, subtitles: true })
+  const all = fill(stored.all, { control: true, add: false, edit: false, subtitles: true, delete: false })
   all.control = !room.hostOnly
   const users: Record<string, ActionSet> = {}
   for (const [id, set] of Object.entries(stored.users ?? {})) {
@@ -74,6 +75,15 @@ export async function canDo(user: User | null, room: Room, action: RoomAction): 
 }
 
 /**
+ * May [user] delete the whole room: its creator, the group owner, or a member
+ * with the `delete` privilege. No user (legacy open mode): anyone, as before.
+ */
+export async function canDeleteRoom(user: User | null, room: Room): Promise<boolean> {
+  if (!user) return true
+  return (await canManageRoom(user, room)) || (await canDo(user, room, 'delete'))
+}
+
+/**
  * The old host-only switch (app versions without the privileges screen): sets
  * playback for "all members" and for every member with their own set.
  */
@@ -88,7 +98,9 @@ export function setHostOnly(room: Room, hostOnly: boolean): void {
 /**
  * Stores privileges from a request body `{ all, users }`. Only ids in
  * [memberIds] are kept, and a member whose set equals `all` is dropped (they
- * simply follow "all members"). Sets `hostOnly` from `all.control`.
+ * simply follow "all members"). An action missing from a member's set (an app
+ * version that doesn't know it) keeps its stored value. Sets `hostOnly` from
+ * `all.control`.
  */
 export function writePermissions(room: Room, body: unknown, memberIds: number[]): RoomPermissions {
   const input = (body && typeof body === 'object' ? body : {}) as { all?: unknown; users?: unknown }
@@ -99,7 +111,7 @@ export function writePermissions(room: Room, body: unknown, memberIds: number[])
   const rawUsers = input.users && typeof input.users === 'object' ? (input.users as Record<string, unknown>) : {}
   for (const [id, set] of Object.entries(rawUsers)) {
     if (!allowed.has(id) || !set || typeof set !== 'object') continue
-    const full = fill(set as Partial<ActionSet>, all)
+    const full = fill(set as Partial<ActionSet>, { ...all, ...current.users[id] })
     if (ROOM_ACTIONS.some((a) => full[a] !== all[a])) users[id] = full
   }
   room.hostOnly = !all.control

@@ -9,6 +9,7 @@ import User from '#models/user'
 import { getSetting } from '#services/app_settings'
 import { publicBaseUrl } from '#services/access'
 import { normalizeLang, translator } from '#services/i18n'
+import { markInvited } from '#services/room_rsvp'
 
 /**
  * Push notifications through Firebase Cloud Messaging (HTTP v1).
@@ -85,7 +86,12 @@ export interface PushOptions {
   link: string
   /** Extra string values delivered to the app. */
   data?: Record<string, string>
+  /** An invite that can be answered from the notification: the button texts. */
+  invite?: (lang: 'en' | 'ar') => InviteTexts
 }
+
+/** Texts the app draws an invite notification with (see `buildInvite`). */
+export type InviteTexts = Record<'coming' | 'declined' | 'note' | 'noteHint' | 'saved' | 'failed', string>
 
 export interface PushResult {
   status: PushStatus
@@ -128,11 +134,13 @@ export async function sendToUsers(
   const gone: number[] = []
 
   const sendOne = async (device: DeviceToken) => {
-    const message = buildMessage(
-      { token: device.token },
-      texts[normalizeLang(userLang.get(device.userId) || device.lang)],
-      options
-    )
+    const lang = normalizeLang(userLang.get(device.userId) || device.lang)
+    const target = { token: device.token }
+    const invite = options.invite?.(lang)
+    const message =
+      invite && device.actions
+        ? buildInvite(target, texts[lang], options, invite)
+        : buildMessage(target, texts[lang], options, invite)
     try {
       const res = await fetch(url, {
         method: 'POST',
@@ -163,8 +171,14 @@ export async function sendToUsers(
 /**
  * One FCM v1 message for a target (`{token}` or `{topic}`): title, body,
  * image (Android, iOS, web), the `rooms` channel, and the data the app reads.
+ * With `invite`, browsers show the two answer buttons (public/push-sw.js).
  */
-function buildMessage(target: { token: string } | { topic: string }, text: PushText, options: PushOptions) {
+function buildMessage(
+  target: { token: string } | { topic: string },
+  text: PushText,
+  options: PushOptions,
+  invite?: InviteTexts
+) {
   const image = options.image || undefined
   return {
     ...target,
@@ -180,10 +194,41 @@ function buildMessage(target: { token: string } | { topic: string }, text: PushT
     },
     webpush: {
       headers: { Urgency: 'high' },
-      notification: { icon: `${publicBaseUrl()}/icon.png`, ...(image ? { image } : {}) },
+      notification: {
+        icon: `${publicBaseUrl()}/icon.png`,
+        ...(image ? { image } : {}),
+        ...(invite
+          ? {
+              actions: [
+                { action: 'coming', title: invite.coming },
+                { action: 'declined', title: invite.declined },
+              ],
+            }
+          : {}),
+      },
       // Firebase rejects a web link that is not https (a local APP_URL).
       ...(/^https:\/\//i.test(options.link) ? { fcm_options: { link: options.link } } : {}),
     },
+  }
+}
+
+/**
+ * An invite for an app that draws it itself: data only, because Android gives
+ * a notification shown by Firebase no buttons. The app adds the answer buttons
+ * and the note field with the texts sent here.
+ */
+function buildInvite(target: { token: string }, text: PushText, options: PushOptions, invite: InviteTexts) {
+  return {
+    ...target,
+    data: {
+      ...options.data,
+      ...invite,
+      title: text.title,
+      body: text.body,
+      ...(options.image ? { image: options.image } : {}),
+      link: options.link,
+    },
+    android: { priority: 'HIGH' },
   }
 }
 
@@ -326,20 +371,37 @@ export async function notifyRoomCreated(room: Room): Promise<void> {
 
 /**
  * `sender` invites members of the room's group to come and watch: everyone
- * else (`userIds` null) or only the listed members.
+ * else (`userIds` null) or only the listed members. They are listed in the
+ * room as waiting for an answer, also when no notification can be sent.
  */
 export async function inviteToRoom(room: Room, sender: User, userIds: number[] | null): Promise<PushResult> {
   if (!room.groupId) return { status: 'ok', sent: 0, devices: 0 }
   // Inviting one person reaches them even if they muted the group.
   const members = await memberIds(room.groupId, sender.id, !userIds)
   const recipients = userIds ? members.filter((id) => userIds.includes(id)) : members
+  await markInvited(room, recipients)
+  const options = roomOptions(room)
   return sendToUsers(
     recipients,
     (lang) => ({
       title: room.name,
       body: translator(lang)('push.invite', { user: sender.displayName }),
     }),
-    roomOptions(room)
+    {
+      ...options,
+      data: { ...options.data, type: 'invite' },
+      invite: (lang) => {
+        const t = translator(lang)
+        return {
+          coming: t('room.rsvpComing'),
+          declined: t('room.rsvpDeclined'),
+          note: t('room.rsvpNote'),
+          noteHint: t('room.rsvpNoteHint'),
+          saved: t('push.answerSaved'),
+          failed: t('push.answerFailed'),
+        }
+      },
+    }
   )
 }
 

@@ -2,6 +2,8 @@
   "roomCreatedBy": "{user} created a room in {group}",
   "roomCreated": "New room in {group}",
   "invite": "{user} invites you to watch",
+  "answerSaved": "Your answer: {answer}",
+  "answerFailed": "Your answer was not sent. Open the room to answer.",
   "notifications": "Notifications",
   "blocked": "Notifications are blocked for this site in your browser settings.",
   "unavailable": "Notifications are not available yet.",

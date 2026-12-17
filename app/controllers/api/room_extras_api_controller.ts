@@ -3,11 +3,12 @@ import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import GroupMember from '#models/group_member'
 import QuickMessage from '#models/quick_message'
-import RoomRsvp from '#models/room_rsvp'
+import { RSVP_ANSWERS } from '#models/room_rsvp'
 import type Room from '#models/room'
 import { apiUser, findRoomForUser, isRoomHost } from '#services/access'
-import { io, refreshRoomHost } from '#start/socket'
+import { refreshRoomHost } from '#start/socket'
 import { listRoomEvents } from '#services/room_events'
+import { broadcastRsvp, rsvpList, saveRsvp } from '#services/room_rsvp'
 import { ROOM_ACTIONS, readPermissions, setHostOnly, writePermissions } from '#services/room_permissions'
 
 const QUICK_MAX_ITEMS = 100
@@ -70,45 +71,33 @@ export default class RoomExtrasApiController {
     return ctx.response.json({ success: true, data: { items } })
   }
 
-  private async rsvpList(room: Room) {
-    const rows = await RoomRsvp.query().where('room_id', room.id).preload('user').orderBy('updated_at', 'asc')
-    return rows.map((r) => ({
-      userId: r.userId,
-      name: r.user.displayName,
-      avatarUrl: r.user.avatarUrl,
-      answer: r.answer,
-    }))
-  }
-
-  /** GET /api/rooms/:slug/rsvp — everyone's "coming / later" answers. */
+  /** GET /api/rooms/:slug/rsvp — everyone's answers, and who was invited but has not answered. */
   async rsvpIndex(ctx: HttpContext) {
     const user = apiUser(ctx)
     if (!user) return ctx.response.status(401).json({ success: false, message: 'unauthenticated' })
     const room = await findRoomForUser(String(ctx.params.slug), user)
     if (!room) return ctx.response.status(404).json({ success: false, message: 'room_not_found' })
-    return ctx.response.json({ success: true, data: { items: await this.rsvpList(room) } })
+    return ctx.response.json({ success: true, data: { items: await rsvpList(room) } })
   }
 
   /**
-   * POST /api/rooms/:slug/rsvp { answer: 'coming' | 'later' | null } — my
-   * answer (null withdraws it). The room gets the new list live (`rsvp`).
+   * POST /api/rooms/:slug/rsvp { answer?: 'coming' | 'later' | 'declined' |
+   * null, note?: string } — my answer (null withdraws it) and note; a missing
+   * field stays as it is. The room gets the new list live (`rsvp`).
    */
   async rsvpAnswer(ctx: HttpContext) {
     const user = apiUser(ctx)
     if (!user) return ctx.response.status(401).json({ success: false, message: 'unauthenticated' })
     const room = await findRoomForUser(String(ctx.params.slug), user)
     if (!room) return ctx.response.status(404).json({ success: false, message: 'room_not_found' })
-    const answer = ctx.request.input('answer')
-    if (answer === null || answer === '') {
-      await RoomRsvp.query().where('room_id', room.id).where('user_id', user.id).delete()
-    } else if (answer === 'coming' || answer === 'later') {
-      await RoomRsvp.updateOrCreate({ roomId: room.id, userId: user.id }, { answer })
-    } else {
+    const body = ctx.request.body()
+    const answer = body.answer === '' ? null : body.answer
+    const note = typeof body.note === 'string' ? body.note : body.note === null ? '' : undefined
+    if ((answer && !RSVP_ANSWERS.includes(answer)) || (answer === undefined && note === undefined)) {
       return ctx.response.status(422).json({ success: false, message: 'invalid_answer' })
     }
-    const items = await this.rsvpList(room)
-    io?.to(room.slug).emit('rsvp', { items })
-    return ctx.response.json({ success: true, data: { items } })
+    await saveRsvp(room, user.id, answer, note)
+    return ctx.response.json({ success: true, data: { items: await broadcastRsvp(room) } })
   }
 
   /**
@@ -164,7 +153,7 @@ export default class RoomExtrasApiController {
   }
 
   /**
-   * PUT /api/rooms/:slug/permissions { all: {control, add, edit, subtitles},
+   * PUT /api/rooms/:slug/permissions { all: {control, add, edit, subtitles, delete},
    * users: { "<id>": {...} } } — room creator only. Every member in the room
    * is told at once (`room_host`).
    */

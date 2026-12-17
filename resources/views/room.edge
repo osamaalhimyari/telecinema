@@ -4,7 +4,7 @@
   <head>
     @include('partials/page_head')
     <title>{{ room.name }} — TeleCinema</title>
-    <link rel="stylesheet" href="/css/room.css?v=13" />
+    <link rel="stylesheet" href="/css/room.css?v=14" />
     <link rel="stylesheet" href="/css/room_memes.css?v=2" />
     <link rel="stylesheet" href="/css/room_downloads.css?v=3" />
     <link rel="stylesheet" href="/css/room_extras.css?v=2" />
@@ -73,22 +73,43 @@
         @if(room.roomType !== 'empty' && room.roomType !== 'tv')
           <button class="room-delete-btn" id="deleteVideoBtn" type="button" {{ isHost ? '' : 'hidden' }}>{{ t('room.deleteVideo') }}</button>
         @end
-        <button class="room-delete-btn" id="deleteBtn" type="button">{{ t('app.delete') }}</button>
+        {{-- Shown by room.js to the group owner and members with the "delete" privilege. --}}
+        <button class="room-delete-btn" id="deleteBtn" type="button" {{ isHost ? '' : 'hidden' }}>{{ t('app.delete') }}</button>
         <button class="room-delete-btn room-icon-btn" type="button" data-set-lang="{{ lang === 'ar' ? 'en' : 'ar' }}" title="{{ t('app.language') }}">{{ lang === 'ar' ? 'EN' : 'ع' }}</button>
         <button class="room-delete-btn room-icon-btn" type="button" data-toggle-theme title="{{ t('app.theme') }}" aria-label="{{ t('app.theme') }}">{{ icon(theme === 'light' ? 'moon' : 'sun') }}</button>
       </div>
     </div>
 
-    {{-- Scheduled watch time + "who's coming", while the time is ahead (room.js). --}}
+    {{-- Scheduled watch time and/or an invite: my answer + everyone's (room.js). --}}
     <div class="room-schedule" id="roomSchedule" hidden>
-      <span class="room-schedule-time">{{ icon('clock') }}<span id="scheduleText"></span></span>
+      <span class="room-schedule-time" id="scheduleTime">{{ icon('clock') }}<span id="scheduleText"></span></span>
+      <span class="room-schedule-time" id="invitedText" hidden>{{ icon('bell') }}<span>{{ t('room.rsvpInvited') }}</span></span>
       <span class="room-schedule-rsvp" id="rsvpBox" hidden>
+        <button class="btn btn--small" type="button" data-rsvp="coming" aria-pressed="false">{{ icon('check') }} {{ t('room.rsvpComing') }}</button>
+        <button class="btn btn--small" type="button" data-rsvp="declined" aria-pressed="false">{{ icon('x') }} {{ t('room.rsvpDeclined') }}</button>
+        <button class="btn btn--small" type="button" data-rsvp="later" aria-pressed="false">{{ icon('clock') }} {{ t('room.rsvpLater') }}</button>
+        <button class="btn btn--small" type="button" id="rsvpNoteBtn">{{ icon('pencil') }} {{ t('room.rsvpNote') }}</button>
+      </span>
+      <button class="room-schedule-answers" type="button" id="rsvpSummary" title="{{ t('room.rsvpTitle') }}" hidden>
         <span class="avatar-stack" id="rsvpAvatars"></span>
         <span class="room-schedule-count" id="rsvpCount"></span>
-        <button class="btn btn--small" type="button" data-rsvp="coming" aria-pressed="false">{{ icon('check') }} {{ t('room.rsvpComing') }}</button>
-        <button class="btn btn--small" type="button" data-rsvp="later" aria-pressed="false">{{ icon('clock') }} {{ t('room.rsvpLater') }}</button>
-      </span>
+      </button>
     </div>
+
+    {{-- Everyone's answers and notes, and my own note (room.js). --}}
+    <dialog class="sheet room-sheet" id="rsvpSheet">
+      <div class="sheet-head">
+        <h2>{{ t('room.rsvpTitle') }}</h2>
+        <button class="btn btn--small" type="button" data-close aria-label="{{ t('app.close') }}" title="{{ t('app.close') }}">{{ icon('x') }}</button>
+      </div>
+      <div class="sheet-body">
+        <form class="rsvp-note-form" id="rsvpNoteForm">
+          <input class="input" type="text" id="rsvpNoteInput" maxlength="200" dir="auto" autocomplete="off" placeholder="{{ t('room.rsvpNoteHint') }}" aria-label="{{ t('room.rsvpNoteHint') }}" />
+          <button class="btn btn--primary" type="submit">{{ t('app.save') }}</button>
+        </form>
+        <div class="rsvp-list" id="rsvpList"></div>
+      </div>
+    </dialog>
 
     <main class="player-stage" id="playerStage">
       <div class="player {{ room.roomType === 'external' ? 'player--external' : '' }}" id="player">
@@ -945,6 +966,7 @@
                 <th scope="col">{{ t('room.permAdd') }}</th>
                 <th scope="col">{{ t('room.permEdit') }}</th>
                 <th scope="col">{{ t('room.permSubtitles') }}</th>
+                <th scope="col">{{ t('room.permDelete') }}</th>
               </tr>
             </thead>
             <tbody id="privilegesBody"></tbody>
@@ -986,7 +1008,7 @@
       @end
       <script src="/js/room_stream.js?v=1"></script>
     @end
-    <script src="/js/room.js?v=50"></script>
+    <script src="/js/room.js?v=52"></script>
     @if(room.roomType === 'empty')
       <link rel="stylesheet" href="/css/browse.css?v=4" />
       <script src="/js/catalog.js?v=8"></script>

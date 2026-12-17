@@ -19,7 +19,8 @@ export const BROWSER_UA =
 
 const DEFAULT_TIMEOUT = 25_000
 const DEFAULT_MAX_BYTES = 3 * 1024 * 1024
-const MAX_REDIRECTS = 6
+/** As many as a browser follows: an old TopCinema address takes 13 hops to the live one. */
+const MAX_REDIRECTS = 20
 
 export interface RequestOptions {
   method?: string

@@ -28,7 +28,10 @@ export default class PushApiController {
     })
   }
 
-  /** POST /api/push/register { token, platform?, lang? } — notifications on. */
+  /**
+   * POST /api/push/register { token, platform?, lang?, actions? } —
+   * notifications on. `actions`: this app draws invites with answer buttons.
+   */
   async register(ctx: HttpContext) {
     const user = apiUser(ctx)
     if (!user) return ctx.response.status(401).json({ success: false, message: 'Please sign in.' })
@@ -40,7 +43,7 @@ export default class PushApiController {
     const platform = PLATFORMS.includes(wanted) ? wanted : 'android'
     const lang = normalizeLang(ctx.request.input('lang'))
     // A token belongs to one device; a new sign-in on it takes the row over.
-    await DeviceToken.updateOrCreate({ token }, { userId: user.id, platform, lang })
+    await DeviceToken.updateOrCreate({ token }, { userId: user.id, platform, lang, actions: ctx.request.input('actions') === true })
     return ctx.response.json({ success: true })
   }
 
@@ -55,7 +58,8 @@ export default class PushApiController {
 
   /**
    * POST /api/rooms/:slug/invite { userIds?: number[] } — notify the room's
-   * group to come and watch: everyone else, or only the listed members.
+   * group to come and watch: everyone else, or only the listed members. They
+   * show as waiting in the room until they answer (`rsvp`).
    */
   async invite(ctx: HttpContext) {
     const user = apiUser(ctx)

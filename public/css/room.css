@@ -609,10 +609,69 @@ html[dir='rtl'] .presence-notice--hand {
   color: var(--text-dim);
   white-space: nowrap;
 }
+.room-schedule-answers {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.room-schedule-answers:hover {
+  background: var(--surface-2);
+}
+.room-schedule [hidden],
+.rsvp-note-form[hidden] {
+  display: none;
+}
 @media (max-width: 760px) {
   .room-schedule {
     padding: 6px 12px;
   }
+  .room-schedule-rsvp {
+    flex-wrap: wrap;
+  }
+}
+
+/* ---- Answers to an invite (sheet) ---------------------------------------------- */
+.rsvp-note-form {
+  display: flex;
+  gap: 8px;
+}
+.rsvp-note-form input {
+  flex: 1;
+  min-width: 0;
+}
+.rsvp-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+}
+.rsvp-who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rsvp-note {
+  align-self: flex-start;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.rsvp-answer {
+  flex-shrink: 0;
+  font-size: 0.82rem;
+  color: var(--text-dim);
+}
+.rsvp-answer--coming {
+  color: var(--accent);
+  font-weight: 600;
 }
 
 /* ---- Room settings sheet ------------------------------------------------------- */

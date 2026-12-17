@@ -2949,8 +2949,13 @@
     return api('GET', '/api/groups').then(function (d) {
       myGroups = (d && d.groups) || []
       if (moveBtn) moveBtn.hidden = !canManage()
+      renderDeleteBtn()
       return myGroups
     })
+  }
+  /** "Delete" (the whole room): its creator, the group owner, or the `delete` privilege. */
+  function renderDeleteBtn() {
+    if (deleteBtn) deleteBtn.hidden = !!window.USER_ID && !canManage() && !(Room.canDo && Room.canDo('delete'))
   }
   function renderMoveList() {
     moveList.innerHTML = ''
@@ -2977,6 +2982,7 @@
             moveSheet.close()
             toast(T('room.moveDone', { name: g.name }), 'success')
             if (moveBtn) moveBtn.hidden = !canManage()
+            renderDeleteBtn()
           })
           .catch(function (err) {
             row.disabled = false
@@ -6129,15 +6135,15 @@
   /* ---- Privileges -----------------------------------------------------------
      `room_host` names the host (the room creator, who can do everything) and
      what every other member may do: `control` (playback, episodes, ready
-     check), `add` (videos / episodes), `edit` (rename / delete them) and
-     `subtitles` (the room's general subtitle). Without `control` the playback
+     check), `add` (videos / episodes), `edit` (rename / delete them),
+     `subtitles` (the room's general subtitle) and `delete` (the whole room). Without `control` the playback
      controls are dimmed; pressing one explains why. */
 
-  var ROOM_ACTIONS = ['control', 'add', 'edit', 'subtitles']
+  var ROOM_ACTIONS = ['control', 'add', 'edit', 'subtitles', 'delete']
   var hostOnly = false
   var hostIds = []
   // Until the first `room_host`: the server's defaults (playback for everyone).
-  var myActions = { control: true, add: false, edit: false, subtitles: true }
+  var myActions = { control: true, add: false, edit: false, subtitles: true, delete: false }
   var hostLocked = false
   var HOST_TARGETS = '#playPause, #back10, #fwd10, #speedBtn, #sourceBtn, #resyncBtn, .controls-row--seek'
   var deniedAt = 0
@@ -6169,7 +6175,7 @@
   function readMyActions(data) {
     var perms = data && data.permissions
     // An older server without privileges: only the host-only switch.
-    if (!perms || !perms.all) return { control: !hostOnly, add: false, edit: false, subtitles: true }
+    if (!perms || !perms.all) return { control: !hostOnly, add: false, edit: false, subtitles: true, delete: false }
     var own = myUserId && perms.users ? perms.users[String(myUserId)] : null
     var set = own || perms.all
     var out = {}
@@ -6200,6 +6206,7 @@
     if (hostLocked) hideResume()
     var deleteVideoBtn = document.getElementById('deleteVideoBtn')
     if (deleteVideoBtn) deleteVideoBtn.hidden = !canDo('edit')
+    renderDeleteBtn()
     // Empty room: the "Add video" button, or the waiting text for the rest.
     var addVideoBtn = document.getElementById('addVideoBtn')
     var emptyWaiting = document.getElementById('emptyWaiting')
@@ -6248,7 +6255,7 @@
   Room.isHostLocked = function () {
     return hostLocked
   }
-  /** Whether this viewer may do a room action ('control', 'add', 'edit', 'subtitles'). */
+  /** Whether this viewer may do a room action (one of ROOM_ACTIONS). */
   Room.canDo = canDo
 
   /* ---- Volume sheet (everyone): video and voice, kept on this device ----- */
@@ -6345,7 +6352,7 @@
   var privilegesSave = document.getElementById('privilegesSave')
   var permAll = null
   var permMembers = []
-  var PERM_LABELS = { control: 'room.permControl', add: 'room.permAdd', edit: 'room.permEdit', subtitles: 'room.permSubtitles' }
+  var PERM_LABELS = { control: 'room.permControl', add: 'room.permAdd', edit: 'room.permEdit', subtitles: 'room.permSubtitles', delete: 'room.permDelete' }
 
   function permCopy(set) {
     var out = {}
@@ -6366,7 +6373,7 @@
   function renderPrivileges() {
     if (!privilegesBody) return
     if (!permAll) {
-      privilegesBody.innerHTML = '<tr><td colspan="5" class="muted">' + esc(T('common.loading')) + '</td></tr>'
+      privilegesBody.innerHTML = '<tr><td colspan="6" class="muted">' + esc(T('common.loading')) + '</td></tr>'
       return
     }
     var rows =
@@ -6480,8 +6487,9 @@
   }
 
   /* ---- Scheduled time + "who's coming" -------------------------------------
-     A strip under the top bar while the time is ahead: when it starts, the
-     avatars of who is coming, and (signed in) Coming / Later buttons. */
+     A strip under the top bar while the time is ahead, or for a day after an
+     invite to watch: my answer (with a note), and what the others answered.
+     Pressing the answers opens the full list with the notes. */
 
   var startsAt = window.ROOM_STARTS_AT || null
   var scheduleBar = document.getElementById('roomSchedule')
@@ -6489,9 +6497,17 @@
   var rsvpBox = document.getElementById('rsvpBox')
   var rsvpAvatars = document.getElementById('rsvpAvatars')
   var rsvpCount = document.getElementById('rsvpCount')
+  var scheduleTime = document.getElementById('scheduleTime')
+  var invitedText = document.getElementById('invitedText')
+  var rsvpSummary = document.getElementById('rsvpSummary')
+  var rsvpSheet = document.getElementById('rsvpSheet')
+  var rsvpList = document.getElementById('rsvpList')
+  var rsvpNoteForm = document.getElementById('rsvpNoteForm')
+  var rsvpNoteInput = document.getElementById('rsvpNoteInput')
+  /* Answers in the order they are listed, with their texts. */
+  var RSVP_LABELS = { coming: 'room.rsvpComing', declined: 'room.rsvpDeclined', later: 'room.rsvpLater', pending: 'room.rsvpWaiting' }
+  var RSVP_COUNTS = { coming: 'room.rsvpCount', declined: 'room.rsvpCountDeclined', later: 'room.rsvpCountLater', pending: 'room.rsvpCountWaiting' }
   var rsvpItems = []
-  var rsvpLoaded = false
-  var rsvpFailed = false
   var scheduleTimer = null
 
   function isUpcoming() {
@@ -6502,16 +6518,18 @@
   function renderSchedule() {
     if (!scheduleBar) return
     var up = isUpcoming()
-    scheduleBar.hidden = !up
-    if (!up) {
-      if (scheduleTimer) clearInterval(scheduleTimer)
+    var mine = myRsvp()
+    scheduleBar.hidden = !up && !rsvpItems.length
+    scheduleTime.hidden = !up
+    invitedText.hidden = up || !mine
+    rsvpBox.hidden = !myUserId || (!up && !mine)
+    if (up) {
+      scheduleText.textContent = T('room.startsAt', { time: formatWhen(startsAt) }) + ' · ' + timeAgo(startsAt)
+      if (!scheduleTimer) scheduleTimer = setInterval(renderSchedule, 30000)
+    } else if (scheduleTimer) {
+      clearInterval(scheduleTimer)
       scheduleTimer = null
-      return
     }
-    scheduleText.textContent = T('room.startsAt', { time: formatWhen(startsAt) }) + ' · ' + timeAgo(startsAt)
-    if (rsvpBox) rsvpBox.hidden = !myUserId || rsvpFailed
-    if (myUserId && !rsvpLoaded) loadRsvp()
-    if (!scheduleTimer) scheduleTimer = setInterval(renderSchedule, 30000)
   }
 
   function setStartsAt(iso) {
@@ -6520,61 +6538,101 @@
     renderSchedule()
   }
 
+  function myRsvp() {
+    return rsvpItems.filter(function (i) { return Number(i.userId) === myUserId })[0] || null
+  }
+
+  function rsvpBy(answer) {
+    return rsvpItems.filter(function (i) { return i.answer === answer })
+  }
+
   function renderRsvp() {
     if (!rsvpBox) return
-    var coming = rsvpItems.filter(function (i) { return i.answer === 'coming' })
+    var coming = rsvpBy('coming')
     rsvpAvatars.innerHTML = coming
       .slice(0, 5)
       .map(function (i) { return avatarHtml(i.name, i.avatarUrl) })
       .join('')
-    rsvpAvatars.title = coming.map(function (i) { return i.name }).join(', ')
-    rsvpCount.textContent = coming.length ? T('room.rsvpCount', { count: coming.length }) : ''
-    var mine = null
-    rsvpItems.forEach(function (i) {
-      if (Number(i.userId) === myUserId) mine = i.answer
-    })
+    rsvpCount.textContent = Object.keys(RSVP_COUNTS)
+      .filter(function (a) { return rsvpBy(a).length })
+      .map(function (a) { return T(RSVP_COUNTS[a], { count: rsvpBy(a).length }) })
+      .join(' · ')
+    rsvpSummary.hidden = !rsvpItems.length
+    var mine = myRsvp()
     rsvpBox.querySelectorAll('[data-rsvp]').forEach(function (b) {
-      var on = b.getAttribute('data-rsvp') === mine
+      var on = !!mine && b.getAttribute('data-rsvp') === mine.answer
       b.classList.toggle('btn--primary', on)
       b.setAttribute('aria-pressed', on ? 'true' : 'false')
     })
+    rsvpList.innerHTML = Object.keys(RSVP_LABELS)
+      .map(function (a) {
+        return rsvpBy(a)
+          .map(function (i) {
+            return (
+              '<div class="rsvp-row">' + avatarHtml(i.name, i.avatarUrl) +
+              '<span class="rsvp-who"><strong dir="auto">' + esc(i.name) + '</strong>' +
+              (i.note ? '<span class="rsvp-note" dir="auto">' + esc(i.note) + '</span>' : '') +
+              '</span><span class="rsvp-answer rsvp-answer--' + a + '">' + esc(T(RSVP_LABELS[a])) + '</span></div>'
+            )
+          })
+          .join('')
+      })
+      .join('')
+    renderSchedule()
   }
 
   function setRsvp(items) {
-    rsvpItems = Array.isArray(items) ? items : []
+    rsvpItems = (Array.isArray(items) ? items : []).filter(function (i) { return RSVP_LABELS[i.answer] })
     renderRsvp()
   }
 
-  function loadRsvp() {
-    rsvpLoaded = true
-    api('GET', '/api/rooms/' + encodeURIComponent(slug) + '/rsvp')
-      .then(function (d) { setRsvp(d && d.items) })
-      .catch(function () {
-        rsvpFailed = true
-        if (rsvpBox) rsvpBox.hidden = true
-      })
+  function postRsvp(body) {
+    return api('POST', '/api/rooms/' + encodeURIComponent(slug) + '/rsvp', body).then(function (d) {
+      setRsvp(d && d.items)
+    })
+  }
+
+  function openRsvpSheet() {
+    var mine = myRsvp()
+    rsvpNoteInput.value = (mine && mine.note) || ''
+    rsvpNoteForm.hidden = rsvpBox.hidden
+    openSheet(rsvpSheet)
   }
 
   if (rsvpBox) {
     rsvpBox.addEventListener('click', function (e) {
       var b = e.target.closest('[data-rsvp]')
       if (!b || b.disabled) return
-      var answer = b.getAttribute('data-rsvp')
-      var next = b.getAttribute('aria-pressed') === 'true' ? null : answer
+      var next = b.getAttribute('aria-pressed') === 'true' ? null : b.getAttribute('data-rsvp')
       var buttons = rsvpBox.querySelectorAll('[data-rsvp]')
       buttons.forEach(function (x) { x.disabled = true })
-      api('POST', '/api/rooms/' + encodeURIComponent(slug) + '/rsvp', { answer: next })
-        .then(function (d) { setRsvp(d && d.items) })
+      postRsvp({ answer: next })
         .catch(function (err) { toast(errText(err), 'error') })
         .finally(function () {
           buttons.forEach(function (x) { x.disabled = false })
         })
+    })
+    rsvpSummary.addEventListener('click', openRsvpSheet)
+    document.getElementById('rsvpNoteBtn').addEventListener('click', function () {
+      openRsvpSheet()
+      rsvpNoteInput.focus()
+    })
+    rsvpNoteForm.addEventListener('submit', function (e) {
+      e.preventDefault()
+      postRsvp({ note: rsvpNoteInput.value })
+        .then(function () { rsvpSheet.close() })
+        .catch(function (err) { toast(errText(err), 'error') })
     })
   }
   socket.on('rsvp', function (data) {
     if (data) setRsvp(data.items)
   })
   renderSchedule()
+  if (myUserId) {
+    api('GET', '/api/rooms/' + encodeURIComponent(slug) + '/rsvp')
+      .then(function (d) { setRsvp(d && d.items) })
+      .catch(function () {})
+  }
 
   /* ---- Ready check ----------------------------------------------------------
      Anyone can ask "everyone ready?"; the panel lists each viewer's answer
