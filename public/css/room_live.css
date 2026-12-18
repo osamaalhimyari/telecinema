@@ -364,3 +364,10 @@ html[dir='rtl'] .player .cam-show-chip {
   pointer-events: auto;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
 }
+
+/* Finger drags move these instead of scrolling the page. */
+#reactionToggle,
+.cam-handle,
+.cam-tile {
+  touch-action: none;
+}
