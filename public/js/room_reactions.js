@@ -213,7 +213,8 @@
 
   /* ---- Haptics ----------------------------------------------------------- */
 
-  var BUZZ_MS = { light: 15, selection: 10, medium: 30, heavy: 50, vibrate: 60 }
+  // Same lengths as the app: long enough to feel like a buzz, not a tick.
+  var BUZZ_MS = { light: 45, selection: 30, medium: 60, heavy: 80, vibrate: 80 }
 
   function patternFor(emoji) {
     if (!catalog || !Array.isArray(catalog.emojis) || !Array.isArray(catalog.groups)) return null

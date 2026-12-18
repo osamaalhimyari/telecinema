@@ -223,7 +223,7 @@ export const SETTINGS_REGISTRY: SettingSection[] = [
   {
     key: 'camera',
     title: 'Room cameras',
-    description: 'Members can open their camera in a room (app). The video goes through this server, about 0.2 Mbit/s per camera, only to viewers who show it.',
+    description: 'Members can open their camera in a room (app and website). The video goes through this server, about 0.2 Mbit/s per camera, only to viewers who show it.',
     toggle: 'enabled',
     fields: [
       { key: 'enabled', label: 'Enabled', type: 'bool', default: true },

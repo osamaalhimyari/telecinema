@@ -1,0 +1,366 @@
+/* ==========================================================================
+   Room extras matching the app: speaking dot, draggable emoji button,
+   fullscreen ⋮ menu (room_live.js) and room cameras (room_cameras.js).
+   ========================================================================== */
+
+/* ---- Who is talking: a dot at the bottom of the movie --------------------- */
+
+/* The old pill at the top is replaced by the dot. */
+#voiceIndicator.voice-indicator {
+  display: none !important;
+}
+
+.speak-dot {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--controls-h, 96px) + 2px);
+  transform: translateX(-50%);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 70%;
+  padding: 7px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: bottom 0.25s ease, background 0.15s ease;
+}
+.player.is-idle .speak-dot {
+  bottom: 10px;
+}
+.speak-dot.is-open {
+  padding: 5px 12px 5px 8px;
+  background: rgba(0, 0, 0, 0.6);
+}
+.speak-dot-mark {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(0, 0, 0, 0.45);
+}
+.speak-dot.is-talking .speak-dot-mark {
+  background: #22c55e;
+}
+.speak-dot-names {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.speak-dot:not(.is-open) .speak-dot-names {
+  display: none;
+}
+
+/* ---- Draggable emoji button --------------------------------------------- */
+
+.reaction-toggle.is-dragging {
+  cursor: grabbing;
+  transform: scale(1.08);
+}
+
+/* ---- ⋮ room actions (fullscreen only) ------------------------------------- */
+
+.fs-more-btn {
+  display: none;
+}
+.player:fullscreen .fs-more-btn,
+.player:-webkit-full-screen .fs-more-btn,
+.player.is-fullscreen .fs-more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fs-more-menu,
+.cam-menu {
+  position: absolute;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 170px;
+  padding: 4px;
+  background: rgba(22, 22, 22, 0.97);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+.fs-more-menu {
+  right: 16px;
+  bottom: 70px;
+}
+.fs-more-menu[hidden],
+.cam-menu[hidden] {
+  display: none;
+}
+.fs-more-menu button,
+.cam-menu button {
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: #eee;
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: start;
+  cursor: pointer;
+}
+.fs-more-menu button:hover,
+.cam-menu button:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.fs-more-menu button.is-danger {
+  color: #f87171;
+}
+html[dir='rtl'] .player .fs-more-menu,
+html[dir='rtl'] .player .cam-menu,
+html[dir='rtl'] .player .cam-side,
+html[dir='rtl'] .player .cam-show-chip {
+  direction: rtl;
+}
+
+/* ---- Camera button (beside the mic) -------------------------------------- */
+
+.cam-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cam-btn[hidden] {
+  display: none;
+}
+.cam-btn.is-on {
+  background: rgba(34, 197, 94, 0.22);
+  border-color: rgba(34, 197, 94, 0.6);
+  color: #4ade80;
+}
+.cam-btn.is-busy {
+  opacity: 0.6;
+}
+
+/* ---- Cameras beside / under the movie ------------------------------------ */
+
+.cam-handle,
+.cam-side {
+  display: none;
+}
+
+.player.has-cams,
+.player.has-cams:fullscreen,
+.player.has-cams:-webkit-full-screen,
+.player.has-cams.is-fullscreen {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: flex-start;
+}
+.player.has-cams.cams-tall,
+.player.has-cams.cams-tall:fullscreen,
+.player.has-cams.cams-tall:-webkit-full-screen,
+.player.has-cams.cams-tall.is-fullscreen {
+  flex-direction: column;
+}
+
+/* The movie (with its controls) takes the rest of the space. */
+.player.has-cams > .player-rotor,
+.player.has-cams:fullscreen > .player-rotor,
+.player.has-cams:-webkit-full-screen > .player-rotor,
+.player.has-cams.is-fullscreen > .player-rotor {
+  position: relative;
+  inset: auto;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  width: auto;
+  height: auto;
+}
+
+.player.has-cams > .cam-handle {
+  display: flex;
+  flex: 0 0 12px;
+  align-items: center;
+  justify-content: center;
+  background: #111;
+  cursor: col-resize;
+}
+.player.has-cams.cams-tall > .cam-handle {
+  cursor: row-resize;
+}
+.player.has-cams > .cam-handle::after {
+  content: '';
+  width: 4px;
+  height: 40px;
+  border-radius: 2px;
+  background: #555;
+}
+.player.has-cams.cams-tall > .cam-handle::after {
+  width: 40px;
+  height: 4px;
+}
+.player.is-full-call > .cam-handle {
+  cursor: default;
+}
+
+.player.has-cams > .cam-side {
+  position: relative;
+  display: flex;
+  flex: 0 0 50%;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #0b0b0b;
+  color: #ddd;
+}
+
+.cam-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.cam-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cam-icon-btn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #ddd;
+  cursor: pointer;
+}
+.cam-icon-btn.is-on {
+  color: #4ade80;
+  border-color: rgba(34, 197, 94, 0.6);
+}
+
+.cam-grid {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.cam-tile {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #000;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cam-tile canvas,
+.cam-tile video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cam-tile.is-mine video {
+  transform: scaleX(-1);
+}
+.cam-tile.is-big {
+  outline: 2px solid rgba(45, 212, 191, 0.7);
+}
+.cam-tile.is-dragging {
+  opacity: 0.85;
+  cursor: grabbing;
+}
+.cam-name {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  max-width: calc(100% - 12px);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 0.72rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cam-msg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  color: #aaa;
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+.cam-hidden-chip,
+.cam-show-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #eee;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cam-hidden-chip {
+  align-self: center;
+  margin: 0 0 8px;
+}
+.cam-hidden-chip[hidden],
+.cam-show-chip[hidden] {
+  display: none;
+}
+.cam-show-chip {
+  position: absolute;
+  top: 70px;
+  right: 16px;
+  z-index: 8;
+}
+
+/* A narrow movie beside the cameras: the phone layout of the controls. */
+.player.movie-narrow .controls-side--left {
+  order: 2;
+  flex-basis: 100%;
+}
+.player.movie-narrow .controls-side--right {
+  display: none;
+}
+.player.movie-narrow .controls-center {
+  flex: 1;
+}
+
+/* Cameras taken out of the group float over the movie. */
+.cam-floats {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+}
+.cam-floats .cam-tile {
+  pointer-events: auto;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}

@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/css/room_downloads.css?v=3" />
     <link rel="stylesheet" href="/css/room_extras.css?v=2" />
     <link rel="stylesheet" href="/css/quick.css?v=1" />
+    <link rel="stylesheet" href="/css/room_live.css?v=1" />
   </head>
   <body class="page-room">
     @include('partials/flash')
@@ -1017,12 +1018,14 @@
     @if(room.roomType !== 'empty' && room.roomType !== 'tv')
       <script src="/js/room_video_delete.js?v=3"></script>
     @end
-    <script src="/js/room_reactions.js?v=3"></script>
+    <script src="/js/room_reactions.js?v=4"></script>
     <script src="/js/room_bookmarks.js?v=3"></script>
     <script src="/js/room_memes.js?v=3"></script>
     <script src="/js/room_downloads.js?v=5"></script>
     <script src="/js/room_pip.js?v=3"></script>
     <script src="/js/quick_messages.js?v=2"></script>
     <script src="/js/room_invite.js?v=2"></script>
+    <script src="/js/room_live.js?v=1"></script>
+    <script src="/js/room_cameras.js?v=1"></script>
   </body>
 </html>

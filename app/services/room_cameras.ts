@@ -5,7 +5,8 @@ import { getSettingSync } from '#services/app_settings'
  * Room cameras: each phone's camera, compressed to H.264 by its own video chip,
  * is relayed through the socket like the live voice. A viewer receives only the
  * cameras it asked for (`cam_watch`), so a hidden camera costs no data, and old
- * apps or the website (which never ask) receive nothing.
+ * apps (which never ask) receive nothing. The website sends and shows cameras
+ * too (public/js/room_cameras.js, WebCodecs).
  *
  * Video must never delay the voice or the sync events on the same connection:
  * a frame is dropped as soon as a viewer's connection has a little backlog,
