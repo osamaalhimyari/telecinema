@@ -717,6 +717,48 @@ a {
   pointer-events: none;
 }
 
+/* ---- Next / previous episode at the edges of the video ------------------ */
+
+.ep-edge {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 72px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  font-size: 1.4rem;
+  cursor: pointer;
+  transition: opacity 0.2s ease, background 0.15s ease;
+}
+
+.ep-edge[hidden] {
+  display: none;
+}
+
+.ep-edge:hover {
+  background: rgba(0, 0, 0, 0.82);
+}
+
+.ep-edge--prev {
+  left: 12px;
+}
+
+.ep-edge--next {
+  right: 12px;
+}
+
+.player.is-idle .ep-edge {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .ctrl-btn {
   flex-shrink: 0;
   background: rgba(255, 255, 255, 0.08);

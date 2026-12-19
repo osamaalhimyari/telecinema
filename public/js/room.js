@@ -4457,7 +4457,7 @@
 
   /** True when the tapped element is one of the actual control widgets. */
   function tappedOnControls(node) {
-    return !!(node && node.closest && node.closest('.controls, .top-controls, .player-pop'))
+    return !!(node && node.closest && node.closest('.controls, .top-controls, .player-pop, .ep-edge'))
   }
 
   player.addEventListener('mousemove', function () {
@@ -6931,6 +6931,8 @@
   var episodeAdd = document.getElementById('episodeAdd')
   var prevEpBtn = document.getElementById('prevEpBtn')
   var nextEpBtn = document.getElementById('nextEpBtn')
+  var prevEpEdge = document.getElementById('prevEpEdge')
+  var nextEpEdge = document.getElementById('nextEpEdge')
   var roomEpisodeEl = document.getElementById('roomEpisode')
   var roomEpisodeText = document.getElementById('roomEpisodeText')
   var episodes = []
@@ -7016,6 +7018,9 @@
     var canSwitch = series && !hostLocked
     if (prevEpBtn) prevEpBtn.hidden = !(canSwitch && i > 0)
     if (nextEpBtn) nextEpBtn.hidden = !(canSwitch && i >= 0 && i < episodes.length - 1)
+    // The same two, at the edges of the video.
+    if (prevEpEdge && prevEpBtn) prevEpEdge.hidden = prevEpBtn.hidden
+    if (nextEpEdge && nextEpBtn) nextEpEdge.hidden = nextEpBtn.hidden
     renderVideoName()
     if (episodeAdd) episodeAdd.hidden = !canDo('add')
     // Privileges changed while the list is open: redraw its buttons.
@@ -7174,6 +7179,8 @@
       stepEpisode(-1)
     })
   }
+  if (prevEpEdge) prevEpEdge.addEventListener('click', function () { stepEpisode(-1) })
+  if (nextEpEdge) nextEpEdge.addEventListener('click', function () { stepEpisode(1) })
   if (nextEpBtn) {
     nextEpBtn.addEventListener('click', function () {
       stepEpisode(1)
