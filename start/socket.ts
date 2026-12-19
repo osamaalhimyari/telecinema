@@ -1612,6 +1612,9 @@ function registerHandlers(server: Server, socket: Socket) {
   })
 
   socket.on('disconnect', () => {
+    /* The socket is out of its room now: a room left without cameras and mics lets its media helper go. */
+    const lastSlug = socket.data.roomSlug
+    if (typeof lastSlug === 'string' && lastSlug.length > 0) mediaOnLeave(server, socket, lastSlug)
     chatRateState.delete(socket.id)
     memeRateState.delete(socket.id)
     handRateState.delete(socket.id)
