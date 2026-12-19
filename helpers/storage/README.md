@@ -29,7 +29,7 @@ Plain Node.js 20 or newer. No packages, no database.
 ## Get the files
 
 The helper lives inside the main project (`helpers/storage`). Download it as a
-zip from the main admin: **Storage servers → Download the helper**. The zip has
+zip from the main admin: **Storage servers → Download helper**. The zip has
 no `.env`, so the key is never in it.
 
 ## Install
