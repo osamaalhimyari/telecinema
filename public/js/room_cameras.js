@@ -20,6 +20,8 @@
   var Room = window.Room
   if (!Room || !Room.socket || !Room.player) return
   var socket = Room.socket
+  // Cameras go where the live voice goes: this server or a media helper (see room.js).
+  var media = Room.media
   var player = Room.player
   var rotor = document.getElementById('playerRotor')
   var micBtn = document.getElementById('micBtn')
@@ -65,7 +67,7 @@
   })
 
   function myId() {
-    return socket.id || ''
+    return socket.id || '' // the same id on a media helper
   }
 
   function notice(key, vars) {
@@ -274,7 +276,7 @@
     var now = Date.now()
     if (now - cam.lastAsk < 1000) return
     cam.lastAsk = now
-    socket.emit('cam_key', { id: cam.id })
+    media.emit('cam_key', { id: cam.id })
   }
 
   function draw(cam, frame) {
@@ -340,11 +342,11 @@
 
   /** Tells the server which cameras to send me (hidden ones cost nothing). */
   function watch() {
-    if (!canDecode) return socket.emit('cam_watch', { ids: [] })
+    if (!canDecode) return media.emit('cam_watch', { ids: [] })
     var ids = order.filter(function (id) {
       return !hidden[id] && (!sideHidden || floating[id])
     })
-    socket.emit('cam_watch', { ids: ids })
+    media.emit('cam_watch', { ids: ids })
   }
 
   /* ---- My camera ------------------------------------------------------------- */
@@ -377,13 +379,14 @@
   }
 
   function sendStart() {
-    socket.emit('cam_start', { width: W, height: H, rotation: 0 })
+    media.emit('cam_start', { width: W, height: H, rotation: 0 })
   }
 
   function startMine() {
     if (mine || !canEncode) return
     if (!allowed) return notice('room.cameraOffMessage')
     var me = (mine = { starting: true, frames: 0, forceKey: true, config: null })
+    media.setActive('cam', true)
     render()
     pickEncoder(0)
       .then(function (cfg) {
@@ -428,7 +431,7 @@
               joined.set(buf, me.config.length)
               buf = joined
             }
-            socket.emit('cam_frame', { key: key, data: buf.buffer })
+            media.emit('cam_frame', { key: key, data: buf.buffer })
           },
           error: function () {
             notice('room.cameraFailedMessage')
@@ -446,6 +449,7 @@
       .catch(function (err) {
         if (mine !== me) return
         mine = null
+        media.setActive('cam', false)
         if (me.stream)
           me.stream.getTracks().forEach(function (t) {
             t.stop()
@@ -497,7 +501,8 @@
       })
     if (big === 'me') big = null
     delete floating.me
-    if (!me.starting) socket.emit('cam_end')
+    if (!me.starting) media.emit('cam_end')
+    media.setActive('cam', false)
     render()
   }
 
@@ -865,7 +870,7 @@
 
   /* ---- Socket ----------------------------------------------------------------- */
 
-  socket.on('cam_list', function (p) {
+  media.on('cam_list', function (p) {
     allowed = !!(p && p.enabled)
     maxCams = (p && p.max) || maxCams
     var items = ((p && p.items) || []).filter(function (c) {
@@ -888,37 +893,44 @@
     watch()
   })
 
-  socket.on('cam_start', function (c) {
+  media.on('cam_start', function (c) {
     if (!c || !c.id || c.id === myId()) return
     addCam(c)
     render()
     watch()
   })
 
-  socket.on('cam_end', function (p) {
+  media.on('cam_end', function (p) {
     if (!p || !p.id || p.id === myId()) return
     removeCam(p.id)
     render()
     watch()
   })
 
-  socket.on('cam_frame', function (p) {
+  media.on('cam_frame', function (p) {
     var cam = p && cams[p.id]
     if (cam && p.data) decode(cam, p.data, p.key === true)
   })
 
-  socket.on('cam_key', function () {
+  media.on('cam_key', function () {
     if (mine) mine.forceKey = true
   })
 
-  socket.on('cam_full', function (p) {
+  media.on('cam_full', function (p) {
     stopMine()
     notice('room.cameraFullMessage', { max: (p && p.max) || maxCams })
   })
 
-  socket.on('cam_off', function () {
+  media.on('cam_off', function () {
     stopMine()
     notice('room.cameraOffMessage')
+  })
+
+  // The cameras moved to or from a media helper: the new path sends its own list.
+  media.onSwitch(function () {
+    order.slice().forEach(removeCam)
+    if (mine) mine.forceKey = true
+    render()
   })
 
   window.addEventListener('pagehide', function () {

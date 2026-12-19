@@ -11,6 +11,141 @@
 
   var socket = io({ auth: { token: window.WS_TOKEN || '' } })
   var slug = window.ROOM_SLUG
+
+  /*
+   * Where cameras and live voice go: this server's socket, or a media helper
+   * (another small server) that the server names in `media_server`. The
+   * events and the ids are the same on both, so the camera and voice code
+   * only talks to `media` and never needs to know which one is in use.
+   *
+   *   media_server { url, ticket }  -> connect to that helper and use it
+   *   media_server { url: null }    -> use this server's socket again
+   *
+   * A helper that cannot be reached is reported with `media_lost`; the server
+   * answers with another `media_server`.
+   */
+  var media = (function () {
+    var handlers = {} // event -> [fn]
+    var switchFns = []
+    var helper = null
+    var helperUrl = null
+    var fails = 0
+    var lostTimer = null
+    var active = { mic: false, cam: false }
+    var camRules = { enabled: true, max: 4 }
+
+    function target() {
+      return helper || socket
+    }
+    function fire(ev, data) {
+      ;(handlers[ev] || []).forEach(function (fn) {
+        try {
+          fn(data)
+        } catch (e) {}
+      })
+    }
+    function switched() {
+      switchFns.forEach(function (fn) {
+        try {
+          fn()
+        } catch (e) {}
+      })
+    }
+    function closeHelper() {
+      var h = helper
+      helper = null
+      if (h) {
+        h.off()
+        h.disconnect()
+      }
+    }
+    /* Tell the server (once a second at most) that the helper is out of reach. */
+    function lost(url) {
+      if (lostTimer) return
+      lostTimer = setTimeout(function again() {
+        lostTimer = null
+        if (helperUrl !== url || (helper && helper.connected)) return
+        fails++
+        if (socket.connected) socket.emit('media_lost', { url: url, hard: fails >= 3 })
+        lostTimer = setTimeout(again, 4000)
+      }, 1000)
+    }
+
+    socket.on('media_server', function (p) {
+      var url = p && typeof p.url === 'string' && p.url ? p.url : null
+      closeHelper()
+      if (url !== helperUrl) fails = 0
+      helperUrl = url
+      // Whoever was announced on the old path is announced again on the new one.
+      switched()
+      if (!url) {
+        fire('live_talkers', { items: [] })
+        fire('cam_list', { enabled: camRules.enabled, max: camRules.max, items: [] })
+        return
+      }
+      var h = io(url, { auth: { ticket: p.ticket }, transports: ['websocket'], reconnection: false, forceNew: true })
+      helper = h
+      Object.keys(handlers).forEach(function (ev) {
+        handlers[ev].forEach(function (fn) {
+          h.on(ev, fn)
+        })
+      })
+      h.on('connect', function () {
+        if (helper === h) fails = 0
+      })
+      h.on('connect_error', function () {
+        if (helper === h) lost(url)
+      })
+      h.on('disconnect', function () {
+        if (helper !== h) return
+        switched()
+        lost(url)
+      })
+    })
+
+    /* After every (re)join the server forgot whether my camera or mic is on. */
+    socket.on('live_talkers', function () {
+      if (active.mic || active.cam) socket.emit('media_state', { active: true })
+    })
+
+    var api = {
+      on: function (ev, fn) {
+        ;(handlers[ev] = handlers[ev] || []).push(fn)
+        socket.on(ev, fn)
+        if (helper) helper.on(ev, fn)
+      },
+      /** Sends on the path in use; dropped while that path is not connected. */
+      emit: function (ev, data) {
+        var t = target()
+        if (!t.connected) return
+        if (data === undefined) t.emit(ev)
+        else t.emit(ev, data)
+      },
+      connected: function () {
+        return target().connected
+      },
+      /** Packets still waiting to go out on the path in use. */
+      queued: function () {
+        var engine = target().io && target().io.engine
+        return engine && engine.writeBuffer ? engine.writeBuffer.length : 0
+      },
+      /** [fn] runs when the path changes or drops: forget everybody else's cameras and talk. */
+      onSwitch: function (fn) {
+        switchFns.push(fn)
+      },
+      /** My mic (`mic`) or camera (`cam`) went on or off. */
+      setActive: function (kind, on) {
+        var before = active.mic || active.cam
+        active[kind] = !!on
+        var now = active.mic || active.cam
+        if (now !== before && socket.connected) socket.emit('media_state', { active: now })
+      },
+    }
+    api.on('cam_list', function (p) {
+      if (p) camRules = { enabled: !!p.enabled, max: p.max || camRules.max }
+    })
+    return api
+  })()
   /**
    * `external` rooms render an iframe instead of our own `<video>`: there is
    * no element to control, no syncing to do. The voice + viewer-count code
@@ -55,6 +190,7 @@
   var bus = {}
   var Room = (window.Room = {
     socket: socket,
+    media: media,
     slug: slug,
     type: window.ROOM_TYPE,
     isExternal: isExternal,
@@ -384,7 +520,7 @@
     var dn = getDisplayName()
     if (dn) socket.emit('set_name', { name: dn })
     if (hasStoredName && !needsPassword) {
-      socket.emit('join_room', { roomSlug: slug })
+      socket.emit('join_room', { roomSlug: slug, media: 1 })
       // Re-send chat messages still waiting for delivery (server dedupes by clientId).
       Room.emit('joined')
     }
@@ -891,7 +1027,7 @@
           hideLocalGate()
           video.addEventListener('loadedmetadata', function onMeta() {
             video.removeEventListener('loadedmetadata', onMeta)
-            if (lastSync) socket.emit('join_room', { roomSlug: slug })
+            if (lastSync) socket.emit('join_room', { roomSlug: slug, media: 1 })
           })
           video.src = src
           video.load()
@@ -1061,7 +1197,7 @@
       isSyncing = true
       var playPromise = video.play()
       if (playPromise && playPromise.catch) playPromise.catch(function () {})
-      socket.emit('join_room', { roomSlug: slug })
+      socket.emit('join_room', { roomSlug: slug, media: 1 })
       // Fallback release in case no fresh `sync` arrives promptly; applySync
       // re-raises and releases the guard when one does.
       setTimeout(function () { isSyncing = false }, 600)
@@ -3108,7 +3244,7 @@
         video.play().catch(function () {})
       }
 
-      socket.emit('join_room', { roomSlug: slug })
+      socket.emit('join_room', { roomSlug: slug, media: 1 })
       // From now on a reconnect re-joins by itself.
       hasStoredName = true
       needsPassword = false
@@ -4692,8 +4828,8 @@
     }
 
     function announceLive() {
-      if (!isTalking || !cap || !cap.node || !socket.connected) return
-      socket.emit('live_start')
+      if (!isTalking || !cap || !cap.node || !media.connected()) return
+      media.emit('live_start')
       liveAnnounced = true
       silentFrames = GATE_HANGOVER + 1
       lastFrame = null
@@ -4703,16 +4839,15 @@
     // e.g. the second of two frames sent in the same tick). To stay live on a
     // slow uplink, skip the frame once ~320 ms is already waiting to go out.
     function sendFrame(buf) {
-      var engine = socket.io && socket.io.engine
-      if (engine && engine.writeBuffer && engine.writeBuffer.length > 8) return
+      if (media.queued() > 8) return
       try {
-        socket.emit('live_frame', buf)
+        media.emit('live_frame', buf)
       } catch (e) {}
     }
 
     // One 640-sample Int16 frame from the capture node.
     function onLiveFrame(buf) {
-      if (!liveAnnounced || !socket.connected || !buf || buf.byteLength !== LIVE_FRAME * 2) return
+      if (!liveAnnounced || !media.connected() || !buf || buf.byteLength !== LIVE_FRAME * 2) return
       var s = new Int16Array(buf)
       var sum = 0
       for (var i = 0; i < s.length; i++) sum += s[i] * s[i]
@@ -4804,6 +4939,7 @@
     function startLive() {
       if (isTalking || !canTalk) return
       isTalking = true
+      media.setActive('mic', true)
       setMicUi(true)
       scheduleControlsHide() // show the bar briefly, so a key press is visible
       resumeAudio() // inside the click, so the browser allows it
@@ -4827,7 +4963,8 @@
       isTalking = false
       setMicUi(false)
       scheduleControlsHide()
-      if (liveAnnounced && socket.connected) socket.emit('live_end')
+      if (liveAnnounced) media.emit('live_end')
+      media.setActive('mic', false)
       liveAnnounced = false
       lastFrame = null
       closeCapture()
@@ -4996,14 +5133,14 @@
       mixPost({ t: 'push', id: id, pcm: pcm }, [pcm.buffer])
     }
 
-    socket.on('live_start', function (data) {
+    media.on('live_start', function (data) {
       if (!data || typeof data.id !== 'string' || data.id === socket.id) return
       liveSpeaker(data.id, data.name)
       // Get the audio path ready before the first frame, if already unlocked.
       if (actx && actx.state === 'running') ensureMixer()
     })
 
-    socket.on('live_talkers', function (data) {
+    media.on('live_talkers', function (data) {
       var items = data && Array.isArray(data.items) ? data.items : []
       items.forEach(function (it) {
         if (it && typeof it.id === 'string' && it.id !== socket.id) liveSpeaker(it.id, it.name)
@@ -5012,7 +5149,7 @@
       if (isTalking) announceLive()
     })
 
-    socket.on('live_frame', function (data) {
+    media.on('live_frame', function (data) {
       if (!data || typeof data.id !== 'string' || data.id === socket.id) return
       var id = data.id
       // Unknown id (missed live_start): create the speaker on the fly.
@@ -5027,12 +5164,12 @@
       }
     })
 
-    socket.on('live_end', function (data) {
+    media.on('live_end', function (data) {
       if (!data || typeof data.id !== 'string') return
       removeLiveSpeaker(data.id)
     })
 
-    socket.on('disconnect', function () {
+    function forgetLiveSpeakers() {
       // Socket ids change on reconnect: drop every remote live speaker. Our
       // own mic stays on; `live_talkers` after the rejoin re-announces it.
       liveAnnounced = false
@@ -5042,7 +5179,10 @@
       liveSpeakers = {}
       if (mixPost) mixPost({ t: 'clear' })
       refreshIndicator()
-    })
+    }
+    socket.on('disconnect', forgetLiveSpeakers)
+    // The talk moved to or from a media helper: same thing.
+    media.onSwitch(forgetLiveSpeakers)
 
     /* ---- Receiving: old push-to-talk clips (unchanged) ------------------- */
 
