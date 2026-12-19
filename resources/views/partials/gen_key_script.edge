@@ -1,0 +1,20 @@
+  <script>
+    // A new random key per server: shown in the field and copied.
+    document.querySelectorAll('[data-gen-key]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const bytes = crypto.getRandomValues(new Uint8Array(32))
+        const key = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+        const input = btn.parentElement.querySelector('input[name=key]')
+        input.type = 'text'
+        input.value = key
+        input.select()
+        try {
+          await navigator.clipboard.writeText(key)
+          btn.textContent = 'Copied'
+        } catch {
+          btn.textContent = 'Copy it from the field'
+        }
+        setTimeout(() => (btn.textContent = 'Generate key'), 2500)
+      })
+    })
+  </script>

@@ -1,5 +1,6 @@
 import type { Server, Socket } from 'socket.io'
 import { getSettingSync } from '#services/app_settings'
+import { useMediaHelper } from '#services/room_media'
 
 /*
  * Room cameras: each phone's camera, compressed to H.264 by its own video chip,
@@ -57,6 +58,11 @@ function listOf(slug: string) {
   return [...(cameras.get(slug) ?? new Map<string, CameraInfo>()).entries()].map(([id, c]) => ({ id, ...c }))
 }
 
+/** Whether this server relays a camera in [slug] now. */
+export function roomHasCameras(slug: string): boolean {
+  return (cameras.get(slug)?.size ?? 0) > 0
+}
+
 /** What a newcomer needs: the cameras now on and whether cameras are allowed. */
 export function cameraListPayload(slug: string) {
   return { enabled: enabled(), max: maxCameras(), items: listOf(slug) }
@@ -112,12 +118,19 @@ function relayFrame(server: Server, sender: Socket, slug: string, key: boolean, 
   }
 }
 
-export function registerCameraHandlers(server: Server, socket: Socket): void {
+/**
+ * [liveOnMain] says whether this server relays a live mic in a room now (the
+ * live talk lives in `start/socket.ts`).
+ */
+export function registerCameraHandlers(server: Server, socket: Socket, liveOnMain: (slug: string) => boolean): void {
   /** My camera on: `{ width, height, rotation }`. Answers `cam_full` / `cam_off` when refused. */
-  socket.on('cam_start', (payload: { width?: unknown; height?: unknown; rotation?: unknown }) => {
+  socket.on('cam_start', async (payload: { width?: unknown; height?: unknown; rotation?: unknown }) => {
     const slug = slugOf(socket)
     if (!slug) return
     if (!enabled()) return void socket.emit('cam_off')
+    // On a media helper the camera goes there; the member was just told where.
+    if (await useMediaHelper(server, socket, slug, () => roomHasCameras(slug) || liveOnMain(slug))) return
+    if (slugOf(socket) !== slug) return
     let room = cameras.get(slug)
     if (!room) cameras.set(slug, (room = new Map()))
     if (!room.has(socket.id) && room.size >= maxCameras()) return void socket.emit('cam_full', { max: maxCameras() })

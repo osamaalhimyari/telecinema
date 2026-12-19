@@ -1,0 +1,41 @@
+{{-- Traffic per day as lines. Needs `chart` (from #services/traffic_chart), `chartTitle` and `chartPath`. --}}
+<div class="admin-card traffic-card">
+  <div class="traffic-head">
+    <h2>{{ chartTitle }}</h2>
+    <div class="traffic-ranges">
+      @each(r in chart.ranges)
+        <a href="{{ chartPath }}?days={{ r }}" class="btn btn-sm {{ r === chart.range ? 'btn-primary' : '' }}">{{ r }} days</a>
+      @end
+    </div>
+  </div>
+  @if(chart.lines.length === 0)
+    <p class="muted">No server reports traffic per day yet.</p>
+  @else
+    <div class="chart-legend">
+      @each(l in chart.lines)
+        <span><i class="chart-key" style="background:{{ l.color }}"></i>{{ l.name }} <span class="muted">{{ l.total }}</span></span>
+      @end
+    </div>
+    <svg class="traffic-svg" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="{{ chartTitle }}">
+      @each(t in chart.yTicks)
+        <line x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ t.y }}" y2="{{ t.y }}" class="traffic-grid" />
+        <text x="{{ chart.left - 8 }}" y="{{ t.y + 4 }}" text-anchor="end" class="traffic-axis">{{ t.label }}</text>
+      @end
+      @each(t in chart.xTicks)
+        <text x="{{ t.x }}" y="{{ chart.bottom + 18 }}" text-anchor="middle" class="traffic-axis">{{ t.label }}</text>
+      @end
+      @each(l in chart.lines)
+        <path d="{{ l.path }}" fill="none" stroke="{{ l.color }}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+        @each(d in l.dots)
+          <circle cx="{{ d.x }}" cy="{{ d.y }}" r="5" class="traffic-dot" stroke="{{ l.color }}"><title>{{ d.label }}</title></circle>
+        @end
+      @end
+    </svg>
+    @if(chart.empty)
+      <p class="muted">No traffic in these {{ chart.range }} days.</p>
+    @end
+  @end
+  @if(chartNote)
+    <p class="muted">{{ chartNote }}</p>
+  @end
+</div>

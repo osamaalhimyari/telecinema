@@ -1,0 +1,129 @@
+@admin.shell({ title: 'Media servers', active: 'media' })
+  <div class="toolbar">
+    <p class="muted">
+      Other servers that pass room cameras and live voice between members, so that traffic does not go
+      through this server. A room is given the least busy media server at the moment it starts using a
+      camera or the microphone, and lets it go when they stop, so the next time the choice is made again.
+      When no media server answers, or a member uses an older app, cameras and voice go through this server as before.
+    </p>
+    <a href="/admin/media/download" class="btn btn-primary">Download helper (v{{ helperVersion }})</a>
+  </div>
+
+  @include('partials/traffic_chart')
+
+  @if(helpers.length === 0)
+    <div class="empty" style="margin-top:16px">No media servers yet. Download the helper, install it on another hosting account, then add it below.</div>
+  @else
+    <div class="admin-card" style="margin-top:16px">
+      <h2>Media servers</h2>
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Name and address</th>
+            <th>State</th>
+            <th>Now</th>
+            <th>Traffic this month</th>
+            <th>Traffic in total</th>
+            <th class="ta-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @each(h in helpers)
+            <tr>
+              <td>
+                <strong>{{ h.name }}</strong><br />
+                <span class="muted">{{ h.url }}</span>
+              </td>
+              <td>
+                @if(!h.enabled)
+                  <span class="badge">Off</span>
+                @elseif(h.error)
+                  <span class="badge badge-danger">{{ h.error }}</span>
+                @else
+                  <span class="badge badge-ok">Working</span>
+                @end
+                <br /><span class="muted">checked {{ h.lastSeen || 'never' }}{{ h.version ? ' · v' + h.version : '' }}</span>
+              </td>
+              <td>{{ h.rooms }} room(s), {{ h.connections }} member(s)<br /><span class="muted">{{ h.now }}</span></td>
+              <td>{{ h.outMonth }} sent<br /><span class="muted">{{ h.inMonth }} received{{ h.month ? ' · ' + h.month : '' }}</span></td>
+              <td>{{ h.outTotal }} sent<br /><span class="muted">{{ h.inTotal }} received</span></td>
+              <td class="ta-right">
+                <div class="actions">
+                  <form method="POST" action="/admin/media/{{ h.id }}/check" class="inline">
+                    {{ csrfField() }}
+                    <button class="btn btn-sm">Check</button>
+                  </form>
+                  <form method="POST" action="/admin/media/{{ h.id }}/delete" class="inline"
+                    onsubmit="return confirm('Remove &quot;{{ h.name }}&quot;?')">
+                    {{ csrfField() }}
+                    <button class="btn btn-sm btn-danger">Remove</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <td colspan="6">
+                <details>
+                  <summary class="muted">Edit</summary>
+                  <form method="POST" action="/admin/media/{{ h.id }}" class="stack" style="margin-top:8px">
+                    {{ csrfField() }}
+                    <label class="field">
+                      <span class="field-label">Name</span>
+                      <input class="input" name="name" value="{{ h.name }}" maxlength="80" required />
+                    </label>
+                    <label class="field">
+                      <span class="field-label">Address</span>
+                      <input class="input" name="url" value="{{ h.url }}" required />
+                    </label>
+                    <label class="field">
+                      <span class="field-label">Key <span class="muted">(leave empty to keep the current one)</span></span>
+                      <span class="key-row">
+                        <input class="input" name="key" type="password" autocomplete="new-password" />
+                        <button type="button" class="btn btn-sm" data-gen-key>Generate key</button>
+                      </span>
+                    </label>
+                    <label class="checkbox">
+                      <input type="checkbox" name="enabled" value="1" {{ h.enabled ? 'checked' : '' }} />
+                      <span>Switched on: rooms may use this server</span>
+                    </label>
+                    <div class="form-actions">
+                      <button type="submit" class="btn btn-primary">Save</button>
+                    </div>
+                  </form>
+                </details>
+              </td>
+            </tr>
+          @end
+        </tbody>
+      </table>
+    </div>
+  @end
+
+  <div class="admin-card admin-form-card" style="margin-top:16px">
+    <h2>Add a media server</h2>
+    <form method="POST" action="/admin/media" class="stack">
+      {{ csrfField() }}
+      <label class="field">
+        <span class="field-label">Name</span>
+        <input class="input" name="name" maxlength="80" placeholder="Media 1" required />
+      </label>
+      <label class="field">
+        <span class="field-label">Address</span>
+        <input class="input" name="url" placeholder="https://m1.your-domain.com" required />
+        <span class="field-hint">Must be https on a live site, because the website is https.</span>
+      </label>
+      <label class="field">
+        <span class="field-label">Key</span>
+        <span class="key-row">
+          <input class="input" name="key" type="password" autocomplete="new-password" minlength="32" required />
+          <button type="button" class="btn btn-sm" data-gen-key>Generate key</button>
+        </span>
+        <span class="field-hint">The same value as HELPER_KEY in the helper's .env (at least 32 characters). Generate key makes a new one and copies it, so you can paste it into that .env. Use a different key for each media server.</span>
+      </label>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Add and check</button>
+      </div>
+    </form>
+  </div>
+  @include('partials/gen_key_script')
+@end

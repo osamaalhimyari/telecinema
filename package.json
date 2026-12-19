@@ -10,7 +10,8 @@
   "scripts": {
     "postinstall": "patch-package",
     "start": "node bin/server.js",
-    "build": "node ace build",
+    "build": "npm run build:helpers && node ace build",
+    "build:helpers": "npm --prefix helpers/media install --omit=dev --no-audit --no-fund",
     "dev": "node ace serve --hmr",
     "test": "node ace test",
     "lint": "eslint .",

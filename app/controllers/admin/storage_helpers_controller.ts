@@ -13,6 +13,8 @@ import {
   normalizeHelperUrl,
   refreshHelper,
 } from '#services/storage_helpers'
+import { helperVersion, helperZip } from '#services/helper_zip'
+import { buildTrafficChart, chartRange, daysFromJson } from '#services/traffic_chart'
 
 const MIN_KEY_LENGTH = 32
 
@@ -21,7 +23,7 @@ const MIN_KEY_LENGTH = 32
  * account running the storage helper, its own repo) that keeps room videos on its own disk.
  */
 export default class StorageHelpersController {
-  async index({ view }: HttpContext) {
+  async index({ view, request }: HttpContext) {
     const helpers = await StorageHelper.query().orderBy('id', 'asc')
     // Fresh numbers for the page; a helper that does not answer quickly keeps its last ones.
     await Promise.all(helpers.filter((h) => h.enabled).map((h) => refreshHelper(h, PAGE_TIMEOUT_MS)))
@@ -84,9 +86,38 @@ export default class StorageHelpersController {
         ),
         diskBar('This server', local.usedBytes, local.freeBytes ?? 0, false),
       ],
-      traffic: trafficBars(helpers),
     }
-    return view.render('admin/storage/index', { helpers: rows, totals, local, charts })
+    // Traffic per day, for helpers that report it (v1.2.0+).
+    const series = helpers
+      .map((h) => ({ name: h.name, days: daysFromJson(h.trafficDays, 'served') }))
+      .filter((s): s is { name: string; days: Map<string, number> } => s.days !== null)
+    const old = helpers.filter((h) => h.enabled && !h.lastError && h.trafficDays === null).map((h) => h.name)
+    return view.render('admin/storage/index', {
+      helpers: rows,
+      totals,
+      local,
+      charts,
+      chart: buildTrafficChart(series, chartRange(request.input('days'))),
+      chartTitle: 'Traffic per day (sent to viewers)',
+      chartPath: '/admin/storage',
+      chartNote: old.length
+        ? `Not in the chart: ${old.join(', ')}. Update ${old.length === 1 ? 'that helper' : 'those helpers'} to the version offered here to see ${old.length === 1 ? 'it' : 'them'}.`
+        : null,
+      helperVersion: await helperVersion('storage'),
+    })
+  }
+
+  /** The storage helper server as a zip, made from `helpers/storage` of this code. */
+  async download({ response, session }: HttpContext) {
+    try {
+      const zip = await helperZip('storage')
+      response.header('content-type', 'application/zip')
+      response.header('content-disposition', `attachment; filename="${zip.name}"`)
+      return response.send(zip.data)
+    } catch {
+      session.flash('error', 'The storage helper files are not on this server.')
+      return response.redirect('/admin/storage')
+    }
   }
 
   async store({ request, response, session }: HttpContext) {
@@ -271,19 +302,6 @@ function diskBar(name: string, used: number, free: number, offline: boolean) {
     freePct: whole > 0 ? Math.max(0, 100 - pct(used)) : 0,
     offline,
   }
-}
-
-/** Traffic this month per helper, as widths against the biggest number. */
-function trafficBars(helpers: StorageHelper[]) {
-  const top = Math.max(1, ...helpers.flatMap((h) => [h.servedMonthBytes ?? 0, h.downloadedMonthBytes ?? 0]))
-  const pct = (n: number | null) => Math.round(((n ?? 0) / top) * 1000) / 10
-  return helpers.map((h) => ({
-    name: h.name,
-    served: size(h.servedMonthBytes ?? 0),
-    downloaded: size(h.downloadedMonthBytes ?? 0),
-    servedPct: pct(h.servedMonthBytes),
-    downloadedPct: pct(h.downloadedMonthBytes),
-  }))
 }
 
 function gb(bytes: number | null): string {

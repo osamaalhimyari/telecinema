@@ -272,6 +272,30 @@ export const SETTINGS_REGISTRY: SettingSection[] = [
     ],
   },
   {
+    key: 'backup',
+    title: 'Database backup',
+    description:
+      'Copies every table of this site\'s database into a second MySQL database, on the period you choose. Use an empty database kept only for this: its tables are replaced on every run. See Admin → Database backup for the runs.',
+    toggle: 'enabled',
+    fields: [
+      { key: 'enabled', label: 'Enabled', type: 'bool', default: false },
+      {
+        key: 'every_hours',
+        label: 'Run every (hours)',
+        type: 'number',
+        default: 24,
+        min: 1,
+        max: 720,
+        help: '24 = once a day, 168 = once a week.',
+      },
+      { key: 'host', label: 'Backup database: host', type: 'text', default: '' },
+      { key: 'port', label: 'Backup database: port', type: 'number', default: 3306, min: 1, max: 65535 },
+      { key: 'user', label: 'Backup database: user', type: 'text', default: '' },
+      { key: 'password', label: 'Backup database: password', type: 'secret', default: '' },
+      { key: 'database', label: 'Backup database: name', type: 'text', default: '' },
+    ],
+  },
+  {
     key: 'app',
     title: 'Android app',
     description: 'Checks applied when publishing app builds.',

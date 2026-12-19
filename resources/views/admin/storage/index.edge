@@ -4,8 +4,9 @@
       Other servers that keep room videos on their own disk. Every video downloaded from a link goes
       by itself to the switched-on storage server with the most free space, and viewers load it straight
       from there, so this server's disk and traffic are not used. When no storage server can take it, the
-      video is saved on this server as before. Install a storage server from the storage helper repo (see its README).
+      video is saved on this server as before. Download the helper here and install it on another hosting account (see its README).
     </p>
+    <a href="/admin/storage/download" class="btn btn-primary">Download helper (v{{ helperVersion }})</a>
   </div>
 
   <div class="chart-grid">
@@ -29,30 +30,9 @@
       @end
     </div>
 
-    @if(charts.traffic.length)
-      <div class="admin-card">
-        <h2>Traffic this month</h2>
-        <div class="chart-legend">
-          <span><i class="chart-key" style="background:var(--chart-1)"></i>To viewers</span>
-          <span><i class="chart-key" style="background:var(--chart-2)"></i>Downloaded</span>
-        </div>
-        @each(t in charts.traffic)
-          <div class="chart-row">
-            <div class="chart-label">
-              <strong>{{ t.name }}</strong>
-              <span class="muted">{{ t.served }} to viewers · {{ t.downloaded }} downloaded</span>
-            </div>
-            <div class="chart-bar" title="{{ t.name }}: {{ t.served }} to viewers">
-              <span class="chart-seg {{ t.servedPct ? '' : 'is-empty' }}" style="flex:0 0 {{ t.servedPct }}%;background:var(--chart-1)"></span>
-            </div>
-            <div class="chart-bar" title="{{ t.name }}: {{ t.downloaded }} downloaded">
-              <span class="chart-seg {{ t.downloadedPct ? '' : 'is-empty' }}" style="flex:0 0 {{ t.downloadedPct }}%;background:var(--chart-2)"></span>
-            </div>
-          </div>
-        @end
-      </div>
-    @end
   </div>
+
+  @include('partials/traffic_chart')
 
   <div class="admin-card" style="margin-top:16px">
     <h2>Overall</h2>
@@ -207,24 +187,5 @@
       </div>
     </form>
   </div>
-  <script>
-    // A new random key per storage server: shown in the field and copied.
-    document.querySelectorAll('[data-gen-key]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const bytes = crypto.getRandomValues(new Uint8Array(32))
-        const key = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
-        const input = btn.parentElement.querySelector('input[name=key]')
-        input.type = 'text'
-        input.value = key
-        input.select()
-        try {
-          await navigator.clipboard.writeText(key)
-          btn.textContent = 'Copied'
-        } catch {
-          btn.textContent = 'Copy it from the field'
-        }
-        setTimeout(() => (btn.textContent = 'Generate key'), 2500)
-      })
-    })
-  </script>
+  @include('partials/gen_key_script')
 @end

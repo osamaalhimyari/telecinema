@@ -33,7 +33,13 @@ export function encryptHelperKey(key: string): string {
   return encryption.encrypt(key)
 }
 
-export function helperKey(helper: StorageHelper): string {
+/** What signing an order needs; a storage helper and a media helper both have it. */
+export interface HelperAddress {
+  url: string
+  secret: string
+}
+
+export function helperKey(helper: HelperAddress): string {
   return encryption.decrypt<string>(helper.secret) ?? ''
 }
 
@@ -50,7 +56,7 @@ export function normalizeHelperUrl(raw: string): string | null {
 
 /** Sends one signed order and returns the parsed JSON answer. */
 export async function helperRequest<T = any>(
-  helper: StorageHelper,
+  helper: HelperAddress,
   method: 'GET' | 'POST' | 'DELETE',
   path: string,
   body?: unknown,
@@ -104,6 +110,8 @@ export interface HelperStatus {
     servedTotal: number
     downloadedTotal: number
   }
+  /** Traffic per day (helper v1.2.0+), oldest first. */
+  days?: { day: string; served: number; downloaded: number }[]
 }
 
 /** Asks a helper for its space and stores the answer (or the error) on its row. */
@@ -125,6 +133,7 @@ export async function refreshHelper(
       downloadedMonthBytes: t?.downloadedMonth ?? null,
       servedTotalBytes: t?.servedTotal ?? null,
       downloadedTotalBytes: t?.downloadedTotal ?? null,
+      trafficDays: Array.isArray(status.days) ? JSON.stringify(status.days.slice(-90)) : null,
       lastError: null,
       lastSeenAt: DateTime.now(),
     })

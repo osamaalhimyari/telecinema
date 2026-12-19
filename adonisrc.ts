@@ -124,6 +124,11 @@ export default defineConfig({
       reloadServer: false,
     },
     {
+      // The storage and media helper servers, offered as downloads in the admin.
+      pattern: 'helpers/**',
+      reloadServer: false,
+    },
+    {
       // Link source scripts shipped with the site (version 0 of each source).
       pattern: 'resources/sources/**/*.js',
       reloadServer: false,

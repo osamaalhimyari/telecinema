@@ -20,6 +20,10 @@
   /* Chart series: 1 = used / to viewers, 2 = downloaded; track = free space. */
   --chart-1: #4f46e5;
   --chart-2: #0891b2;
+  --chart-3: #d97706;
+  --chart-4: #16a34a;
+  --chart-5: #db2777;
+  --chart-6: #64748b;
   --chart-track: #e2e8f0;
   --radius: 12px;
   --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
@@ -1057,4 +1061,47 @@ textarea.input { resize: vertical; font-family: Consolas, monospace; }
 .key-row .input {
   flex: 1;
   font-family: Consolas, monospace;
+}
+
+/* Traffic per day: line chart */
+.traffic-card {
+  margin-top: 16px;
+}
+.traffic-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.traffic-head h2 {
+  margin: 0;
+}
+.traffic-ranges {
+  display: flex;
+  gap: 6px;
+}
+.traffic-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 8px;
+}
+.traffic-grid {
+  stroke: var(--chart-track);
+  stroke-width: 1;
+}
+.traffic-axis {
+  font-size: 11px;
+  fill: #64748b;
+}
+.traffic-dot {
+  fill: #fff;
+  fill-opacity: 0;
+  stroke-opacity: 0;
+  stroke-width: 2;
+}
+.traffic-dot:hover {
+  fill-opacity: 1;
+  stroke-opacity: 1;
 }

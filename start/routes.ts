@@ -38,6 +38,8 @@ const AdminSettingsController = () => import('#controllers/admin/settings_contro
 const AdminNotificationsController = () => import('#controllers/admin/notifications_controller')
 const AdminReleasesController = () => import('#controllers/admin/releases_controller')
 const AdminStorageHelpersController = () => import('#controllers/admin/storage_helpers_controller')
+const AdminMediaHelpersController = () => import('#controllers/admin/media_helpers_controller')
+const AdminBackupController = () => import('#controllers/admin/backup_controller')
 const ReleasesApiController = () => import('#controllers/api/releases_api_controller')
 const BrowseController = () => import('#controllers/browse_controller')
 const WebAuthController = () => import('#controllers/web_auth_controller')
@@ -411,6 +413,29 @@ router
     /* Storage helpers: other servers that keep room videos. */
     router.get('/admin/storage', [AdminStorageHelpersController, 'index']).as('admin.storage.index')
     router.post('/admin/storage', [AdminStorageHelpersController, 'store']).as('admin.storage.store')
+    router.get('/admin/storage/download', [AdminStorageHelpersController, 'download']).as('admin.storage.download')
+
+    /* Media helpers: other servers that pass room cameras and live voice. */
+    router.get('/admin/media', [AdminMediaHelpersController, 'index']).as('admin.media.index')
+    router.post('/admin/media', [AdminMediaHelpersController, 'store']).as('admin.media.store')
+    router.get('/admin/media/download', [AdminMediaHelpersController, 'download']).as('admin.media.download')
+    router
+      .post('/admin/media/:id', [AdminMediaHelpersController, 'update'])
+      .as('admin.media.update')
+      .where('id', router.matchers.number())
+    router
+      .post('/admin/media/:id/check', [AdminMediaHelpersController, 'check'])
+      .as('admin.media.check')
+      .where('id', router.matchers.number())
+    router
+      .post('/admin/media/:id/delete', [AdminMediaHelpersController, 'destroy'])
+      .as('admin.media.destroy')
+      .where('id', router.matchers.number())
+
+    /* Database backup: runs, test the connection, run now. */
+    router.get('/admin/backup', [AdminBackupController, 'index']).as('admin.backup.index')
+    router.post('/admin/backup/test', [AdminBackupController, 'test']).as('admin.backup.test')
+    router.post('/admin/backup/run', [AdminBackupController, 'run']).as('admin.backup.run')
     router
       .post('/admin/storage/:id', [AdminStorageHelpersController, 'update'])
       .as('admin.storage.update')

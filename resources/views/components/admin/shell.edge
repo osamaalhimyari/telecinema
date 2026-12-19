@@ -26,12 +26,14 @@
           <a href="/admin/memes" class="admin-nav-link {{ activeNav === 'memes' ? 'is-active' : '' }}">Memes</a>
           <a href="/admin/sources" class="admin-nav-link {{ activeNav === 'sources' ? 'is-active' : '' }}">Sources</a>
           <a href="/admin/storage" class="admin-nav-link {{ activeNav === 'storage' ? 'is-active' : '' }}">Storage servers</a>
+          <a href="/admin/media" class="admin-nav-link {{ activeNav === 'media' ? 'is-active' : '' }}">Media servers</a>
           <div class="admin-nav-group">App</div>
           <a href="/admin" class="admin-nav-link {{ activeNav === 'versions' ? 'is-active' : '' }}">App versions</a>
           <a href="/admin/notifications" class="admin-nav-link {{ activeNav === 'notifications' ? 'is-active' : '' }}">Send notification</a>
           <a href="/admin/releases" class="admin-nav-link {{ activeNav === 'releases' ? 'is-active' : '' }}">Release alerts</a>
           <div class="admin-nav-group">Settings</div>
           <a href="/admin/settings" class="admin-nav-link {{ activeNav === 'settings' ? 'is-active' : '' }}">Settings</a>
+          <a href="/admin/backup" class="admin-nav-link {{ activeNav === 'backup' ? 'is-active' : '' }}">Database backup</a>
         </nav>
         <form method="POST" action="/admin/logout" class="admin-logout">
           {{ csrfField() }}

@@ -1,0 +1,16 @@
+{
+  "name": "telecinema-media-helper",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Passes TeleCinema room cameras and live voice between members, away from the main server.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "socket.io": "^4.8.3"
+  }
+}

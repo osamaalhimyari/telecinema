@@ -12,10 +12,14 @@
 |
 | Every 2 hours (first run a minute after start): release alerts for favorited
 | titles (`#services/release_alerts` → checkReleases), claimed once a day.
+|
+| Every minute: the database backup, when it is switched on and its period
+| has passed (`#services/db_backup` → runDueBackup).
 */
 import logger from '@adonisjs/core/services/logger'
 import { sendDueReminders } from '#services/push'
 import { checkReleases } from '#services/release_alerts'
+import { runDueBackup } from '#services/db_backup'
 
 const EVERY_MS = 60_000
 
@@ -29,3 +33,7 @@ const runReleases = () =>
   checkReleases().catch((error) => logger.warn({ err: error }, '[scheduler] release alerts failed'))
 setTimeout(runReleases, 60_000).unref()
 setInterval(runReleases, RELEASES_EVERY_MS).unref()
+
+setInterval(() => {
+  runDueBackup().catch((error) => logger.warn({ err: error }, '[scheduler] database backup failed'))
+}, EVERY_MS).unref()

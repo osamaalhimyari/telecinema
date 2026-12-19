@@ -1,0 +1,88 @@
+@admin.shell({ title: 'Database backup', active: 'backup' })
+  <div class="toolbar">
+    <p class="muted">
+      Copies every table of this site's database into a second MySQL database, on the period you choose.
+      The backup database's tables are replaced on every run, so use an empty database kept only for this.
+      Set the connection and the period in <a href="/admin/settings">Settings → Database backup</a>.
+    </p>
+  </div>
+
+  <div class="admin-card">
+    <h2>State</h2>
+    <table class="table">
+      <tbody>
+        <tr>
+          <td><strong>Schedule</strong></td>
+          <td>
+            @if(!supported)
+              <span class="badge badge-danger">Not available</span>
+              <br /><span class="muted">The backup works when this site runs on MySQL (the live site). This copy runs on SQLite.</span>
+            @elseif(enabled)
+              <span class="badge badge-ok">On</span> every {{ everyHours }} hour(s)
+              <br /><span class="muted">next run: {{ next || 'now' }}</span>
+            @else
+              <span class="badge">Off</span>
+              <br /><span class="muted">Switch it on in Settings. "Run now" works either way.</span>
+            @end
+          </td>
+        </tr>
+        <tr>
+          <td><strong>Backup database</strong></td>
+          <td>{{ target || 'Not set yet' }}</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="form-actions" style="margin-top:12px">
+      <form method="POST" action="/admin/backup/test" class="inline">
+        {{ csrfField() }}
+        <button class="btn" {{ supported ? '' : 'disabled' }}>Test connection</button>
+      </form>
+      <form method="POST" action="/admin/backup/run" class="inline"
+        onsubmit="return confirm('Run the backup now? The tables in the backup database are replaced.')">
+        {{ csrfField() }}
+        <button class="btn btn-primary" {{ supported && !running ? '' : 'disabled' }}>{{ running ? 'Running…' : 'Run now' }}</button>
+      </form>
+    </div>
+  </div>
+
+  @if(runs.length === 0)
+    <div class="empty" style="margin-top:16px">No backup has run yet.</div>
+  @else
+    <div class="admin-card" style="margin-top:16px">
+      <h2>Last runs</h2>
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Started</th>
+            <th>How</th>
+            <th>Result</th>
+            <th>Tables</th>
+            <th>Rows</th>
+            <th>Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          @each(r in runs)
+            <tr>
+              <td>{{ r.started }}</td>
+              <td>{{ r.trigger }}</td>
+              <td>
+                @if(r.running)
+                  <span class="badge">Running</span>
+                @elseif(r.ok)
+                  <span class="badge badge-ok">Done</span>
+                @else
+                  <span class="badge badge-danger">Failed</span>
+                  <br /><span class="muted">{{ r.error }}</span>
+                @end
+              </td>
+              <td>{{ r.tables }}</td>
+              <td>{{ r.rows }}</td>
+              <td>{{ r.seconds }} s</td>
+            </tr>
+          @end
+        </tbody>
+      </table>
+    </div>
+  @end
+@end

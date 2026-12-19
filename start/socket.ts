@@ -26,7 +26,8 @@ import User from '#models/user'
 import { authEnforced, isMember, userGroupIds } from '#services/access'
 import { memberActions, readPermissions, type RoomAction, type RoomPermissions } from '#services/room_permissions'
 import { getSettingSync } from '#services/app_settings'
-import { cameraListPayload, endCamera, registerCameraHandlers } from '#services/room_cameras'
+import { cameraListPayload, endCamera, registerCameraHandlers, roomHasCameras } from '#services/room_cameras'
+import { mediaOnJoin, mediaOnLeave, registerMediaHandlers, useMediaHelper } from '#services/room_media'
 import {
   clearRoomEvents,
   forgetRoomEvents,
@@ -98,6 +99,8 @@ const MEME_RATE_MAX = 25
  */
 interface JoinRoomPayload {
   roomSlug?: unknown
+  /** 1 when the app can send cameras and live voice through a media helper. */
+  media?: unknown
 }
 
 interface ControlPayload {
@@ -793,6 +796,7 @@ function leaveCurrentRoom(server: Server, socket: Socket): void {
   if (lowerHand(slug, socket.id)) server.to(slug).emit('hands', { users: handsList(slug) })
   socket.leave(slug)
   socket.data.roomSlug = undefined
+  mediaOnLeave(server, socket, slug)
 
   const state = rooms.get(slug)
   if (state) {
@@ -813,7 +817,8 @@ function leaveCurrentRoom(server: Server, socket: Socket): void {
  * Wires up all event handlers for a freshly connected socket.
  */
 function registerHandlers(server: Server, socket: Socket) {
-  registerCameraHandlers(server, socket)
+  registerCameraHandlers(server, socket, (slug) => (liveTalkers.get(slug)?.size ?? 0) > 0)
+  registerMediaHandlers(server, socket)
 
   /**
    * A home-page client subscribing to live viewer counts.
@@ -920,6 +925,9 @@ function registerHandlers(server: Server, socket: Socket) {
 
     /* Cameras now on, and whether cameras are allowed on this site. */
     socket.emit('cam_list', cameraListPayload(slug))
+
+    /* Where this room's cameras and live voice go now (a media helper or here). */
+    mediaOnJoin(server, socket, slug, payload?.media === 1)
 
     /* A running ready check. */
     const ready = readyPayload(slug)
@@ -1325,9 +1333,13 @@ function registerHandlers(server: Server, socket: Socket) {
    * Every frame is delivered; a listener that falls far behind skips frames
    * instead of queueing them, so the talk stays live (relayLiveFrame).
    */
-  socket.on('live_start', () => {
+  socket.on('live_start', async () => {
     const slug = socket.data.roomSlug
     if (typeof slug !== 'string' || slug.length === 0 || !socket.rooms.has(slug)) return
+    /* On a media helper the talk goes there; the member was just told where. */
+    const mainBusy = () => (liveTalkers.get(slug)?.size ?? 0) > 0 || roomHasCameras(slug)
+    if (await useMediaHelper(server, socket, slug, mainBusy)) return
+    if (!socket.rooms.has(slug)) return
     const name = typeof socket.data.displayName === 'string' ? socket.data.displayName : ''
     let talkers = liveTalkers.get(slug)
     if (!talkers) {

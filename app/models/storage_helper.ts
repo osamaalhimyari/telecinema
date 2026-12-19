@@ -55,6 +55,10 @@ export default class StorageHelper extends BaseModel {
   @column({ consume: (v) => (v === null ? null : Number(v)) })
   declare downloadedTotalBytes: number | null
 
+  /** JSON: `[{ day: 'YYYY-MM-DD', served, downloaded }]`, as the helper reports it (v1.2.0+). */
+  @column({ serializeAs: null })
+  declare trafficDays: string | null
+
   @column()
   declare lastError: string | null
 
