@@ -4099,17 +4099,18 @@
         e.preventDefault()
         if (fwd10) fwd10.click()
         break
+      // Up / Down: the movie's volume on this device, 5 % a press.
       case 'ArrowUp':
-        e.preventDefault()
-        if (hostLocked) hostDenied()
-        else if (video) seekTo((video.currentTime || 0) + 60)
-        else if (isExternal) virtualSeek(vplay.currentTime + 60)
-        break
       case 'ArrowDown':
+        if (!video) break
         e.preventDefault()
-        if (hostLocked) hostDenied()
-        else if (video) seekTo((video.currentTime || 0) - 60)
-        else if (isExternal) virtualSeek(vplay.currentTime - 60)
+        setVideoVolume(Math.round(videoVolume * 20 + (e.key === 'ArrowUp' ? 1 : -1)) / 20)
+        var volPercent = Math.round(videoVolume * 100)
+        var volRange = document.getElementById('videoVolumeRange')
+        var volOut = document.getElementById('videoVolumeValue')
+        if (volRange) volRange.value = String(volPercent)
+        if (volOut) volOut.textContent = volPercent + '%'
+        if (window.showToast) showToast(T('room.volumeNow', { percent: volPercent }))
         break
       case 'f':
       case 'F':

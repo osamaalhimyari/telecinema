@@ -580,8 +580,8 @@
           <span class="shortcut-key">Space</span><span class="shortcut-desc">{{ t('room.scPlayPause') }}</span>
           <span class="shortcut-key">{{ icon('arrow-left') }}</span><span class="shortcut-desc">{{ t('room.scBack10') }}</span>
           <span class="shortcut-key">{{ icon('arrow-right') }}</span><span class="shortcut-desc">{{ t('room.scFwd10') }}</span>
-          <span class="shortcut-key">{{ icon('arrow-up') }}</span><span class="shortcut-desc">{{ t('room.scFwd60') }}</span>
-          <span class="shortcut-key">{{ icon('arrow-down') }}</span><span class="shortcut-desc">{{ t('room.scBack60') }}</span>
+          <span class="shortcut-key">{{ icon('arrow-up') }}</span><span class="shortcut-desc">{{ t('room.scVolumeUp') }}</span>
+          <span class="shortcut-key">{{ icon('arrow-down') }}</span><span class="shortcut-desc">{{ t('room.scVolumeDown') }}</span>
           <span class="shortcut-key">N</span><span class="shortcut-desc">{{ t('room.nextEpisode') }}</span>
           <span class="shortcut-key">P</span><span class="shortcut-desc">{{ t('room.prevEpisode') }}</span>
           <span class="shortcut-key">F</span><span class="shortcut-desc">{{ t('app.fullscreen') }}</span>
@@ -1009,7 +1009,7 @@
       @end
       <script src="/js/room_stream.js?v=1"></script>
     @end
-    <script src="/js/room.js?v=54"></script>
+    <script src="/js/room.js?v=55"></script>
     @if(room.roomType === 'empty')
       <link rel="stylesheet" href="/css/browse.css?v=4" />
       <script src="/js/catalog.js?v=8"></script>
