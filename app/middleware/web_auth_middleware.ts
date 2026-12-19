@@ -1,7 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import { authEnforced } from '#services/access'
-import { deviceGate } from '#services/device_gate'
 
 /**
  * Website pages and their XHR endpoints: need a signed-in (Google) session
@@ -31,8 +30,6 @@ export default class WebAuthMiddleware {
       }
       return ctx.response.redirect('/')
     }
-    // Settings → Devices: a pending or blocked browser gets the waiting page.
-    if (!(await deviceGate(ctx, { page: !wantsJson, userId: user?.id }))) return
     return next()
   }
 }

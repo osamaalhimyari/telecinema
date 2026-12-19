@@ -51,4 +51,5 @@ export const middleware = router.named({
   adminAuth: () => import('#middleware/admin_auth_middleware'),
   apiAuth: () => import('#middleware/api_auth_middleware'),
   webAuth: () => import('#middleware/web_auth_middleware'),
+  deviceGate: () => import('#middleware/device_gate_middleware'),
 })

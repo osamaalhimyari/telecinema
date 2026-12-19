@@ -153,7 +153,8 @@ router
 router.post('/room/:slug/subtitle/personal', [RoomsController, 'personalSubtitle']).as('rooms.subtitle.personal')
 router.put('/room/:slug', [RoomsController, 'update']).as('rooms.update')
   })
-  .use(middleware.webAuth())
+  // Then the device check: a blocked or waiting browser gets its page.
+  .use([middleware.webAuth(), middleware.deviceGate({ site: true })])
 
 router.get('/subtitles/:filename', [RoomsController, 'streamSubtitle']).as('subtitles.stream')
 
@@ -328,7 +329,8 @@ router
   })
   .prefix('/api')
   // The website's pages use these too, signed in with their session cookie.
-  .use(middleware.apiAuth({ allowSession: true }))
+  // Then the device check: a blocked or waiting device gets 403.
+  .use([middleware.apiAuth({ allowSession: true }), middleware.deviceGate()])
 
 /*
 |--------------------------------------------------------------------------

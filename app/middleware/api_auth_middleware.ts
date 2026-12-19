@@ -3,7 +3,6 @@ import type { NextFn } from '@adonisjs/core/types/http'
 import type User from '#models/user'
 import { authEnforced } from '#services/access'
 import { isSocketOnlyToken } from '#services/web_socket_token'
-import { deviceGate } from '#services/device_gate'
 
 /**
  * Authenticates app/API requests.
@@ -50,8 +49,6 @@ export default class ApiAuthMiddleware {
     if (!user && authEnforced()) {
       return ctx.response.status(401).json({ success: false, message: 'unauthenticated' })
     }
-    // Settings → Devices: a pending or blocked device gets 403 here.
-    if (!(await deviceGate(ctx, { page: false, userId: user?.id }))) return
     return next()
   }
 }
