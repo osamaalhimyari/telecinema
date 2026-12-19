@@ -4082,6 +4082,31 @@
     })
   }
 
+  /* One small note for the volume keys: a held key updates it, never stacks. */
+  var volumeNote = null
+  var volumeNoteTimer = null
+  function showVolumeNote(percent) {
+    var host = document.fullscreenElement || document.body
+    if (!volumeNote || volumeNote.parentNode !== host) {
+      if (volumeNote) volumeNote.remove()
+      volumeNote = document.createElement('div')
+      volumeNote.className = 'toast'
+      host.appendChild(volumeNote)
+      volumeNote.offsetHeight
+      volumeNote.classList.add('is-visible')
+    }
+    volumeNote.textContent = T('room.volumeNow', { percent: percent })
+    clearTimeout(volumeNoteTimer)
+    volumeNoteTimer = setTimeout(function () {
+      var el = volumeNote
+      volumeNote = null
+      el.classList.remove('is-visible')
+      setTimeout(function () {
+        el.remove()
+      }, 300)
+    }, 1500)
+  }
+
   document.addEventListener('keydown', function (e) {
     // Ignore when typing in inputs.
     if (e.target.matches('input, textarea, select')) return
@@ -4110,7 +4135,7 @@
         var volOut = document.getElementById('videoVolumeValue')
         if (volRange) volRange.value = String(volPercent)
         if (volOut) volOut.textContent = volPercent + '%'
-        if (window.showToast) showToast(T('room.volumeNow', { percent: volPercent }))
+        showVolumeNote(volPercent)
         break
       case 'f':
       case 'F':
