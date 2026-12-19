@@ -26,6 +26,12 @@ Plain Node.js 20 or newer. No packages, no database.
 | Serves over HTTPS | The main site is HTTPS; browsers won't load video from plain HTTP on an HTTPS page. |
 | Its terms allow this account | Some hosts forbid several accounts, mainly on free plans. |
 
+## Get the files
+
+The helper lives inside the main project (`helpers/storage`). Download it as a
+zip from the main admin: **Storage servers → Download the helper**. The zip has
+no `.env`, so the key is never in it.
+
 ## Install
 
 | Step | Where | What |
@@ -43,6 +49,10 @@ Logs are in `logs/` on the helper (switched on in `web.config`). Videos are in
 `files/`; the traffic counters are in `files/.stats.json`.
 
 ## Update from GitHub (MonsterASP Git deploy)
+
+This is the older way, for a helper that was installed from its own GitHub
+repo. To update without it, download the zip again from the main admin and
+upload `server.mjs`, `package.json` and `web.config` over the old ones.
 
 | Step | Where | What |
 |---|---|---|
