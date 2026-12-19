@@ -74,7 +74,8 @@ export default class AdminSettingsController {
       if (f.type === 'secret') {
         if (request.input(`${name}__clear`)) await saveSetting(section.key, f.key, null)
         else {
-          const v = String(request.input(name, '')).trim()
+          // An empty field arrives as null (the body parser turns '' into null): keep the saved secret.
+          const v = String(request.input(name) ?? '').trim()
           if (v) await saveSetting(section.key, f.key, v)
         }
         continue
@@ -83,7 +84,8 @@ export default class AdminSettingsController {
         await saveSetting(section.key, f.key, request.input(name) ? 'true' : 'false')
         continue
       }
-      let v = String(request.input(name, '')).trim()
+      // An empty field arrives as null; never store the text "null".
+      let v = String(request.input(name) ?? '').trim()
       if (f.type === 'number' && v !== '') v = String(Number(v))
       if (f.type === 'list') {
         v = v

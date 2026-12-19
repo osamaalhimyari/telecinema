@@ -54,12 +54,14 @@ function source(): BackupTarget {
 }
 
 export async function backupTarget(): Promise<BackupTarget> {
+  // An empty setting may come back as null; never turn that into the text "null".
+  const text = async (key: string) => String((await getSetting<string | null>('backup', key)) ?? '')
   return {
-    host: String(await getSetting<string>('backup', 'host')).trim(),
+    host: (await text('host')).trim(),
     port: Number(await getSetting<number>('backup', 'port')) || 3306,
-    user: String(await getSetting<string>('backup', 'user')).trim(),
-    password: String(await getSetting<string>('backup', 'password')),
-    database: String(await getSetting<string>('backup', 'database')).trim(),
+    user: (await text('user')).trim(),
+    password: await text('password'),
+    database: (await text('database')).trim(),
   }
 }
 
