@@ -31,5 +31,11 @@
   "quickEmpty": "لا توجد رسائل سريعة بعد",
   "openInAppTitle": "فتح الرابط في تطبيق TeleCinema؟",
   "openInApp": "فتح في التطبيق",
-  "continueInBrowser": "المتابعة في المتصفح"
+  "continueInBrowser": "المتابعة في المتصفح",
+  "devicePendingTitle": "بانتظار الموافقة",
+  "devicePendingText": "هذا الجهاز لم تتم الموافقة عليه بعد. أعطِ الرمز التالي للمشرف ثم تحقق مرة أخرى.",
+  "deviceBlockedTitle": "هذا الجهاز محظور",
+  "deviceBlockedText": "قام المشرف بحظر هذا الجهاز، لذلك لا يمكنه استخدام TeleCinema.",
+  "deviceCode": "رمز الجهاز",
+  "deviceCheckAgain": "تحقق مرة أخرى"
 }

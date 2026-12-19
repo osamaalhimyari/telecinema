@@ -1,0 +1,130 @@
+@admin.shell({ title: 'Devices', active: 'devices' })
+  <div class="toolbar">
+    <p class="muted">
+      The phones (app) and browsers (website) that used the site. A real MAC address is not available to apps or
+      browsers, so each device is known by its own id and shows a short code on its waiting screen.
+      Turn this on or off, and choose the default for new devices, in
+      <a href="/admin/settings#devices">Settings → Devices</a>.
+    </p>
+  </div>
+
+  <div class="admin-card">
+    <h2>State</h2>
+    <table class="table">
+      <tbody>
+        <tr>
+          <td><strong>Device approval</strong></td>
+          <td>
+            @if(enabled)
+              <span class="badge badge-ok">On</span>
+            @else
+              <span class="badge">Off</span>
+              <br /><span class="muted">Nothing is checked and no new devices are listed while it is off.</span>
+            @end
+          </td>
+        </tr>
+        <tr>
+          <td><strong>New devices</strong></td>
+          <td>
+            @if(pendingDefault)
+              Wait for approval
+              <br /><span class="muted">A device with no decision can do nothing until you approve it.</span>
+            @else
+              Allowed
+              <br /><span class="muted">Every device is allowed unless you block it.</span>
+            @end
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="admin-card" style="margin-top:16px">
+    <h2>Devices</h2>
+    <form method="GET" action="/admin/devices" class="form-actions" style="margin-bottom:12px">
+      <select class="input" name="show" style="max-width:220px" onchange="this.form.submit()">
+        <option value="all" {{ filter === 'all' ? 'selected' : '' }}>All ({{ counts.all }})</option>
+        <option value="pending" {{ filter === 'pending' ? 'selected' : '' }}>Waiting for approval ({{ counts.pending }})</option>
+        <option value="approved" {{ filter === 'approved' ? 'selected' : '' }}>Allowed ({{ counts.approved }})</option>
+        <option value="blocked" {{ filter === 'blocked' ? 'selected' : '' }}>Blocked ({{ counts.blocked }})</option>
+      </select>
+      <input class="input" name="q" value="{{ q }}" placeholder="Code or name" style="max-width:220px" />
+      <button class="btn">Search</button>
+    </form>
+
+    @if(devices.length === 0)
+      <div class="empty">No devices here.</div>
+    @else
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Device</th>
+            <th>Account</th>
+            <th>IP</th>
+            <th>Last seen</th>
+            <th>State</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @each(d in devices)
+            <tr>
+              <td style="white-space:nowrap"><code>{{ d.code }}</code></td>
+              <td>{{ d.name }}<br /><span class="muted">{{ d.kind }} · first seen {{ d.firstSeen }}</span></td>
+              <td>
+                @if(d.user)
+                  {{ d.user }}<br /><span class="muted">{{ d.email }}</span>
+                @else
+                  <span class="muted">Not signed in</span>
+                @end
+              </td>
+              <td>{{ d.ip }}</td>
+              <td>{{ d.lastSeen }}</td>
+              <td>
+                @if(d.state === 'blocked')
+                  <span class="badge badge-danger">Blocked</span>
+                @elseif(d.state === 'pending')
+                  <span class="badge">Waiting</span>
+                @elseif(d.status === 'approved')
+                  <span class="badge badge-ok">Approved</span>
+                @else
+                  <span class="badge badge-ok">Allowed</span>
+                  <br /><span class="muted">by default</span>
+                @end
+              </td>
+              <td>
+                @if(d.status !== 'approved')
+                  <form method="POST" action="/admin/devices/{{ d.id }}/status" class="inline">
+                    {{ csrfField() }}
+                    <input type="hidden" name="status" value="approved" />
+                    <button class="btn btn-primary">Approve</button>
+                  </form>
+                @end
+                @if(d.status !== 'blocked')
+                  <form method="POST" action="/admin/devices/{{ d.id }}/status" class="inline">
+                    {{ csrfField() }}
+                    <input type="hidden" name="status" value="blocked" />
+                    <button class="btn">Block</button>
+                  </form>
+                @end
+                @if(d.status !== 'new')
+                  <form method="POST" action="/admin/devices/{{ d.id }}/status" class="inline">
+                    {{ csrfField() }}
+                    <input type="hidden" name="status" value="new" />
+                    <button class="btn btn-ghost">Clear decision</button>
+                  </form>
+                @end
+                <form method="POST" action="/admin/devices/{{ d.id }}/delete" class="inline"
+                  onsubmit="return confirm('Remove this device from the list? It is listed again as new if it comes back.')">
+                  {{ csrfField() }}
+                  <button class="btn btn-ghost">Remove</button>
+                </form>
+              </td>
+            </tr>
+          @end
+        </tbody>
+      </table>
+    @end
+  </div>
+@end

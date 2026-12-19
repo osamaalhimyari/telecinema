@@ -40,6 +40,8 @@ const AdminReleasesController = () => import('#controllers/admin/releases_contro
 const AdminStorageHelpersController = () => import('#controllers/admin/storage_helpers_controller')
 const AdminMediaHelpersController = () => import('#controllers/admin/media_helpers_controller')
 const AdminBackupController = () => import('#controllers/admin/backup_controller')
+const AdminDevicesController = () => import('#controllers/admin/devices_controller')
+const DeviceApiController = () => import('#controllers/api/device_api_controller')
 const ReleasesApiController = () => import('#controllers/api/releases_api_controller')
 const BrowseController = () => import('#controllers/browse_controller')
 const WebAuthController = () => import('#controllers/web_auth_controller')
@@ -189,6 +191,10 @@ router
     // the APK (range-supported) from these two routes.
     router.get('/app/version', [AppVersionsApiController, 'check']).as('api.app.version')
     router.get('/app/download/:id', [AppVersionsApiController, 'download']).as('api.app.download')
+
+    // Device approval: the state of the calling device, for the app's waiting
+    // screen ("Check again"). Public, so a pending device can ask.
+    router.get('/device', [DeviceApiController, 'show']).as('api.device')
   })
   .prefix('/api')
 
@@ -430,6 +436,17 @@ router
     router
       .post('/admin/media/:id/delete', [AdminMediaHelpersController, 'destroy'])
       .as('admin.media.destroy')
+      .where('id', router.matchers.number())
+
+    /* Devices: approve or block the phones and browsers that use the site. */
+    router.get('/admin/devices', [AdminDevicesController, 'index']).as('admin.devices.index')
+    router
+      .post('/admin/devices/:id/status', [AdminDevicesController, 'update'])
+      .as('admin.devices.update')
+      .where('id', router.matchers.number())
+    router
+      .post('/admin/devices/:id/delete', [AdminDevicesController, 'destroy'])
+      .as('admin.devices.destroy')
       .where('id', router.matchers.number())
 
     /* Database backup: runs, test the connection, run now. */

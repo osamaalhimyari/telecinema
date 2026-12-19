@@ -31,5 +31,11 @@
   "quickEmpty": "No quick messages yet",
   "openInAppTitle": "Open this in the TeleCinema app?",
   "openInApp": "Open in the app",
-  "continueInBrowser": "Continue in browser"
+  "continueInBrowser": "Continue in browser",
+  "devicePendingTitle": "Waiting for approval",
+  "devicePendingText": "This device is not approved yet. Give the code below to the admin, then check again.",
+  "deviceBlockedTitle": "This device is blocked",
+  "deviceBlockedText": "The admin blocked this device, so it cannot use TeleCinema.",
+  "deviceCode": "Device code",
+  "deviceCheckAgain": "Check again"
 }

@@ -27,6 +27,7 @@ import { authEnforced, isMember, userGroupIds } from '#services/access'
 import { memberActions, readPermissions, type RoomAction, type RoomPermissions } from '#services/room_permissions'
 import { getSettingSync } from '#services/app_settings'
 import { cameraListPayload, endCamera, registerCameraHandlers, roomHasCameras } from '#services/room_cameras'
+import { socketDeviceGate } from '#services/device_gate'
 import { mediaOnJoin, mediaOnLeave, registerMediaHandlers, useMediaHelper } from '#services/room_media'
 import {
   clearRoomEvents,
@@ -1665,12 +1666,19 @@ export function boot(httpServer: HttpServer): Server {
         socket.data.userId = user.id
         socket.data.displayName = user.displayName.slice(0, 30)
         socket.data.avatarUrl = user.avatarUrl
+        // Settings → Devices: before the socket is counted as the user's.
+        const device = await socketDeviceGate(socket.handshake, user.id)
+        if (!device.ok) return next(new Error(device.error))
+        socket.data.deviceKey = device.key
         let set = userSockets.get(user.id)
         if (!set) userSockets.set(user.id, (set = new Set()))
         set.add(socket.id)
         return next()
       }
       if (authEnforced()) return next(new Error('unauthenticated'))
+      const device = await socketDeviceGate(socket.handshake, null)
+      if (!device.ok) return next(new Error(device.error))
+      socket.data.deviceKey = device.key
       return next()
     } catch {
       return next(new Error('unauthenticated'))
@@ -1718,6 +1726,21 @@ export async function kickUserFromGroup(userId: number, groupId: number): Promis
       leaveCurrentRoom(io, socket)
       socket.emit('room_access_revoked', { slug })
     }
+  }
+}
+
+/**
+ * Drops the room connections of a device (blocked, or back to pending in
+ * Admin → Devices). With no key: every connection that carries a device id,
+ * for a change that touches many devices at once.
+ */
+export function disconnectDevices(key?: string): void {
+  if (!io) return
+  for (const socket of io.sockets.sockets.values()) {
+    const k = socket.data.deviceKey
+    if (typeof k !== 'string' || (key && k !== key)) continue
+    socket.emit('device_blocked', {})
+    socket.disconnect(true)
   }
 }
 

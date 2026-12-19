@@ -272,6 +272,23 @@ export const SETTINGS_REGISTRY: SettingSection[] = [
     ],
   },
   {
+    key: 'devices',
+    title: 'Devices',
+    description:
+      'Approve or block the phones and browsers that use the app and the website. A real MAC address is not available to apps or browsers, so each device is known by its own id. A pending or blocked device can do nothing; the admin panel always stays open. See Admin → Devices for the list.',
+    toggle: 'enabled',
+    fields: [
+      { key: 'enabled', label: 'Enabled', type: 'bool', default: false },
+      {
+        key: 'pending_default',
+        label: 'New devices wait for approval',
+        type: 'bool',
+        default: false,
+        help: 'Off: every device is allowed unless you block it. On: a device with no decision can do nothing until you approve it (app versions from before this feature need an approved device on the same account to enter rooms).',
+      },
+    ],
+  },
+  {
     key: 'backup',
     title: 'Database backup',
     description:

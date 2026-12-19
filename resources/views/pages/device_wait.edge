@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}" dir="{{ dir }}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    @include('partials/head_icons')
+    <title>{{ t(deviceState === 'blocked' ? 'web.deviceBlockedTitle' : 'web.devicePendingTitle') }} — TeleCinema</title>
+    <link rel="stylesheet" href="/css/app.css?v=31" />
+  </head>
+  <body class="page-error">
+    <main class="error-stage">
+      <div class="error-card">
+        <h1 class="error-title">{{ t(deviceState === 'blocked' ? 'web.deviceBlockedTitle' : 'web.devicePendingTitle') }}</h1>
+        <p class="error-text">{{ t(deviceState === 'blocked' ? 'web.deviceBlockedText' : 'web.devicePendingText') }}</p>
+        <p class="error-text">{{ t('web.deviceCode') }}</p>
+        <div class="error-code" dir="ltr">{{ code.slice(0, 3) }}-{{ code.slice(3) }}</div>
+        @if(deviceState !== 'blocked')
+          <a class="error-link" href="">{{ t('web.deviceCheckAgain') }}</a>
+        @end
+      </div>
+    </main>
+  </body>
+</html>
