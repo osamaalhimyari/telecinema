@@ -6945,11 +6945,38 @@
     if (episodesSheet && episodesSheet.open) renderEpisodeList()
   }
 
+  /**
+   * One episode switch arrives as several events at once (source_changed,
+   * episode_changed, episodes_changed), and each asked for the list. Calls
+   * that come close together now share one request; a call made while a
+   * request is running gets one more request after it, so the list is never
+   * older than the last change.
+   */
+  var epLoad = null
+  var epLoadAgain = false
   function loadEpisodes() {
     if (!isSeriesType) return Promise.resolve()
-    return api('GET', '/api/rooms/' + encodeURIComponent(slug) + '/episodes')
+    if (epLoad) {
+      epLoadAgain = true
+      return epLoad
+    }
+    epLoad = new Promise(function (resolve) {
+      setTimeout(resolve, 250)
+    })
+      .then(function () {
+        epLoadAgain = false
+        return api('GET', '/api/rooms/' + encodeURIComponent(slug) + '/episodes')
+      })
       .then(setEpisodes)
       .catch(function () {})
+      .then(function () {
+        epLoad = null
+        if (epLoadAgain) {
+          epLoadAgain = false
+          loadEpisodes()
+        }
+      })
+    return epLoad
   }
 
   function showListError(err) {
