@@ -346,6 +346,11 @@
               </div>
             </div>
           </div>
+
+          {{-- Next / previous episode, at the left and right edges of the video
+               (series rooms; shown and hidden with the control bars). --}}
+          <button class="ep-edge ep-edge--prev" id="prevEpEdge" type="button" aria-label="{{ t('room.prevEpisode') }}" title="{{ t('room.prevEpisode') }} (P)" hidden>{{ icon('skip-back') }}</button>
+          <button class="ep-edge ep-edge--next" id="nextEpEdge" type="button" aria-label="{{ t('room.nextEpisode') }}" title="{{ t('room.nextEpisode') }} (N)" hidden>{{ icon('skip-forward') }}</button>
         </div>
 
         {{-- "Wait for slow viewers" banner. --}}
@@ -387,11 +392,6 @@
 
         {{-- Chat flyovers over the player. --}}
         <div class="chat-flyovers" id="chatFlyovers" aria-live="polite" aria-atomic="false"></div>
-
-        {{-- Next / previous episode, at the left and right edges of the video
-             (series rooms; shown and hidden with the control bars). --}}
-        <button class="ep-edge ep-edge--prev" id="prevEpEdge" type="button" aria-label="{{ t('room.prevEpisode') }}" title="{{ t('room.prevEpisode') }} (P)" hidden>{{ icon('skip-back') }}</button>
-        <button class="ep-edge ep-edge--next" id="nextEpEdge" type="button" aria-label="{{ t('room.nextEpisode') }}" title="{{ t('room.nextEpisode') }} (N)" hidden>{{ icon('skip-forward') }}</button>
 
         {{-- Reaction toggle button — opens/closes the floating emoji tray --}}
         <button class="reaction-toggle" id="reactionToggle" type="button" title="{{ t('app.reactions') }}" aria-label="{{ t('app.reactions') }}">{{ icon('smile') }}</button>
