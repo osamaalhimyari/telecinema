@@ -79,6 +79,9 @@ interface ChatMessage {
   audioUrl?: string
   /** Voice message length in ms — drives the bubble's duration display. */
   durationMs?: number
+  /** The sender's account, so clients tell their own messages apart from a
+   *  member with the same name. Null for a guest. */
+  userId?: number | null
 }
 
 const CHAT_HISTORY_LIMIT = 80
@@ -404,7 +407,13 @@ function getChatHistory(slug: string): ChatMessage[] {
  */
 export function broadcastVoiceMessage(
   slug: string,
-  opts: { name: string; audioUrl: string; durationMs: number | null; clientId?: string }
+  opts: {
+    name: string
+    audioUrl: string
+    durationMs: number | null
+    clientId?: string
+    userId?: number | null
+  }
 ): void {
   if (typeof slug !== 'string' || slug.length === 0) return
 
@@ -426,6 +435,7 @@ export function broadcastVoiceMessage(
     clientId,
     audioUrl: opts.audioUrl,
     durationMs: opts.durationMs ?? undefined,
+    userId: opts.userId ?? null,
   }
   pushChatMessage(slug, message)
   io?.to(slug).emit('chat', message)
@@ -1127,6 +1137,7 @@ function registerHandlers(server: Server, socket: Socket) {
       text,
       ts: Date.now(),
       clientId,
+      userId: typeof socket.data.userId === 'number' ? socket.data.userId : null,
     }
     pushChatMessage(slug, message)
     server.to(slug).emit('chat', message)

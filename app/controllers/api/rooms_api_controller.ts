@@ -782,7 +782,13 @@ export default class RoomsApiController {
     const clientId = String(request.input('clientId') ?? '').trim() || undefined
     const name = String(request.input('name') ?? '').trim()
 
-    broadcastVoiceMessage(room.slug, { name, audioUrl: filename, durationMs, clientId })
+    broadcastVoiceMessage(room.slug, {
+      name,
+      audioUrl: filename,
+      durationMs,
+      clientId,
+      userId: this.user(ctx)?.id ?? null,
+    })
 
     return response.json({ success: true, data: { filename } })
   }
