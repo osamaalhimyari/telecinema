@@ -7,11 +7,13 @@
       {{ csrfField() }}
 
       <label class="field">
-        <span class="field-label">APK file</span>
+        <span class="field-label">APK file(s)</span>
         <input class="input" type="file" name="apk" id="apkInput"
-          accept=".apk,application/vnd.android.package-archive" required />
+          accept=".apk,application/vnd.android.package-archive" multiple required />
         <span class="field-hint">
           The version name and build number are read straight from the APK — you don't type them.
+          You can pick several APKs of the same version at once (the per-CPU builds from
+          <code>--split-per-abi</code>, with or without the universal one).
         </span>
       </label>
 

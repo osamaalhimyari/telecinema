@@ -40,8 +40,10 @@ export class AppSettingSchema extends BaseModel {
 }
 
 export class AppVersionSchema extends BaseModel {
-  static $columns = ['createdAt', 'fileName', 'fileSize', 'id', 'isMandatory', 'packageName', 'releaseNotes', 'status', 'updatedAt', 'versionCode', 'versionName'] as const
+  static $columns = ['abiFiles', 'createdAt', 'fileName', 'fileSize', 'id', 'isMandatory', 'packageName', 'releaseNotes', 'status', 'updatedAt', 'versionCode', 'versionName'] as const
   $columns = AppVersionSchema.$columns
+  @column()
+  declare abiFiles: string | null
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
   @column()

@@ -12,6 +12,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 export default class AppVersionsApiController {
   /**
    * GET /api/app/version?versionName=<x.y.z>&versionCode=<int>&platform=android
+   *   [&abis=arm64-v8a,armeabi-v7a,armeabi]
    *
    * Tells the client whether a newer build exists, and whether updating is
    * forced. "Newer" is decided on the FULL version (major.minor.patch, then
@@ -19,10 +20,18 @@ export default class AppVersionsApiController {
    * even if an older build carries a larger versionCode. `forced` is true when
    * the newest published build is mandatory, or when the client's exact build
    * has been blocked (kill-switch).
+   *
+   * `abis` is the device's supported CPU types in its preference order. When
+   * the newest version has a split APK for one of them, that smaller file is
+   * offered (`abi` set, `?abi=` on the download path); otherwise the main file.
    */
   async check({ request, response }: HttpContext) {
     const versionCode = Number(request.input('versionCode', request.input('version_code', 0))) || 0
     const versionName = String(request.input('versionName', request.input('version_name', '')) || '')
+    const abis = String(request.input('abis', '') || '')
+      .split(',')
+      .map((a) => a.trim())
+      .filter(Boolean)
 
     const latest = await AppVersion.latestPublished()
     if (!latest) {
@@ -32,21 +41,36 @@ export default class AppVersionsApiController {
       })
     }
 
+    const file = latest.pickFile(abis)
+
+    // Split builds of one version carry different versionCodes (1xxx, 2xxx,
+    // 4xxx), so a client already on ANY file of the newest version is up to
+    // date — otherwise an armv7 phone (1005) would be offered arm64's 2005
+    // forever.
+    const onLatest =
+      versionName === latest.versionName && latest.allVersionCodes.includes(versionCode)
     const updateAvailable =
-      compareVersions(latest.versionName, latest.versionCode, versionName, versionCode) > 0
+      !onLatest && compareVersions(latest.versionName, file.versionCode, versionName, versionCode) > 0
 
     let forced = false
     if (updateAvailable) {
       if (latest.isMandatory) forced = true
       if (versionCode > 0) {
-        // Identify the client's exact build (name + code) to honour a block.
-        const current = await AppVersion.query()
-          .where('version_code', versionCode)
-          .if(versionName, (q) => q.where('version_name', versionName))
-          .first()
+        // Identify the client's exact build (name + code, main or split) to
+        // honour a block.
+        const candidates = versionName
+          ? await AppVersion.query().where('version_name', versionName)
+          : await AppVersion.query().where('version_code', versionCode)
+        const current = candidates.find((v) => v.allVersionCodes.includes(versionCode))
         if (current?.status === 'blocked') forced = true
       }
     }
+
+    // Relative path — the client joins it onto whatever server origin it is
+    // configured to use, so a local/override server still downloads locally.
+    const downloadPath = file.abi
+      ? `/api/app/download/${latest.id}?abi=${encodeURIComponent(file.abi)}`
+      : `/api/app/download/${latest.id}`
 
     return response.json({
       success: true,
@@ -57,21 +81,22 @@ export default class AppVersionsApiController {
           versionName: latest.versionName,
           versionCode: latest.versionCode,
           releaseNotes: latest.releaseNotes,
-          fileSize: latest.fileSize,
-          // Relative path — the client joins it onto whatever server origin it is
-          // configured to use, so a local/override server still downloads locally.
-          downloadPath: `/api/app/download/${latest.id}`,
+          fileSize: file.fileSize,
+          // CPU type of the offered split APK, or null for the main file.
+          abi: file.abi,
+          downloadPath,
           // Absolute URL (APP_URL) for any non-app consumer.
-          downloadUrl: `${env.get('APP_URL')}/api/app/download/${latest.id}`,
+          downloadUrl: `${env.get('APP_URL')}${downloadPath}`,
         },
       },
     })
   }
 
   /**
-   * GET /api/app/download/:id — streams a published build's APK with HTTP range
-   * support (so the client download can resume), mirroring VideosController.
-   * Blocked / missing builds 404.
+   * GET /api/app/download/:id[?abi=<abi>] — streams a published build's APK with
+   * HTTP range support (so the client download can resume), mirroring
+   * VideosController. `abi` picks that CPU's split APK when one was uploaded;
+   * otherwise the main file is served. Blocked / missing builds 404.
    */
   async download({ params, request, response }: HttpContext) {
     const version = await AppVersion.find(params.id)
@@ -79,7 +104,10 @@ export default class AppVersionsApiController {
       return response.status(404).json({ success: false, message: 'version_not_found' })
     }
 
-    const filePath = app.makePath('storage/apks', version.fileName)
+    // `abi` is only ever a key into the stored map — never part of a path.
+    const abi = String(request.input('abi', '') || '').trim()
+    const file = version.fileFor(abi || null)
+    const filePath = app.makePath('storage/apks', file.fileName)
     let fileSize: number
     try {
       const stats = await stat(filePath)
@@ -90,7 +118,7 @@ export default class AppVersionsApiController {
     }
 
     response.header('Content-Type', 'application/vnd.android.package-archive')
-    response.header('Content-Disposition', `attachment; filename="${version.fileName}"`)
+    response.header('Content-Disposition', `attachment; filename="${file.fileName}"`)
     response.header('Accept-Ranges', 'bytes')
     response.header('Cache-Control', 'public, max-age=3600')
 

@@ -12,6 +12,38 @@ export interface ApkInfo {
   versionCode: number
   /** applicationId, e.g. "com.example.watch_aprty_app". */
   packageName: string
+  /**
+   * CPU types with native code in the APK (`lib/<abi>/`), e.g. ["arm64-v8a"].
+   * One entry = a per-ABI split; none or several = a universal APK.
+   */
+  abis: string[]
+}
+
+/**
+ * Lists the ABI folders under `lib/` by walking the zip's entry list (no file
+ * contents are read). Reuses the zip reader the apkreader already opens, so no
+ * extra dependency is needed. The zip is always closed so the temp file can be
+ * moved afterwards (Windows keeps open files locked).
+ */
+async function readAbis(reader: ApkReader): Promise<string[]> {
+  const zip = await reader._open()
+  return new Promise<string[]>((resolve, reject) => {
+    const abis = new Set<string>()
+    zip.on('entry', (entry) => {
+      const m = /^lib\/([^/]+)\/[^/]+/.exec(entry.fileName)
+      if (m) abis.add(m[1])
+      zip.readEntry()
+    })
+    zip.on('end', () => {
+      zip.close()
+      resolve([...abis].sort())
+    })
+    zip.on('error', (err) => {
+      zip.close()
+      reject(err)
+    })
+    zip.readEntry()
+  })
 }
 
 /**
@@ -32,5 +64,7 @@ export async function inspectApk(absolutePath: string): Promise<ApkInfo> {
     throw new Error('apk_manifest_incomplete')
   }
 
-  return { versionName, versionCode, packageName }
+  const abis = await readAbis(reader)
+
+  return { versionName, versionCode, packageName, abis }
 }

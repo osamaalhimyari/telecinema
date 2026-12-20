@@ -10,8 +10,19 @@ declare module '@devicefarmer/adbkit-apkreader' {
     [key: string]: unknown
   }
 
+  /** The yauzl ZipFile the reader opens internally (`lazyEntries: true`). */
+  interface ApkZipFile {
+    readEntry(): void
+    close(): void
+    on(event: 'entry', listener: (entry: { fileName: string }) => void): this
+    on(event: 'end', listener: () => void): this
+    on(event: 'error', listener: (err: Error) => void): this
+  }
+
   export default class ApkReader {
     static open(path: string): Promise<ApkReader>
     readManifest(): Promise<ApkManifest>
+    /** Internal: opens the APK as a yauzl zip (used to list `lib/<abi>/`). */
+    _open(): Promise<ApkZipFile>
   }
 }

@@ -1,4 +1,4 @@
-import AppVersion from '#models/app_version'
+import AppVersion, { type AbiFile } from '#models/app_version'
 import { inspectApk } from '#services/apk_inspector'
 import { io } from '#start/socket'
 import app from '@adonisjs/core/services/app'
@@ -37,9 +37,15 @@ export default class AppVersionsController {
   }
 
   /**
-   * Accept an uploaded APK, read its version metadata, and store it. The APK is
-   * scanned at its temp path *before* being moved into place, so a bad upload
-   * never leaves a file behind.
+   * Accept one or more uploaded APKs of the SAME version, read their metadata,
+   * and store them. Every APK is scanned at its temp path *before* anything is
+   * moved into place, so a bad upload never leaves a file behind.
+   *
+   * Several files = the per-CPU builds of `flutter build apk --split-per-abi`
+   * (optionally plus the universal one). An APK with exactly one ABI under
+   * `lib/` is that ABI's split; one with none or several is the universal.
+   * The row's main file is the universal when given, else arm64-v8a, else the
+   * first split; the splits are listed in `abi_files`.
    *
    * The upload form posts via XHR so it can show a progress bar; for those
    * requests we answer with JSON ({ error } on failure, { redirect } on
@@ -56,39 +62,93 @@ export default class AppVersionsController {
       return response.redirect().back()
     }
 
-    const apk = request.file('apk', { extnames: ['apk'], size: MAX_APK_SIZE })
-    if (!apk) return fail('Please choose an APK file to upload.')
-    if (!apk.isValid) return fail(apk.errors[0]?.message ?? 'Invalid APK file.')
-    if (!apk.tmpPath) return fail('Upload failed — please try again.')
-
-    let info: Awaited<ReturnType<typeof inspectApk>>
-    try {
-      info = await inspectApk(apk.tmpPath)
-    } catch {
-      return fail('Could not read the APK. Is it a valid Android build?')
+    // 'zip' is allowed too: the body parser sniffs each file's type from its
+    // first bytes, and in a multi-file upload an APK was seen reported as a
+    // plain zip. The `.apk` name is still required, and inspectApk() below
+    // rejects anything that isn't a real Android build.
+    const apks = request.files('apk', { extnames: ['apk', 'zip'], size: MAX_APK_SIZE })
+    if (apks.length === 0) return fail('Please choose an APK file to upload.')
+    for (const apk of apks) {
+      if (!apk.isValid) return fail(`${apk.clientName}: ${apk.errors[0]?.message ?? 'invalid APK file.'}`)
+      if (!apk.clientName.toLowerCase().endsWith('.apk')) return fail(`${apk.clientName} is not an .apk file.`)
+      if (!apk.tmpPath) return fail('Upload failed — please try again.')
     }
 
-    // Reject only an exact duplicate (same name AND code). Different builds may
-    // share a versionCode (e.g. you bump only the name 1.0.5→1.0.6 keeping +1) —
-    // the update check ranks on the full version, so that's fine.
-    const duplicate = await AppVersion.query()
-      .where('version_code', info.versionCode)
-      .where('version_name', info.versionName)
-      .first()
+    type Scanned = { apk: (typeof apks)[number]; info: Awaited<ReturnType<typeof inspectApk>> }
+    const scanned: Scanned[] = []
+    for (const apk of apks) {
+      try {
+        scanned.push({ apk, info: await inspectApk(apk.tmpPath!) })
+      } catch {
+        return fail(`Could not read ${apk.clientName}. Is it a valid Android build?`)
+      }
+    }
+
+    // All files must be the same app and the same version.
+    const first = scanned[0].info
+    for (const { apk, info } of scanned) {
+      if (info.packageName !== first.packageName) {
+        return fail(`${apk.clientName} is a different app (${info.packageName}, expected ${first.packageName}).`)
+      }
+      if (info.versionName !== first.versionName) {
+        return fail(`${apk.clientName} is version ${info.versionName}, expected ${first.versionName}. Upload one version at a time.`)
+      }
+    }
+
+    // Sort into the universal build and the per-ABI splits.
+    let universal: Scanned | null = null
+    const splits = new Map<string, Scanned>()
+    for (const item of scanned) {
+      if (item.info.abis.length === 1) {
+        const abi = item.info.abis[0]
+        if (splits.has(abi)) return fail(`Two files are for the same CPU type (${abi}).`)
+        splits.set(abi, item)
+      } else {
+        if (universal) return fail('Two universal APKs were chosen — upload only one.')
+        universal = item
+      }
+    }
+
+    // Reject only an exact duplicate (same name AND an overlapping build code).
+    // Different builds may share a versionCode (e.g. you bump only the name
+    // 1.0.5→1.0.6 keeping +1) — the update check ranks on the full version.
+    const newCodes = new Set(scanned.map((x) => x.info.versionCode))
+    const sameName = await AppVersion.query().where('version_name', first.versionName)
+    const duplicate = sameName.find((row) => row.allVersionCodes.some((c) => newCodes.has(c)))
     if (duplicate) {
-      return fail(`${info.versionName} (build ${info.versionCode}) is already uploaded.`)
+      return fail(`${duplicate.versionName} (build ${duplicate.versionCode}) is already uploaded.`)
     }
 
-    const fileName = `telecinema-${info.versionName.replace(/[^\w.-]/g, '_')}-${info.versionCode}.apk`
-    await apk.move(app.makePath('storage/apks'), { name: fileName, overwrite: true })
+    const safeName = first.versionName.replace(/[^\w.-]/g, '_')
+    const apkDir = app.makePath('storage/apks')
+
+    const abiFiles: Record<string, AbiFile> = {}
+    for (const [abi, { apk, info }] of splits) {
+      const name = `telecinema-${safeName}-${info.versionCode}-${abi.replace(/[^\w.-]/g, '_')}.apk`
+      await apk.move(apkDir, { name, overwrite: true })
+      abiFiles[abi] = { fileName: name, fileSize: apk.size, versionCode: info.versionCode }
+    }
+
+    let main: AbiFile
+    if (universal) {
+      const name = `telecinema-${safeName}-${universal.info.versionCode}.apk`
+      await universal.apk.move(apkDir, { name, overwrite: true })
+      main = { fileName: name, fileSize: universal.apk.size, versionCode: universal.info.versionCode }
+    } else {
+      main = abiFiles['arm64-v8a'] ?? Object.values(abiFiles)[0]
+    }
+
+    const info = { versionName: first.versionName, versionCode: main.versionCode }
+    const abiNote = splits.size ? ` — ${[...splits.keys()].join(', ')}${universal ? ' + universal' : ''}` : ''
 
     const isMandatory = toBool(request.input('is_mandatory'))
     await AppVersion.create({
       versionName: info.versionName,
       versionCode: info.versionCode,
-      packageName: info.packageName,
-      fileName,
-      fileSize: apk.size,
+      packageName: first.packageName,
+      fileName: main.fileName,
+      fileSize: main.fileSize,
+      abiFiles: splits.size ? JSON.stringify(abiFiles) : null,
       releaseNotes: cleanNotes(request.input('release_notes')),
       isMandatory,
       status: 'published',
@@ -106,7 +166,7 @@ export default class AppVersionsController {
 
     // Flash is read on the next page load — works for both the XHR client
     // (which then navigates to /admin) and the no-JS redirect below.
-    session.flash('success', `Uploaded ${info.versionName} (build ${info.versionCode}).`)
+    session.flash('success', `Uploaded ${info.versionName} (build ${info.versionCode})${abiNote}.`)
     if (wantsJson) return response.json({ redirect: '/admin' })
     return response.redirect('/admin')
   }
@@ -146,10 +206,12 @@ export default class AppVersionsController {
     return response.redirect('/admin')
   }
 
-  /** Delete a build row and its APK file. */
+  /** Delete a build row and all its APK files (main + per-ABI splits). */
   async destroy({ params, response, session }: HttpContext) {
     const version = await AppVersion.findOrFail(params.id)
-    await unlink(app.makePath('storage/apks', version.fileName)).catch(() => {})
+    for (const name of version.allFileNames) {
+      await unlink(app.makePath('storage/apks', name)).catch(() => {})
+    }
     await version.delete()
     session.flash('success', `Deleted ${version.versionName} (build ${version.versionCode}).`)
     return response.redirect('/admin')

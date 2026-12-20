@@ -27,7 +27,10 @@
           @each(v in versions)
             @let(sizeMb = (v.fileSize / 1048576).toFixed(1))
             <tr>
-              <td><strong>{{ v.versionName }}+{{ v.versionCode }}</strong></td>
+              <td>
+                <strong>{{ v.versionName }}+{{ v.versionCode }}</strong>
+                <div class="muted">{{ v.abiList.length ? v.abiList.join(' · ') : 'universal' }}</div>
+              </td>
               <td>{{ v.versionCode }}</td>
               <td class="muted">{{ sizeMb }} MB</td>
               <td>

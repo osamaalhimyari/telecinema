@@ -81,6 +81,13 @@
             <div class="list-row-main">
               <div class="list-row-title">{{ t('web.androidApp') }}</div>
               <div class="list-row-sub">{{ t('app.appVersion') }} <span dir="ltr">v{{ latestApp.versionName }} ({{ latestApp.versionCode }})</span></div>
+              @if(latestApp.abiList.length)
+                <div class="list-row-sub">
+                  @each((abi, i) in latestApp.abiList)
+                    {{ i ? ' · ' : '' }}<a href="/api/app/download/{{ latestApp.id }}?abi={{ abi }}" download>{{ abi === 'arm64-v8a' ? t('web.apkArm64') : abi === 'armeabi-v7a' ? t('web.apkArmv7') : abi === 'x86_64' ? t('web.apkX86') : abi }}</a>
+                  @end
+                </div>
+              @end
             </div>
             <a class="btn btn--small" href="/api/app/download/{{ latestApp.id }}" download>{{ icon('download') }} {{ t('common.get_app') }}</a>
           </div>
