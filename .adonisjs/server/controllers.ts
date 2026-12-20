@@ -7,8 +7,11 @@ export const controllers = {
   admin: {
     AdminSession: () => import('#controllers/admin/admin_session_controller'),
     AppVersions: () => import('#controllers/admin/app_versions_controller'),
+    Backup: () => import('#controllers/admin/backup_controller'),
+    Devices: () => import('#controllers/admin/devices_controller'),
     Emojis: () => import('#controllers/admin/emojis_controller'),
     Groups: () => import('#controllers/admin/groups_controller'),
+    MediaHelpers: () => import('#controllers/admin/media_helpers_controller'),
     Memes: () => import('#controllers/admin/memes_controller'),
     Notifications: () => import('#controllers/admin/notifications_controller'),
     Releases: () => import('#controllers/admin/releases_controller'),
@@ -22,6 +25,7 @@ export const controllers = {
   api: {
     AppVersionsApi: () => import('#controllers/api/app_versions_api_controller'),
     AuthApi: () => import('#controllers/api/auth_api_controller'),
+    DeviceApi: () => import('#controllers/api/device_api_controller'),
     EmojisApi: () => import('#controllers/api/emojis_api_controller'),
     FavoritesApi: () => import('#controllers/api/favorites_api_controller'),
     GroupsApi: () => import('#controllers/api/groups_api_controller'),
