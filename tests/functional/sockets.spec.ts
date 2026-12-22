@@ -82,6 +82,28 @@ test.group('Room sockets / chat', (group) => {
     assert.include(await reply, { text: 'hi', userId: member.user.id })
   })
 
+  test("an answer sent as the assistant is shown as Moby's, not the sender's", async ({ client: http, assert }) => {
+    const owner = await makeOwner()
+    const member = await makeMember(owner.group)
+    const room = await createEmptyRoom(http, owner.token, owner.group.id)
+    const a = await client(owner.token)
+    const b = await client(member.token)
+    await join(a, room.slug)
+    await join(b, room.slug)
+
+    const atB = once(b, 'chat')
+    a.emit('chat', { text: 'Bryan Cranston plays Walter White.', bot: 'moby' })
+    const received = await atB
+    assert.include(received, { name: 'Moby', userId: null, bot: true, text: 'Bryan Cranston plays Walter White.' })
+
+    // Anything else in `bot` is an ordinary message.
+    const plain = once(b, 'chat')
+    a.emit('chat', { text: 'hi', bot: 'someone' })
+    const normal = await plain
+    assert.equal(normal.userId, owner.user.id)
+    assert.notProperty(normal, 'bot')
+  })
+
   test('someone who joins later gets the earlier messages, with user ids', async ({ client: http, assert }) => {
     const owner = await makeOwner()
     const member = await makeMember(owner.group)

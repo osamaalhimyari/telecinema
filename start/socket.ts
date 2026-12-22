@@ -83,9 +83,13 @@ interface ChatMessage {
   /** The sender's account, so clients tell their own messages apart from a
    *  member with the same name. Null for a guest. */
   userId?: number | null
+  /** True for an answer from the room assistant (Moby). */
+  bot?: boolean
 }
 
 const CHAT_HISTORY_LIMIT = 80
+/** The room assistant's name in chat (people call it with `@moby`). */
+const BOT_NAME = 'Moby'
 /** Chat limits are edited from the admin panel (Settings → Room chat). */
 const chatMaxLength = () => getSettingSync<number>('chat', 'max_length')
 const chatRateWindowMs = () => getSettingSync<number>('chat', 'rate_window_sec') * 1000
@@ -117,6 +121,8 @@ interface ControlPayload {
 interface ChatPayload {
   text?: unknown
   clientId?: unknown
+  /** `'moby'`: the text is the assistant's answer to this sender's question. */
+  bot?: unknown
 }
 
 interface BufferStatePayload {
@@ -1130,8 +1136,12 @@ function registerHandlers(server: Server, socket: Socket) {
       return
     }
 
-    const name =
-      typeof socket.data.displayName === 'string' && socket.data.displayName.length > 0
+    /* The assistant's answer (made on the asker's phone) is shown as Moby's. */
+    const asBot = payload?.bot === 'moby'
+    const senderId = !asBot && typeof socket.data.userId === 'number' ? socket.data.userId : null
+    const name = asBot
+      ? BOT_NAME
+      : typeof socket.data.displayName === 'string' && socket.data.displayName.length > 0
         ? socket.data.displayName
         : 'Anonymous'
 
@@ -1141,14 +1151,15 @@ function registerHandlers(server: Server, socket: Socket) {
       text,
       ts: Date.now(),
       clientId,
-      userId: typeof socket.data.userId === 'number' ? socket.data.userId : null,
+      userId: senderId,
+      ...(asBot ? { bot: true } : {}),
     }
     pushChatMessage(slug, message)
     server.to(slug).emit('chat', message)
 
     /* Keep it for replay at this movie time (text only — voice clips are not stored). */
     void recordRoomEvent(slug, {
-      userId: typeof socket.data.userId === 'number' ? socket.data.userId : null,
+      userId: senderId,
       name,
       kind: 'chat',
       body: text,
