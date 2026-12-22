@@ -12,6 +12,16 @@
 
 process.env.NODE_ENV = 'test'
 
+/**
+ * Tests run on their own sqlite file, whatever `.env` or the shell says.
+ * Variables already in the process win over every .env file, so setting them
+ * here means a test run can never reach MySQL (the live service) or the local
+ * dev database (tmp/db.sqlite3). config/database.ts and tests/bootstrap.ts
+ * check it again.
+ */
+process.env.DB_CONNECTION = 'sqlite'
+process.env.SQLITE_FILE = 'tmp/test.sqlite3'
+
 import 'reflect-metadata'
 import { Ignitor, prettyPrintError } from '@adonisjs/core'
 import { configure, processCLIArgs, run } from '@japa/runner'

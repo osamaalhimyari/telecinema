@@ -27,6 +27,9 @@ export default await Env.create(new URL('../', import.meta.url), {
 
   // Database — DB_CONNECTION switches sqlite (local/Render) vs mysql (MonsterASP)
   DB_CONNECTION: Env.schema.enum.optional(['sqlite', 'mysql'] as const),
+  // sqlite only: database file, relative to the app root (default tmp/db.sqlite3).
+  // The test suite sets it to its own file.
+  SQLITE_FILE: Env.schema.string.optional(),
   DB_HOST: Env.schema.string.optional(),
   DB_PORT: Env.schema.number.optional(),
   DB_USER: Env.schema.string.optional(),
