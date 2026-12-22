@@ -12,6 +12,17 @@ const PLACEHOLDER_THUMBNAILS = ['city.svg', 'nature.svg', 'ocean.svg', 'space.sv
  * exactly one video file and one thumbnail image. The `slug` is used both
  * for the public URL (/room/:slug) and as the Socket.io room identifier.
  */
+/**
+ * `Show — S1E1 (Pilot)` → the show's name and the episode's title; null when
+ * the name does not end with an episode number after a long dash. Accepts the
+ * numbers the apps write: `S01E02`, `S1E2`, `S1-E2`, `E02`.
+ */
+export function splitEpisodeFromName(full: string): { name: string; episodeTitle: string } | null {
+  const m = /^(.{2,}?)\s+—\s+((?:S\d{1,3}\s*[-_. ]?\s*)?E\d{1,4}(?!\d).*)$/i.exec(full.trim())
+  if (!m) return null
+  return { name: m[1].trim(), episodeTitle: m[2].trim().slice(0, 120) }
+}
+
 export default class Room extends BaseModel {
   /**
    * When a room is created without an explicit thumbnail (the common case for
@@ -25,6 +36,23 @@ export default class Room extends BaseModel {
       const i = Math.floor(Math.random() * PLACEHOLDER_THUMBNAILS.length)
       room.thumbnailFilename = PLACEHOLDER_THUMBNAILS[i]
     }
+  }
+
+  /**
+   * A series room is named after the show only: a name that arrives as
+   * `Breaking Bad — S1E1 (Pilot)` (how the app and the site name a room made
+   * from an episode) is split into the room's name `Breaking Bad` and its
+   * first video's title `S1E1 (Pilot)`. Done here because rooms are created
+   * from many places (uploads, link / torrent / YouTube jobs). Runs before
+   * [announce], so the notification carries the short name.
+   */
+  @beforeCreate()
+  static splitEpisodeTitle(room: Room) {
+    if (room.episodeTitle || room.category === 'movies') return
+    const parts = splitEpisodeFromName(room.name ?? '')
+    if (!parts) return
+    room.name = parts.name
+    room.episodeTitle = parts.episodeTitle
   }
 
   /**
@@ -156,6 +184,14 @@ export default class Room extends BaseModel {
    */
   @column()
   declare imdbId: string | null
+
+  /**
+   * Title of this room's first video when it is an episode (`S1E1 (Pilot)`),
+   * so the name can be the show alone. Becomes episode #1's title when a
+   * second video is added. Null for movies and for older rooms.
+   */
+  @column()
+  declare episodeTitle: string | null
 
   /**
    * The private group this room belongs to. Only members of that group can

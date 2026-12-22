@@ -20,7 +20,9 @@ export const createRoomValidator = vine.create({
   // The group the room goes into. Required for signed-in users (checked in
   // the controller, which also verifies membership).
   groupId: vine.number().withoutDecimals().positive().nullable().optional(),
-  name: vine.string().minLength(2).maxLength(80),
+  // Long enough for `Show — S1E1 (Episode name)`; the room keeps the show part
+  // as its name (see Room.splitEpisodeTitle).
+  name: vine.string().minLength(2).maxLength(160),
   password: vine.string().minLength(4).maxLength(64).nullable().optional(),
   roomType: vine.enum(['upload', 'download', 'torrent', 'youtube', 'tv', 'local', 'empty', 'stream']),
   // `stream` from a source script: its key and the result's ref (to get a

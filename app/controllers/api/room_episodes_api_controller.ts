@@ -55,7 +55,8 @@ function episodeFilename(room: Room, ext: string): string {
 
 /**
  * Turns a plain room into a series the first time an extra episode is added:
- * its current video becomes episode #1 (title = room name), and the replay
+ * its current video becomes episode #1 (title = the room's episode title, or
+ * its name for a room made before rooms had one), and the replay
  * events recorded so far are moved to that episode. Call inside the room lock.
  */
 async function ensureFirstEpisode(room: Room): Promise<void> {
@@ -71,7 +72,7 @@ async function ensureFirstEpisode(room: Room): Promise<void> {
   const first = await RoomEpisode.create({
     roomId: room.id,
     position: 1,
-    title: room.name.slice(0, TITLE_MAX) || 'Episode 1',
+    title: (room.episodeTitle || room.name).slice(0, TITLE_MAX) || 'Episode 1',
     videoFilename: room.videoFilename || null,
     subtitleFilename: room.subtitleFilename ?? null,
     lastPosition: room.lastPosition ?? null,

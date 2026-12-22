@@ -112,6 +112,7 @@ export async function copyRoom(source: Room, groupId: number, user: User): Promi
     viewCount: 0,
     category: source.category,
     imdbId: source.imdbId,
+    episodeTitle: source.episodeTitle ?? null,
     reactions: source.reactions,
     groupId,
     createdBy: user.id,
