@@ -18,6 +18,7 @@ import { SourceError, TIMEOUT, UNAVAILABLE } from '#services/sources/errors'
 
 const DEADLINE_MS = 30_000
 const MAX_RESULTS = 300
+const MAX_CANDIDATES = 30
 
 export type Operation = 'find' | 'episodes' | 'resolve'
 
@@ -33,6 +34,8 @@ export interface SourceQuery {
   link: string | null
   q: string | null
   seasonRef: unknown
+  /** The caller can show a list to choose from when the script is not sure which title is meant. */
+  choose: boolean
 }
 
 export interface SourceResult {
@@ -57,6 +60,8 @@ export interface EpisodeList {
   episodes: { number: number; title: string; ref: unknown }[]
   /** Set when the input already pointed at one episode/movie. */
   results?: SourceResult[]
+  /** Set when the script is not sure which show is meant: the caller asks again with `seasonRef: ref`. */
+  candidates?: { title: string; ref: unknown }[]
 }
 
 const str = (v: unknown, max = 2000): string | null => {
@@ -96,6 +101,7 @@ export function queryFrom(input: Record<string, unknown>): SourceQuery {
     link: str(input.link, 2000),
     q: str(input.q, 200),
     seasonRef: cleanRef(input.seasonRef),
+    choose: input.choose === true || input.choose === 'true' || input.choose === 1 || input.choose === '1',
   }
 }
 
@@ -168,6 +174,13 @@ function episodeList(v: any): EpisodeList {
       .slice(0, 200)
   }
   if (v?.results !== undefined) out.results = results(v.results)
+  if (Array.isArray(v?.candidates)) {
+    out.candidates = v.candidates
+      .filter((c: unknown) => c && typeof c === 'object')
+      .map((c: any) => ({ title: str(c.title, 200) ?? '', ref: cleanRef(c.ref) }))
+      .filter((c: { title: string; ref: unknown }) => c.title && c.ref !== null)
+      .slice(0, MAX_CANDIDATES)
+  }
   return out
 }
 
