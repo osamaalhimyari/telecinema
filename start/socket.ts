@@ -24,6 +24,7 @@ import Group from '#models/group'
 import Room from '#models/room'
 import User from '#models/user'
 import { authEnforced, isMember, userGroupIds } from '#services/access'
+import { recordWatch } from '#services/watch_history'
 import { memberActions, readPermissions, type RoomAction, type RoomPermissions } from '#services/room_permissions'
 import { getSettingSync } from '#services/app_settings'
 import { cameraListPayload, endCamera, registerCameraHandlers, roomHasCameras } from '#services/room_cameras'
@@ -968,6 +969,9 @@ function registerHandlers(server: Server, socket: Socket) {
         : 'Anonymous'
     addRoomUser(slug, socket, displayName)
     broadcastRoomUsers(server, slug)
+
+    /* The watch log: this user watched what the room plays now. */
+    if (!alreadyInRoom) void recordWatch(slug, [userId])
   })
 
   /**
@@ -1819,6 +1823,8 @@ export function episodeSwitched(
   }
 ): void {
   setRoomEpisode(slug, opts.roomId, opts.episodeId)
+  /* The watch log: everyone in the room now watches the new episode. */
+  void recordWatch(slug, getRoomUsers(slug).map((u) => u.userId))
   positionSavedAt.delete(slug)
   roomBuffering.delete(slug)
   const position = Math.max(0, opts.position || 0)
