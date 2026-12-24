@@ -4,6 +4,7 @@ import app from '@adonisjs/core/services/app'
 import env from '#start/env'
 import AppVersion, { compareVersions } from '#models/app_version'
 import type { HttpContext } from '@adonisjs/core/http'
+import { getSetting } from '#services/app_settings'
 
 /**
  * The in-app update API consumed by the Flutter client. Stateless and under
@@ -33,11 +34,15 @@ export default class AppVersionsApiController {
       .map((a) => a.trim())
       .filter(Boolean)
 
+    // Switches the app reads at launch (Admin → Settings), sent with this
+    // answer so they cost no request of their own.
+    const features = { onDeviceAi: (await getSetting<boolean>('assistant', 'on_device')) === true }
+
     const latest = await AppVersion.latestPublished()
     if (!latest) {
       return response.json({
         success: true,
-        data: { updateAvailable: false, forced: false, latest: null },
+        data: { updateAvailable: false, forced: false, latest: null, features },
       })
     }
 
@@ -77,6 +82,7 @@ export default class AppVersionsApiController {
       data: {
         updateAvailable,
         forced,
+        features,
         latest: {
           versionName: latest.versionName,
           versionCode: latest.versionCode,

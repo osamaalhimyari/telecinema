@@ -70,7 +70,17 @@ test.group('App versions / update check', (group) => {
       updateAvailable: false,
       forced: false,
       latest: null,
+      // Off until the admin turns it on (Settings → Moby on the phone).
+      features: { onDeviceAi: false },
     })
+    const { saveSetting } = await import('#services/app_settings')
+    await saveSetting('assistant', 'on_device', 'true')
+    try {
+      const on = await check(client, { versionName: '1.0.0', versionCode: 1 })
+      assert.deepEqual(on.features, { onDeviceAi: true })
+    } finally {
+      await saveSetting('assistant', 'on_device', null)
+    }
   })
 
   test('an older client is offered the newest published build', async ({ client, assert }) => {

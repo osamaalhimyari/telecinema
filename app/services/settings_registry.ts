@@ -240,6 +240,14 @@ export const SETTINGS_REGISTRY: SettingSection[] = [
     ],
   },
   {
+    key: 'assistant',
+    title: 'Moby on the phone',
+    description:
+      'Moby (the app\'s assistant) can answer with the AI model built into some newer phones (Gemini Nano, through Google ML Kit) instead of the online Gemini quota. The phone checks by itself whether it can; other phones keep using the online model. Nothing runs on this server. Phones read this switch when the app starts.',
+    toggle: 'on_device',
+    fields: [{ key: 'on_device', label: 'Use the phone\'s own AI model when it has one', type: 'bool', default: false }],
+  },
+  {
     key: 'notifications',
     title: 'Notifications',
     description: 'Push notifications (Firebase Cloud Messaging): a new room in a group, and invites to watch.',
