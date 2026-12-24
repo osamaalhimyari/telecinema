@@ -4,6 +4,7 @@
 import edge from 'edge.js'
 import { formatDate } from '#services/format_date'
 import { getSettingSync } from '#services/app_settings'
+import { eventThemeHead } from '#services/event_themes'
 
 edge.global('formatDate', formatDate)
 
@@ -18,6 +19,12 @@ const ICONS_VERSION = 6
  * on shared links (admin Settings → Android app; the shipped id otherwise).
  */
 edge.global('appPackage', () => getSettingSync<string>('app', 'android_package') || 'net.runasp.telecinema')
+
+/**
+ * `{{{ eventThemeHead() }}}` in a page's <head>: the active event theme's
+ * colours and effects (Admin → Themes). Empty when no theme is active.
+ */
+edge.global('eventThemeHead', () => eventThemeHead())
 
 edge.global('icon', (name: string, cls: string = '') => {
   const safe = String(name).replace(/[^a-z0-9-]/g, '')

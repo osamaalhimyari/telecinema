@@ -1,0 +1,108 @@
+{
+  "format": 1,
+  "key": "halloween",
+  "name": {
+    "en": "Halloween",
+    "ar": "الهالوين"
+  },
+  "colors": {
+    "dark": {
+      "accent": "#ff8a1f",
+      "accentAlt": "#e06f00",
+      "onAccent": "#231200",
+      "background": "#100c16",
+      "surface": "#1a1424",
+      "surface2": "#241b31",
+      "border": "#342848",
+      "text": "#f1ecf7",
+      "textDim": "#a094b3"
+    },
+    "light": {
+      "accent": "#e06a00",
+      "accentAlt": "#b85600",
+      "onAccent": "#ffffff",
+      "background": "#faf6f1",
+      "surface": "#ffffff",
+      "surface2": "#f3ebe2",
+      "border": "#e6dccf",
+      "text": "#261c2e",
+      "textDim": "#6b5f74"
+    }
+  },
+  "particles": [
+    {
+      "kind": "rise",
+      "glyphs": [
+        "🦇"
+      ],
+      "count": 7,
+      "size": [
+        16,
+        28
+      ],
+      "speed": [
+        5,
+        10
+      ],
+      "sway": 5,
+      "opacity": [
+        0.55,
+        0.9
+      ]
+    },
+    {
+      "kind": "fall",
+      "glyphs": [
+        "🍂",
+        "🍁"
+      ],
+      "count": 10,
+      "size": [
+        14,
+        22
+      ],
+      "speed": [
+        5,
+        10
+      ],
+      "sway": 4,
+      "spin": 40,
+      "opacity": [
+        0.6,
+        0.95
+      ]
+    },
+    {
+      "kind": "twinkle",
+      "glyphs": [
+        "✦",
+        "✧"
+      ],
+      "colors": [
+        "#ff8a1f",
+        "#b98cf5"
+      ],
+      "count": 12,
+      "size": [
+        8,
+        14
+      ],
+      "speed": [
+        2,
+        5
+      ],
+      "sway": 0,
+      "opacity": [
+        0.4,
+        0.9
+      ]
+    }
+  ],
+  "character": {
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 130 170\">\n<path d=\"M14 100 Q0 92 4 112 Q12 106 20 114 Z\" fill=\"#f7f5ff\"/>\n<path d=\"M116 100 Q130 92 126 112 Q118 106 110 114 Z\" fill=\"#f7f5ff\"/>\n<path d=\"M22 92 Q22 36 65 36 Q108 36 108 92 V152 Q99 140 90 152 Q82 164 73 152 Q65 140 57 152 Q48 164 40 152 Q31 140 22 152 Z\" fill=\"#f7f5ff\"/>\n<path d=\"M92 60 Q104 74 104 96 V140 Q100 138 96 144 V92 Q96 72 92 60 Z\" fill=\"#dcd6f2\"/>\n<ellipse cx=\"50\" cy=\"84\" rx=\"7\" ry=\"10\" fill=\"#2b2140\"/>\n<ellipse cx=\"80\" cy=\"84\" rx=\"7\" ry=\"10\" fill=\"#2b2140\"/>\n<circle cx=\"52\" cy=\"80\" r=\"2.4\" fill=\"#ffffff\"/><circle cx=\"82\" cy=\"80\" r=\"2.4\" fill=\"#ffffff\"/>\n<ellipse cx=\"65\" cy=\"108\" rx=\"8\" ry=\"6\" fill=\"#2b2140\"/>\n<circle cx=\"37\" cy=\"100\" r=\"5.5\" fill=\"#ffb3c7\" opacity=\"0.75\"/>\n<circle cx=\"93\" cy=\"100\" r=\"5.5\" fill=\"#ffb3c7\" opacity=\"0.75\"/>\n<path d=\"M40 40 L70 4 L88 38 Z\" fill=\"#3b2a5c\"/>\n<ellipse cx=\"65\" cy=\"41\" rx=\"40\" ry=\"8\" fill=\"#3b2a5c\"/>\n<path d=\"M45 34 L84 31 L86 38 L43 40 Z\" fill=\"#ff8a1f\"/>\n<rect x=\"60\" y=\"30\" width=\"9\" height=\"9\" fill=\"#f2c14e\"/>\n</svg>",
+    "width": 24,
+    "motion": "float",
+    "every": 26,
+    "duration": 13
+  }
+}

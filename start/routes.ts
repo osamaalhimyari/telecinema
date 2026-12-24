@@ -29,6 +29,8 @@ const AdminSessionController = () => import('#controllers/admin/admin_session_co
 const AdminVersionsController = () => import('#controllers/admin/app_versions_controller')
 const AdminEmojisController = () => import('#controllers/admin/emojis_controller')
 const AdminMemesController = () => import('#controllers/admin/memes_controller')
+const AdminThemesController = () => import('#controllers/admin/themes_controller')
+const ThemeApiController = () => import('#controllers/api/theme_api_controller')
 const AdminScraperSitesController = () => import('#controllers/admin/scraper_sites_controller')
 const AdminSourcesController = () => import('#controllers/admin/sources_controller')
 const AdminUsersController = () => import('#controllers/admin/users_controller')
@@ -192,6 +194,9 @@ router
     // the APK (range-supported) from these two routes.
     router.get('/app/version', [AppVersionsApiController, 'check']).as('api.app.version')
     router.get('/app/download/:id', [AppVersionsApiController, 'download']).as('api.app.download')
+
+    // The active event theme (Admin → Themes). Public: the sign-in page is themed too.
+    router.get('/theme', [ThemeApiController, 'show']).as('api.theme.show')
 
     // Device approval: the state of the calling device, for the app's waiting
     // screen ("Check again"). Public, so a pending device can ask.
@@ -419,6 +424,23 @@ router
      * uploaded from the app, and the audio is immutable once stored.
      */
     router.get('/admin/memes', [AdminMemesController, 'index']).as('admin.memes.index')
+
+    /* Event themes: uploaded theme files (colours, effects, a character). */
+    router.get('/admin/themes', [AdminThemesController, 'index']).as('admin.themes.index')
+    router.post('/admin/themes', [AdminThemesController, 'store']).as('admin.themes.store')
+    router.post('/admin/themes/off', [AdminThemesController, 'off']).as('admin.themes.off')
+    router
+      .post('/admin/themes/:id/activate', [AdminThemesController, 'activate'])
+      .as('admin.themes.activate')
+      .where('id', router.matchers.number())
+    router
+      .post('/admin/themes/:id/delete', [AdminThemesController, 'destroy'])
+      .as('admin.themes.destroy')
+      .where('id', router.matchers.number())
+    router
+      .get('/admin/themes/:id/download', [AdminThemesController, 'download'])
+      .as('admin.themes.download')
+      .where('id', router.matchers.number())
 
     /* Storage helpers: other servers that keep room videos. */
     router.get('/admin/storage', [AdminStorageHelpersController, 'index']).as('admin.storage.index')

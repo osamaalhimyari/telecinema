@@ -13,6 +13,7 @@
   --accent-dim: #16a394;
   --live: #22c55e;
   --danger: #f87171;
+  --on-accent: #06201d;
   --radius: 12px;
   --ease: 0.2s ease;
 }
@@ -788,7 +789,7 @@ a {
 #playPause {
   background: var(--accent);
   border-color: var(--accent);
-  color: #06201d;
+  color: var(--on-accent);
   font-size: 0.95rem;
 }
 
@@ -827,7 +828,7 @@ a {
   height: 16px;
   border-radius: 50%;
   background: var(--accent);
-  border: 2px solid #06201d;
+  border: 2px solid var(--on-accent);
   box-shadow: 0 0 8px rgba(45, 212, 191, 0.7);
   transition: transform var(--ease);
 }
@@ -841,7 +842,7 @@ a {
   height: 14px;
   border-radius: 50%;
   background: var(--accent);
-  border: 2px solid #06201d;
+  border: 2px solid var(--on-accent);
   box-shadow: 0 0 8px rgba(45, 212, 191, 0.7);
 }
 
@@ -966,7 +967,7 @@ a {
 .error-link {
   display: inline-block;
   background: var(--accent);
-  color: #06201d;
+  color: var(--on-accent);
   font-weight: 700;
   padding: 10px 20px;
   border-radius: 8px;
@@ -1096,7 +1097,7 @@ a {
   justify-content: center;
   gap: 6px;
   background: var(--accent);
-  color: #06201d;
+  color: var(--on-accent);
   font-weight: 700;
   font-size: 0.9rem;
   font-family: inherit;
@@ -2017,7 +2018,7 @@ a {
   border-radius: 50%;
   font-size: 0.7rem;
   font-weight: 700;
-  color: #06201d;
+  color: var(--on-accent);
   border: 2px solid var(--surface);
   margin-left: -6px;
 }
@@ -2085,7 +2086,7 @@ a {
   border-radius: 50%;
   font-size: 0.75rem;
   font-weight: 700;
-  color: #06201d;
+  color: var(--on-accent);
   flex-shrink: 0;
 }
 
@@ -2275,7 +2276,7 @@ a {
 .player.is-drawing .draw-toggle {
   background: var(--accent);
   border-color: var(--accent);
-  color: #06201d;
+  color: var(--on-accent);
 }
 
 /* In-player chat toggle — hidden normally (the top bar owns chat), revealed
@@ -2447,7 +2448,7 @@ a {
   border-radius: 50%;
   font-size: 0.6rem;
   font-weight: 700;
-  color: #06201d;
+  color: var(--on-accent);
   border: 1.5px solid var(--surface);
   flex-shrink: 0;
 }
@@ -2602,7 +2603,7 @@ a {
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.05em;
-  color: #06201d;
+  color: var(--on-accent);
   background: var(--live);
   padding: 2px 8px;
   border-radius: 4px;
@@ -2759,7 +2760,7 @@ a {
   margin-left: 4px;
   border-radius: 999px;
   background: var(--accent);
-  color: #07221f;
+  color: var(--on-accent);
   font-size: 0.7rem;
   font-weight: 700;
   line-height: 1;
@@ -2871,7 +2872,7 @@ a {
   justify-content: center;
   font-weight: 700;
   font-size: 0.8rem;
-  color: #07221f;
+  color: var(--on-accent);
 }
 
 .chat-msg-avatar--spacer {
@@ -2953,7 +2954,7 @@ a {
   border-radius: 50%;
   border: 0;
   background: var(--accent);
-  color: #07221f;
+  color: var(--on-accent);
   font-size: 1rem;
   cursor: pointer;
   transition: background var(--ease), opacity var(--ease);
@@ -3033,7 +3034,7 @@ a {
   justify-content: center;
   font-weight: 700;
   font-size: 0.85rem;
-  color: #07221f;
+  color: var(--on-accent);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
 }
 
@@ -3311,7 +3312,7 @@ a {
 .player.is-drawing #drawToggle {
   background: var(--accent);
   border-color: var(--accent);
-  color: #06201d;
+  color: var(--on-accent);
 }
 
 @media (max-width: 700px) {
@@ -3387,7 +3388,7 @@ a {
   border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer;
   background: var(--surface-2); color: inherit;
 }
-.chat-rec-send { margin-inline-start: 0; background: var(--accent); color: #07221f; }
+.chat-rec-send { margin-inline-start: 0; background: var(--accent); color: var(--on-accent); }
 
 .chat-voice {
   display: flex;
@@ -3398,7 +3399,7 @@ a {
 .chat-voice-play {
   width: 32px; height: 32px; border-radius: 50%;
   border: 0; cursor: pointer;
-  background: var(--accent); color: #07221f;
+  background: var(--accent); color: var(--on-accent);
   flex-shrink: 0;
 }
 .chat-voice-bar {

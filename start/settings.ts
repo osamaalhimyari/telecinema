@@ -11,3 +11,7 @@
 import { warmSettings } from '#services/app_settings'
 
 await warmSettings()
+
+// The active event theme (Admin → Themes), for the first page after a restart.
+const { refreshEventTheme } = await import('#services/event_themes')
+await refreshEventTheme()

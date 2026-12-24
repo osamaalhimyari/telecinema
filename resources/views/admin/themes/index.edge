@@ -1,0 +1,93 @@
+@admin.shell({ title: 'Themes', active: 'themes' })
+  <div class="toolbar">
+    <p class="muted">
+      Event themes for the website and the app: colours, falling effects and a
+      moving character. One theme, or none, is shown to everyone. The website
+      shows a change on the next page; the app when it is opened next. Effects
+      are never drawn over the video.
+    </p>
+  </div>
+
+  <div class="admin-card" style="padding:16px; margin-bottom:16px">
+    <form method="POST" action="/admin/themes" enctype="multipart/form-data" class="actions" style="align-items:center; flex-wrap:wrap">
+      {{ csrfField() }}
+      <strong>Add a theme</strong>
+      <input class="input input-sm" type="file" name="file" accept=".json,application/json" required />
+      <button type="submit" class="btn btn-sm btn-primary">Upload</button>
+      <span class="muted">A theme is one .json file. A file with the key of an existing theme replaces it. To make a new theme, download one, change it and upload it.</span>
+    </form>
+  </div>
+
+  @if(themes.length === 0)
+    <div class="empty">
+      No themes yet. Upload a theme file (.json) to add the first one.
+    </div>
+  @else
+    <div class="admin-card">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Theme</th>
+            <th>Colours</th>
+            <th>Effects</th>
+            <th>Character</th>
+            <th>Updated</th>
+            <th>Status</th>
+            <th class="ta-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @each(t in themes)
+            <tr>
+              <td>
+                <strong>{{ t.name }}</strong>
+                @if(t.nameAr && t.nameAr !== t.name)
+                  <span class="muted" dir="rtl"> · {{ t.nameAr }}</span>
+                @end
+                <div class="muted">{{ t.key }} · {{ t.sizeKb }} KB</div>
+              </td>
+              <td>
+                @each(c in t.swatches)
+                  <span title="{{ c }}" style="display:inline-block; width:18px; height:18px; border-radius:6px; border:1px solid rgba(128,128,128,.4); background:{{ c }}"></span>
+                @end
+              </td>
+              <td class="muted">{{ t.particles || '—' }}</td>
+              <td class="muted">{{ t.character || '—' }}</td>
+              <td class="muted">{{ t.updatedAt ? t.updatedAt.toFormat('yyyy-LL-dd HH:mm') : '—' }}</td>
+              <td>
+                @if(!t.readable)
+                  <span class="badge badge-danger">Cannot be read</span>
+                @elseif(t.active)
+                  <span class="badge badge-ok">Live</span>
+                @else
+                  <span class="badge">Off</span>
+                @end
+              </td>
+              <td class="ta-right">
+                <div class="actions">
+                  @if(t.active)
+                    <form method="POST" action="/admin/themes/off" class="inline">
+                      {{ csrfField() }}
+                      <button class="btn btn-sm">Turn off</button>
+                    </form>
+                  @elseif(t.readable)
+                    <form method="POST" action="/admin/themes/{{ t.id }}/activate" class="inline">
+                      {{ csrfField() }}
+                      <button class="btn btn-sm btn-primary">Activate</button>
+                    </form>
+                  @end
+                  <a class="btn btn-sm" href="/admin/themes/{{ t.id }}/download">Download</a>
+                  <form method="POST" action="/admin/themes/{{ t.id }}/delete" class="inline"
+                    onsubmit="return confirm('Delete this theme? Download it first if you want to keep the file.')">
+                    {{ csrfField() }}
+                    <button class="btn btn-sm btn-danger">Delete</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          @end
+        </tbody>
+      </table>
+    </div>
+  @end
+@end

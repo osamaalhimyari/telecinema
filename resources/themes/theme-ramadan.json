@@ -1,0 +1,90 @@
+{
+  "format": 1,
+  "key": "ramadan",
+  "name": {
+    "en": "Ramadan",
+    "ar": "رمضان"
+  },
+  "colors": {
+    "dark": {
+      "accent": "#e7b94c",
+      "accentAlt": "#c99a2e",
+      "onAccent": "#241a02",
+      "background": "#0a1024",
+      "surface": "#121a33",
+      "surface2": "#1a2443",
+      "border": "#283459",
+      "text": "#eef0f8",
+      "textDim": "#98a2c2"
+    },
+    "light": {
+      "accent": "#b88416",
+      "accentAlt": "#976b0c",
+      "onAccent": "#ffffff",
+      "background": "#f6f4ee",
+      "surface": "#ffffff",
+      "surface2": "#efeadd",
+      "border": "#e2dac6",
+      "text": "#1c2340",
+      "textDim": "#5f6684"
+    }
+  },
+  "particles": [
+    {
+      "kind": "twinkle",
+      "glyphs": [
+        "✦",
+        "✧",
+        "★"
+      ],
+      "colors": [
+        "#e7b94c",
+        "#fff1b8"
+      ],
+      "count": 30,
+      "size": [
+        8,
+        16
+      ],
+      "speed": [
+        1.5,
+        4
+      ],
+      "sway": 0,
+      "opacity": [
+        0.45,
+        1
+      ]
+    },
+    {
+      "kind": "fall",
+      "glyphs": [
+        "✦"
+      ],
+      "colors": [
+        "#fff1b8"
+      ],
+      "count": 8,
+      "size": [
+        6,
+        10
+      ],
+      "speed": [
+        2,
+        5
+      ],
+      "sway": 2,
+      "opacity": [
+        0.3,
+        0.7
+      ]
+    }
+  ],
+  "character": {
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 240\">\n<path d=\"M50 0 V44\" stroke=\"#c99a2e\" stroke-width=\"3\"/>\n<circle cx=\"50\" cy=\"50\" r=\"7\" fill=\"none\" stroke=\"#e7b94c\" stroke-width=\"3.5\"/>\n<path d=\"M42 30 A10 10 0 1 0 58 30 A8 8 0 1 1 42 30 Z\" fill=\"#e7b94c\"/>\n<path d=\"M28 88 Q50 44 72 88 Z\" fill=\"#d9a441\"/>\n<path d=\"M40 82 Q50 60 60 82\" fill=\"none\" stroke=\"#9a6d16\" stroke-width=\"2\"/>\n<rect x=\"24\" y=\"88\" width=\"52\" height=\"9\" rx=\"2\" fill=\"#b07d1e\"/>\n<path d=\"M28 97 L18 168 H82 L72 97 Z\" fill=\"#ffcf5c\"/>\n<path d=\"M38 104 L32 160 H68 L62 104 Z\" fill=\"#fff1b8\"/>\n<ellipse cx=\"50\" cy=\"136\" rx=\"9\" ry=\"16\" fill=\"#ffffff\" opacity=\"0.85\"/>\n<path d=\"M28 97 L18 168 M72 97 L82 168 M50 97 V168 M23 132 H77\" fill=\"none\" stroke=\"#b07d1e\" stroke-width=\"2.5\"/>\n<path d=\"M39 114 L44 122 L39 130 L34 122 Z M61 114 L66 122 L61 130 L56 122 Z M39 140 L44 148 L39 156 L34 148 Z M61 140 L66 148 L61 156 L56 148 Z\" fill=\"none\" stroke=\"#b07d1e\" stroke-width=\"1.6\"/>\n<rect x=\"15\" y=\"168\" width=\"70\" height=\"10\" rx=\"2\" fill=\"#b07d1e\"/>\n<path d=\"M24 178 L40 198 H60 L76 178 Z\" fill=\"#d9a441\"/>\n<path d=\"M50 198 V214\" stroke=\"#c99a2e\" stroke-width=\"2.5\"/>\n<circle cx=\"50\" cy=\"218\" r=\"5\" fill=\"#e7b94c\"/>\n<path d=\"M46 222 L44 238 M50 223 V240 M54 222 L56 238\" stroke=\"#e7b94c\" stroke-width=\"2\" stroke-linecap=\"round\"/>\n</svg>",
+    "width": 20,
+    "motion": "swing",
+    "every": 22,
+    "duration": 14
+  }
+}

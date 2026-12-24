@@ -1,0 +1,97 @@
+{
+  "format": 1,
+  "key": "eid-al-fitr",
+  "name": {
+    "en": "Eid al-Fitr",
+    "ar": "عيد الفطر"
+  },
+  "colors": {
+    "dark": {
+      "accent": "#a78bfa",
+      "accentAlt": "#8b6cf0",
+      "onAccent": "#170b33",
+      "background": "#0e0b1a",
+      "surface": "#171329",
+      "surface2": "#201a38",
+      "border": "#30284f",
+      "text": "#f2effa",
+      "textDim": "#a39bbd"
+    },
+    "light": {
+      "accent": "#7c4ddb",
+      "accentAlt": "#6539c2",
+      "onAccent": "#ffffff",
+      "background": "#f7f5fc",
+      "surface": "#ffffff",
+      "surface2": "#eeeaf8",
+      "border": "#ddd6ee",
+      "text": "#1e1830",
+      "textDim": "#655d7c"
+    }
+  },
+  "particles": [
+    {
+      "kind": "fall",
+      "glyphs": [
+        "■",
+        "●",
+        "◆",
+        "▲"
+      ],
+      "colors": [
+        "#f2b632",
+        "#ec4899",
+        "#14b8a6",
+        "#8b5cf6",
+        "#60a5fa"
+      ],
+      "count": 30,
+      "size": [
+        7,
+        12
+      ],
+      "speed": [
+        6,
+        14
+      ],
+      "sway": 4,
+      "spin": 160,
+      "opacity": [
+        0.6,
+        0.95
+      ]
+    },
+    {
+      "kind": "twinkle",
+      "glyphs": [
+        "★",
+        "✦"
+      ],
+      "colors": [
+        "#f2b632",
+        "#fff6d6"
+      ],
+      "count": 12,
+      "size": [
+        9,
+        15
+      ],
+      "speed": [
+        2,
+        4
+      ],
+      "sway": 0,
+      "opacity": [
+        0.45,
+        1
+      ]
+    }
+  ],
+  "character": {
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 150 240\">\n<path d=\"M42 96 Q58 150 73 186 M108 86 Q92 146 77 186 M75 130 V186\" fill=\"none\" stroke=\"#cfc8e6\" stroke-width=\"1.8\"/>\n<ellipse cx=\"42\" cy=\"58\" rx=\"28\" ry=\"35\" fill=\"#8b5cf6\"/>\n<path d=\"M38 92 L46 92 L42 99 Z\" fill=\"#6d3fe0\"/>\n<ellipse cx=\"32\" cy=\"44\" rx=\"7\" ry=\"11\" fill=\"#ffffff\" opacity=\"0.35\"/>\n<ellipse cx=\"108\" cy=\"48\" rx=\"28\" ry=\"35\" fill=\"#f2b632\"/>\n<path d=\"M104 82 L112 82 L108 89 Z\" fill=\"#cf9414\"/>\n<ellipse cx=\"98\" cy=\"34\" rx=\"7\" ry=\"11\" fill=\"#ffffff\" opacity=\"0.4\"/>\n<ellipse cx=\"75\" cy=\"92\" rx=\"28\" ry=\"35\" fill=\"#14b8a6\"/>\n<path d=\"M71 126 L79 126 L75 133 Z\" fill=\"#0d8a7c\"/>\n<ellipse cx=\"65\" cy=\"78\" rx=\"7\" ry=\"11\" fill=\"#ffffff\" opacity=\"0.35\"/>\n<path d=\"M104 30 A13 13 0 1 0 118 52 A10 10 0 1 1 104 30 Z\" fill=\"#fff6d6\"/>\n<path d=\"M75 76 L78 85 L87 85 L80 91 L83 100 L75 94 L67 100 L70 91 L63 85 L72 85 Z\" fill=\"#fff6d6\"/>\n<rect x=\"52\" y=\"192\" width=\"46\" height=\"40\" rx=\"4\" fill=\"#ec4899\"/>\n<rect x=\"48\" y=\"184\" width=\"54\" height=\"12\" rx=\"3\" fill=\"#db2777\"/>\n<path d=\"M75 184 V232\" stroke=\"#fde68a\" stroke-width=\"6\"/>\n<path d=\"M75 184 Q58 166 62 180 Q66 188 75 184 Q84 188 88 180 Q92 166 75 184 Z\" fill=\"#fde68a\"/>\n</svg>",
+    "width": 24,
+    "motion": "float",
+    "every": 24,
+    "duration": 13
+  }
+}

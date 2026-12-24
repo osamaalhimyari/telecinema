@@ -64,6 +64,16 @@ new Ignitor(APP_ROOT, { importer: IMPORTER })
         user = await User.create({ email, fullName: 'Test User', googleSub: 'sub-e2e', password: 'e2e-not-used' })
       }
       if (!(await Group.query().where('ownerId', user.id).first())) await createGroup('Test group', user)
+      // Optional admin for the dashboard pages (/admin): E2E_ADMIN_PASSWORD=...
+      // makes admin@test.local with that password, in this test database only.
+      if (process.env.E2E_ADMIN_PASSWORD) {
+        const { default: Admin } = await import('#models/admin')
+        await Admin.updateOrCreate(
+          { email: 'admin@test.local' },
+          { email: 'admin@test.local', password: process.env.E2E_ADMIN_PASSWORD }
+        )
+        console.log('[e2e] admin: admin@test.local')
+      }
       const token = await User.accessTokens.create(user, ['*'], { expiresIn: '30 days' })
       console.log(`[e2e] database: ${file}`)
       console.log(`[e2e] account: ${email} (id ${user.id})`)

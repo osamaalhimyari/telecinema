@@ -477,7 +477,7 @@ html[dir='rtl'] .presence-notice--hand {
 .player-pop .btn--primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #06201d;
+  color: var(--on-accent);
 }
 .player-pop .btn--danger {
   color: var(--danger);
