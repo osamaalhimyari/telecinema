@@ -24,12 +24,18 @@ import EventTheme from '#models/event_theme'
 |   "key": "christmas",
 |   "name": { "en": "Christmas", "ar": "..." },
 |   "colors": { "dark": { "accent": "#e23b3b", ... }, "light": { ... } },
-|   "particles": [ { "kind": "fall", "glyphs": ["❄"], "colors": ["#ffffff"],
+|   "particles": [ { "kind": "fall", "pictures": ["<svg ...>"],
 |                    "count": 24, "size": [10, 22], "speed": [5, 12],
 |                    "sway": 3, "spin": 0, "opacity": [0.4, 0.9] } ],
-|   "character": { "svg": "<svg ...>", "width": 30, "motion": "cross",
-|                  "lane": "top", "every": 30, "duration": 12 }
+|   "character": { "frames": ["<svg ...>", "<svg ...>"], "fps": 8,
+|                  "width": 30, "motion": "cross", "lane": "top",
+|                  "every": 30, "duration": 12 }
 | }
+|
+| A particle group is drawn from "pictures" (small SVGs) or from "glyphs"
+| (characters, tinted with "colors"). A small particle is also slower and
+| fainter, so the group looks deep. The character is one picture ("svg") or
+| several ("frames") played at "fps" while it moves.
 |
 | Units: size in px; speed in % of the screen height per second; sway in % of
 | the screen width; spin in degrees per second; width in % of the screen's
@@ -37,8 +43,11 @@ import EventTheme from '#models/event_theme'
 */
 
 export const THEME_FORMAT = 1
-export const MAX_THEME_BYTES = 200 * 1024
+export const MAX_THEME_BYTES = 400 * 1024
 export const MAX_SVG_CHARS = 80_000
+/** One small particle picture. */
+export const MAX_PICTURE_CHARS = 8_000
+export const MAX_FRAMES = 12
 
 export const COLOR_KEYS = [
   'accent',
@@ -61,6 +70,7 @@ export const CHARACTER_LANES = ['top', 'bottom'] as const
 export interface ThemeParticles {
   kind: (typeof PARTICLE_KINDS)[number]
   glyphs: string[]
+  pictures: string[]
   colors: string[]
   count: number
   size: [number, number]
@@ -71,7 +81,8 @@ export interface ThemeParticles {
 }
 
 export interface ThemeCharacter {
-  svg: string
+  frames: string[]
+  fps: number
   width: number
   motion: (typeof CHARACTER_MOTIONS)[number]
   lane: (typeof CHARACTER_LANES)[number]
@@ -98,7 +109,7 @@ const KEY = /^[a-z0-9][a-z0-9-]{1,30}$/
 const SVG_FORBIDDEN: [RegExp, string][] = [
   [/<\s*script/i, 'a <script>'],
   [/<\s*foreignObject/i, 'a <foreignObject>'],
-  [/<\s*(iframe|object|embed|image|style|link|meta|a)\b/i, 'an <image>, <style>, <a> or embedded page'],
+  [/<\s*(iframe|object|embed|image|style|link|meta|a|filter|mask|use)\b/i, 'an <image>, <style>, <a>, <filter>, <mask>, <use> or embedded page'],
   [/<\s*(animate|set|animateTransform|animateMotion)\b/i, 'an SVG animation tag (the theme moves the picture itself)'],
   [/\son[a-z]+\s*=/i, 'an event handler (on...=)'],
   [/(javascript|data|https?|ftp)\s*:/i, 'a link (http:, data:, javascript:)'],
@@ -167,11 +178,21 @@ function particles(v: unknown): ThemeParticles[] {
   const out = v.map((p, i) => {
     const f = `particles[${i}]`
     if (!isObject(p)) throw new ThemeError(`${f} must be an object.`)
-    const glyphs = p.glyphs
-    if (!Array.isArray(glyphs) || glyphs.length < 1 || glyphs.length > 8) {
-      throw new ThemeError(`${f}.glyphs must list 1 to 8 characters, like ["❄"].`)
+    const pictures: string[] = []
+    // An empty list means "none" (that is how a glyph group is stored).
+    if (p.pictures !== undefined && p.pictures !== null && !(Array.isArray(p.pictures) && !p.pictures.length)) {
+      if (!Array.isArray(p.pictures) || p.pictures.length > 8) {
+        throw new ThemeError(`${f}.pictures must list 1 to 8 small SVG pictures.`)
+      }
+      for (const [j, picture] of p.pictures.entries()) {
+        pictures.push(svgPicture(picture, `${f}.pictures[${j}]`, MAX_PICTURE_CHARS))
+      }
     }
-    for (const [j, g] of glyphs.entries()) {
+    const glyphs = pictures.length ? [] : p.glyphs
+    if (!pictures.length && (!Array.isArray(glyphs) || glyphs.length < 1 || glyphs.length > 8)) {
+      throw new ThemeError(`${f} needs pictures (small SVGs) or glyphs (1 to 8 characters, like ["❄"]).`)
+    }
+    for (const [j, g] of (glyphs as unknown[]).entries()) {
       if (typeof g !== 'string' || !g.trim() || g.length > 8 || /[<>&\s]/.test(g)) {
         throw new ThemeError(`${f}.glyphs[${j}] must be one character or emoji.`)
       }
@@ -179,9 +200,10 @@ function particles(v: unknown): ThemeParticles[] {
     return {
       kind: oneOf(p.kind, `${f}.kind`, PARTICLE_KINDS),
       glyphs: glyphs as string[],
+      pictures,
       colors: hexList(p.colors, `${f}.colors`, 6),
       count: Math.round(num(p.count, `${f}.count`, 1, 60)),
-      size: range(p.size, `${f}.size`, 6, 64, [10, 22]),
+      size: range(p.size, `${f}.size`, 2, 96, [10, 22]),
       speed: range(p.speed, `${f}.speed`, 0.5, 60, [5, 12]),
       sway: num(p.sway, `${f}.sway`, 0, 20, 2),
       spin: num(p.spin, `${f}.spin`, 0, 360, 0),
@@ -193,24 +215,43 @@ function particles(v: unknown): ThemeParticles[] {
   return out
 }
 
-function character(v: unknown): ThemeCharacter | null {
-  if (v === undefined || v === null) return null
-  if (!isObject(v)) throw new ThemeError('character must be an object.')
-  const svg = typeof v.svg === 'string' ? v.svg.trim() : ''
-  if (!svg) throw new ThemeError('character.svg is missing (the picture, as SVG text).')
-  if (svg.length > MAX_SVG_CHARS) throw new ThemeError(`character.svg is too large (${MAX_SVG_CHARS} characters at most).`)
+/** One plain SVG picture: shapes only, nothing that could run or load. */
+function svgPicture(v: unknown, field: string, maxChars: number): string {
+  const svg = typeof v === 'string' ? v.trim() : ''
+  if (!svg) throw new ThemeError(`${field} is missing (the picture, as SVG text).`)
+  if (svg.length > maxChars) throw new ThemeError(`${field} is too large (${maxChars} characters at most).`)
   if (!/^<svg[\s>]/i.test(svg) || !/<\/svg>\s*$/i.test(svg)) {
-    throw new ThemeError('character.svg must start with <svg and end with </svg>.')
+    throw new ThemeError(`${field} must start with <svg and end with </svg>.`)
   }
-  if (!/viewBox\s*=\s*["'][-\d.\s,]+["']/i.test(svg)) throw new ThemeError('character.svg needs a viewBox.')
+  if (!/viewBox\s*=\s*["'][-\d.\s,]+["']/i.test(svg)) throw new ThemeError(`${field} needs a viewBox.`)
   // The SVG namespace is the one address a picture may name.
   const body = svg.replace(/\sxmlns(:[a-z]+)?\s*=\s*(["'])http:\/\/www\.w3\.org\/[a-z0-9/]+\2/gi, '')
   for (const [pattern, what] of SVG_FORBIDDEN) {
-    if (pattern.test(body)) throw new ThemeError(`character.svg must be a plain picture: it has ${what}.`)
+    if (pattern.test(body)) throw new ThemeError(`${field} must be a plain picture: it has ${what}.`)
+  }
+  return svg
+}
+
+function character(v: unknown): ThemeCharacter | null {
+  if (v === undefined || v === null) return null
+  if (!isObject(v)) throw new ThemeError('character must be an object.')
+  let frames: string[]
+  if (v.frames !== undefined && v.frames !== null) {
+    if (!Array.isArray(v.frames) || v.frames.length < 1 || v.frames.length > MAX_FRAMES) {
+      throw new ThemeError(`character.frames must list 1 to ${MAX_FRAMES} SVG pictures.`)
+    }
+    frames = v.frames.map((frame, i) => svgPicture(frame, `character.frames[${i}]`, MAX_SVG_CHARS))
+    const box = (svg: string) => /viewBox\s*=\s*["']([^"']+)["']/i.exec(svg)?.[1].trim().split(/[\s,]+/).join(' ')
+    if (frames.some((frame) => box(frame) !== box(frames[0]))) {
+      throw new ThemeError('character.frames must all have the same viewBox.')
+    }
+  } else {
+    frames = [svgPicture(v.svg, 'character.svg', MAX_SVG_CHARS)]
   }
   return {
-    svg,
-    width: num(v.width, 'character.width', 8, 60, 28),
+    frames,
+    fps: num(v.fps, 'character.fps', 1, 20, 8),
+    width: num(v.width, 'character.width', 8, 100, 28),
     motion: oneOf(v.motion, 'character.motion', CHARACTER_MOTIONS),
     lane: oneOf(v.lane, 'character.lane', CHARACTER_LANES, 'top'),
     every: num(v.every, 'character.every', 5, 600, 30),
@@ -334,26 +375,38 @@ function cssFor(mode: 'dark' | 'light', colors: Palette | undefined): string {
   return lines.length ? `html[data-theme='${mode}']{${lines.join(';')}}` : ''
 }
 
-export const EVENT_THEME_JS_VERSION = 1
+export const EVENT_THEME_JS_VERSION = 2
 
 /**
- * The colours (as CSS variables), the theme for the effects engine, and the
- * engine itself. Empty when no theme is active. Every value was checked by
- * [parseTheme]; the JSON is escaped so it cannot close the script tag.
+ * The effects of theme [revision] as a small script (window.EVENT_THEME=...),
+ * or null when that is not the active theme. Served from its own address so a
+ * browser downloads the pictures once per theme, not with every page.
+ */
+export function eventThemeScript(revision: string): string | null {
+  const theme = active
+  if (!theme || theme.revision !== revision) return null
+  const { particles: p, character: c, key } = theme.config
+  const json = JSON.stringify({ key, particles: p, character: c })
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029')
+  return `window.EVENT_THEME=${json}`
+}
+
+/**
+ * The colours (as CSS variables) and the two scripts of the effects: the
+ * theme's data and the engine. Empty when no theme is active. Every value was
+ * checked by [parseTheme].
  */
 export function eventThemeHead(): string {
   const theme = active
   if (!theme) return ''
   const css = cssFor('dark', theme.config.colors.dark) + cssFor('light', theme.config.colors.light)
-  const { particles: p, character: c, key } = theme.config
+  const { particles: p, character: c } = theme.config
   const parts: string[] = []
   if (css) parts.push(`<style id="event-theme-colors">${css}</style>`)
   if (p.length || c) {
-    const json = JSON.stringify({ key, particles: p, character: c })
-      .replace(/</g, '\\u003c')
-      .replace(/\u2028/g, '\\u2028')
-      .replace(/\u2029/g, '\\u2029')
-    parts.push(`<script>window.EVENT_THEME=${json}</script>`)
+    parts.push(`<script src="/theme-effects.js?v=${encodeURIComponent(theme.revision)}" defer></script>`)
     parts.push(`<script src="/js/event_theme.js?v=${EVENT_THEME_JS_VERSION}" defer></script>`)
   }
   return parts.join('\n')

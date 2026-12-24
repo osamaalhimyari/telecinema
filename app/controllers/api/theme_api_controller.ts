@@ -1,4 +1,4 @@
-import { activeEventTheme } from '#services/event_themes'
+import { activeEventTheme, eventThemeScript } from '#services/event_themes'
 import type { HttpContext } from '@adonisjs/core/http'
 
 /**
@@ -15,5 +15,21 @@ export default class ThemeApiController {
       success: true,
       data: { revision: theme?.revision ?? null, theme: theme?.config ?? null },
     })
+  }
+
+  /**
+   * GET /theme-effects.js?v=<revision> — the active theme's particles and
+   * character for the website's engine. The address changes with the theme,
+   * so a browser may keep the answer for a long time.
+   */
+  async script({ request, response }: HttpContext) {
+    const body = eventThemeScript(String(request.input('v') ?? ''))
+    response.header('Content-Type', 'application/javascript; charset=utf-8')
+    if (body === null) {
+      response.header('Cache-Control', 'no-store')
+      return response.send('')
+    }
+    response.header('Cache-Control', 'public, max-age=2592000, immutable')
+    return response.send(body)
   }
 }

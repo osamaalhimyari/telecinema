@@ -7,6 +7,10 @@
  * file knows a fixed set of words, the same as the app:
  *   particles: fall | rise | twinkle     character: cross | float | swing | peek
  * Unknown words are skipped, so a newer theme file cannot break the page.
+ *
+ * Particles are small SVG pictures (or characters); the character is one or
+ * more SVG frames played while it moves. Every picture is loaded as an image
+ * (never as page markup) and drawn once into a small canvas of its own.
  */
 ;(function () {
   'use strict'
@@ -60,6 +64,36 @@
     return p <= 0 ? 0 : p >= 1 ? 1 : p * p * (3 - 2 * p)
   }
 
+  /* ---- Pictures --------------------------------------------------------- */
+
+  /** An SVG text as an image; [done] gets it, or null when it cannot load. */
+  function loadSvg(svg, done) {
+    if (!/\sxmlns\s*=/.test(svg)) svg = svg.replace(/^<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"')
+    var box = /viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(svg)
+    var ratio = box && +box[1] > 0 && +box[2] > 0 ? +box[2] / +box[1] : 1
+    var img = new Image()
+    img.onload = function () {
+      done({ img: img, ratio: ratio, cache: null, cacheW: 0 })
+    }
+    img.onerror = function () {
+      done(null)
+    }
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+  }
+
+  /** [pic] drawn once at [w] CSS px wide; redrawn only when the size changes. */
+  function raster(pic, w) {
+    var pw = Math.max(1, Math.round(w * dpr))
+    if (pic.cache && pic.cacheW === pw) return pic.cache
+    var c = document.createElement('canvas')
+    c.width = pw
+    c.height = Math.max(1, Math.round(pw * pic.ratio))
+    c.getContext('2d').drawImage(pic.img, 0, 0, c.width, c.height)
+    pic.cache = c
+    pic.cacheW = pw
+    return c
+  }
+
   /* ---- Particles ------------------------------------------------------- */
 
   var KINDS = { fall: 1, rise: 1, twinkle: 1 }
@@ -69,27 +103,52 @@
     // Fewer on a small screen: the same look, and a cooler phone.
     var scale = Math.max(0.5, Math.min(1, (W * H) / 600000))
     ;(theme.particles || []).forEach(function (group) {
-      if (!group || !KINDS[group.kind] || !group.glyphs || !group.glyphs.length) return
+      if (!group || !KINDS[group.kind]) return
+      var pictures = group.pictures && group.pictures.length ? picturesOf(group) : null
+      if (!pictures && !(group.glyphs && group.glyphs.length)) return
       var count = Math.max(1, Math.round(group.count * scale))
       for (var i = 0; i < count; i++) {
-        particles.push({
+        // One "depth" per particle: a near one is bigger, faster and clearer,
+        // a far one small, slow and faint. That is what makes snow look real.
+        var depth = Math.pow(Math.random(), 1.6)
+        var made = {
           kind: group.kind,
           glyph: '',
+          picture: null,
           color: group.colors && group.colors.length ? pick(group.colors) : '#ffffff',
           x: Math.random(),
           y: Math.random(),
-          size: rand(group.size[0], group.size[1]),
-          speed: rand(group.speed[0], group.speed[1]) / 100,
-          sway: (group.sway || 0) / 100,
-          spin: ((group.spin || 0) * Math.PI) / 180,
-          alpha: rand(group.opacity[0], group.opacity[1]),
+          size: mix(group.size, depth),
+          speed: mix(group.speed, depth) / 100,
+          sway: ((group.sway || 0) / 100) * (0.5 + depth),
+          spin: (((group.spin || 0) * Math.PI) / 180) * (Math.random() < 0.5 ? -1 : 1) * rand(0.5, 1),
+          alpha: mix(group.opacity, depth),
           phase: Math.random() * Math.PI * 2,
-        })
-        var made = particles[particles.length - 1]
-        made.glyph = pick(group.glyphs)
-        made.font = made.size + 'px ' + (isEmoji(made.glyph) ? EMOJI_FONT : SYMBOL_FONT)
+        }
+        if (pictures) made.picture = pick(pictures)
+        else {
+          made.glyph = pick(group.glyphs)
+          made.font = made.size + 'px ' + (isEmoji(made.glyph) ? EMOJI_FONT : SYMBOL_FONT)
+        }
+        particles.push(made)
       }
     })
+  }
+  function mix(range, depth) {
+    return range[0] + (range[1] - range[0]) * depth
+  }
+  /** The group's pictures, loaded once (a slot stays empty until it loads). */
+  function picturesOf(group) {
+    if (group.__pictures) return group.__pictures
+    var list = group.pictures.map(function (svg) {
+      var slot = { pic: null }
+      loadSvg(svg, function (pic) {
+        slot.pic = pic
+      })
+      return slot
+    })
+    group.__pictures = list
+    return list
   }
 
   function drawParticles(t, dt, light) {
@@ -120,6 +179,33 @@
       var x = (p.x + Math.sin(t * 0.8 + p.phase) * p.sway) * W
       var y = p.y * H
       ctx.globalAlpha = alpha
+      if (p.picture) {
+        var pic = p.picture.pic
+        if (!pic) continue
+        // Sizes are grouped by 2 px so a theme makes a handful of pictures.
+        var side = Math.max(2, Math.round(p.size / 2) * 2)
+        var sprites = pic.sprites || (pic.sprites = {})
+        var sprite = sprites[side]
+        if (!sprite || sprite.dpr !== dpr) {
+          sprite = document.createElement('canvas')
+          sprite.dpr = dpr
+          sprite.width = Math.max(1, Math.round(side * dpr))
+          sprite.height = Math.max(1, Math.round(side * pic.ratio * dpr))
+          sprite.getContext('2d').drawImage(pic.img, 0, 0, sprite.width, sprite.height)
+          sprites[side] = sprite
+        }
+        var ph = side * pic.ratio
+        if (p.spin) {
+          ctx.save()
+          ctx.translate(x, y)
+          ctx.rotate(t * p.spin + p.phase)
+          ctx.drawImage(sprite, -side / 2, -ph / 2, side, ph)
+          ctx.restore()
+        } else {
+          ctx.drawImage(sprite, x - side / 2, y - ph / 2, side, ph)
+        }
+        continue
+      }
       ctx.fillStyle = p.color
       ctx.font = p.font
       if (p.spin) {
@@ -141,31 +227,36 @@
 
   var MOTIONS = { cross: 1, float: 1, swing: 1, peek: 1 }
   var hero = theme.character && MOTIONS[theme.character.motion] ? theme.character : null
-  var heroImg = null
+  // The character's frames, in order; it shows once every frame has loaded.
+  var heroFrames = []
+  var heroReady = false
   var heroRatio = 1
   if (hero) {
-    var svg = hero.svg
-    if (!/\sxmlns\s*=/.test(svg)) svg = svg.replace(/^<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"')
-    var box = /viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(svg)
-    if (box && +box[1] > 0 && +box[2] > 0) heroRatio = +box[2] / +box[1]
-    var img = new Image()
-    img.onload = function () {
-      heroImg = img
-    }
-    // Loaded as a picture (never as page markup), so it cannot run anything.
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+    var sources = hero.frames && hero.frames.length ? hero.frames : hero.svg ? [hero.svg] : []
+    var left = sources.length
+    if (!left) hero = null
+    sources.forEach(function (svg, i) {
+      loadSvg(svg, function (pic) {
+        heroFrames[i] = pic
+        if (--left === 0) {
+          heroFrames = heroFrames.filter(Boolean)
+          heroReady = heroFrames.length > 0
+          if (heroReady) heroRatio = heroFrames[0].ratio
+        }
+      })
+    })
   }
 
   /** First shown 3 seconds in, then for [duration] every [every] seconds. */
   function drawHero(t) {
-    if (!hero || !heroImg) return
+    if (!hero || !heroReady) return
     var cycle = hero.every + hero.duration
     var at = t + hero.every - 3
     var n = Math.floor(at / cycle)
     var into = at - n * cycle - hero.every
     if (into < 0) return
     var p = into / hero.duration
-    var w = Math.max(40, Math.min(360, (hero.width / 100) * Math.min(W, H)))
+    var w = Math.max(40, Math.min(560, (hero.width / 100) * Math.min(W, H)))
     var h = w * heroRatio
     var x = 0
     var y = 0
@@ -203,7 +294,9 @@
     ctx.translate(x + w / 2, pivotTop ? y : y + h / 2)
     ctx.rotate(angle)
     if (flip) ctx.scale(-1, 1)
-    ctx.drawImage(heroImg, -w / 2, pivotTop ? 0 : -h / 2, w, h)
+    // The frames play by the clock, so the legs keep their pace at any frame rate.
+    var shownFrame = heroFrames[Math.floor(t * (hero.fps || 8)) % heroFrames.length]
+    ctx.drawImage(raster(shownFrame, w), -w / 2, pivotTop ? 0 : -h / 2, w, h)
     ctx.restore()
   }
 

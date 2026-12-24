@@ -53,6 +53,9 @@ test.group('Event themes / the theme file', () => {
     assert.isUndefined(theme.colors.light)
     assert.deepEqual(theme.particles[0].size, [10, 22])
     assert.equal(theme.character?.lane, 'top')
+    // One picture is one frame.
+    assert.deepEqual(theme.character?.frames, [SVG])
+    assert.equal(theme.character?.fps, 8)
     assert.equal(theme.character?.every, 30)
   })
 
@@ -67,8 +70,10 @@ test.group('Event themes / the theme file', () => {
     ])
     for (const name of names) {
       const theme = parseTheme(await readFile(`${dir}/${name}`, 'utf8'))
-      assert.isNotNull(theme.character, name)
+      // An animated character, and drawn particles (no symbols or emoji).
+      assert.isAbove(theme.character?.frames.length ?? 0, 3, name)
       assert.isAbove(theme.particles.length, 0, name)
+      assert.isTrue(theme.particles.every((p) => p.pictures.length > 0 && p.glyphs.length === 0), name)
       assert.isDefined(theme.colors.dark, name)
       assert.isDefined(theme.colors.light, name)
     }
@@ -90,7 +95,7 @@ test.group('Event themes / the theme file', () => {
     )
     refused(assert, file({ character: { svg: SVG, motion: 'dance' } }), /character\.motion/)
     refused(assert, file({ character: { svg: '<div>hi</div>', motion: 'cross' } }), /start with <svg/)
-    refused(assert, 'x'.repeat(210 * 1024), /too large/)
+    refused(assert, 'x'.repeat(410 * 1024), /too large/)
   })
 
   test('a picture that could run or load something is refused', ({ assert }) => {
@@ -128,7 +133,7 @@ test.group('Event themes / what clients get', (group) => {
     const home = await client.get('/')
     // The page really rendered, without a theme.
     assert.include(home.text(), '/css/app.css')
-    assert.notInclude(home.text(), 'EVENT_THEME')
+    assert.notInclude(home.text(), 'event_theme.js')
   })
 
   test('the active theme reaches the app, the launch check and the website', async ({ client, assert }) => {
@@ -150,18 +155,54 @@ test.group('Event themes / what clients get', (group) => {
 
     const page = (await client.get('/')).text()
     assert.include(page, "html[data-theme='dark']{--accent:#ff8800;--bg:#101010}")
-    assert.include(page, 'window.EVENT_THEME={"key":"zztest-theme"')
     assert.include(page, '/js/event_theme.js')
-    // The picture travels as data inside the script, never as page markup.
-    assert.notInclude(page, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">')
+    // The pictures are not in the page: they come once, from an address that
+    // changes with the theme, as data inside a script (never as page markup).
+    assert.notInclude(page, 'viewBox')
+    assert.include(page, `/theme-effects.js?v=${encodeURIComponent(data.revision)}`)
+    const effects = await client.get('/theme-effects.js').qs({ v: data.revision })
+    assert.match(effects.header('cache-control') ?? '', /immutable/)
+    assert.isTrue(effects.text().startsWith('window.EVENT_THEME={"key":"zztest-theme"'))
+    assert.notInclude(effects.text(), '<')
+    // Another theme's address gives nothing, and is not kept.
+    const stale = await client.get('/theme-effects.js').qs({ v: 'zztest-theme.1' })
+    assert.equal(stale.text(), '')
+    assert.equal(stale.header('cache-control'), 'no-store')
 
     // Admin pages are never themed.
     const admin = (await client.get('/admin/login')).text()
-    assert.notInclude(admin, 'EVENT_THEME')
+    assert.notInclude(admin, 'event_theme.js')
+    assert.notInclude(admin, 'theme-effects.js')
 
     await setActiveEventTheme(null)
     assert.equal((await client.get('/api/theme')).body().data.theme, null)
-    assert.notInclude((await client.get('/')).text(), 'EVENT_THEME')
+    assert.notInclude((await client.get('/')).text(), 'event_theme.js')
+    assert.equal((await client.get('/theme-effects.js').qs({ v: data.revision })).text(), '')
+  })
+
+  test('animation frames and particle pictures: accepted, and each one checked', ({ assert }) => {
+    const theme = parseTheme(
+      file({
+        particles: [{ kind: 'fall', pictures: [SVG, SVG], glyphs: ['x'], count: 10, size: [2, 30] }],
+        character: { frames: [SVG, SVG, SVG], fps: 12, width: 92, motion: 'cross' },
+      })
+    )
+    assert.deepEqual(theme.particles[0].pictures, [SVG, SVG])
+    // Pictures win: the glyphs are dropped.
+    assert.deepEqual(theme.particles[0].glyphs, [])
+    assert.equal(theme.character?.frames.length, 3)
+    assert.equal(theme.character?.fps, 12)
+
+    const bad = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script>alert(1)</script></svg>'
+    refused(assert, file({ character: { frames: [SVG, bad], motion: 'cross' } }), /character\.frames\[1\].*plain picture/)
+    refused(assert, file({ particles: [{ kind: 'fall', pictures: [SVG, bad], count: 3 }] }), /particles\[0\]\.pictures\[1\].*plain picture/)
+    refused(assert, file({ particles: [{ kind: 'fall', pictures: ['<b>x</b>'], count: 3 }] }), /pictures\[0\] must start with <svg/)
+    refused(assert, file({ particles: [{ kind: 'fall', count: 3 }] }), /needs pictures/)
+    refused(assert, file({ character: { frames: Array(13).fill(SVG), motion: 'cross' } }), /1 to 12/)
+    const other = SVG.replace('0 0 10 10', '0 0 20 10')
+    refused(assert, file({ character: { frames: [SVG, other], motion: 'cross' } }), /same viewBox/)
+    const filter = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><filter id="b"/><circle r="4"/></svg>'
+    refused(assert, file({ particles: [{ kind: 'fall', pictures: [filter], count: 3 }] }), /plain picture/)
   })
 
   test('stored as plain ASCII, so emoji survive any database charset', async ({ assert }) => {

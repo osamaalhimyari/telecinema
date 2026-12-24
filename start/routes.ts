@@ -72,6 +72,9 @@ const RoomShareApiController = () => import('#controllers/api/room_share_api_con
 | paths. The JSON lives under public/.well-known/ so the signing fingerprint
 | (Android) and Apple Team ID can be edited without touching code.
 */
+// The active event theme's effects for the website (public, cached by its address).
+router.get('/theme-effects.js', [ThemeApiController, 'script']).as('web.themeEffects')
+
 router.get('/.well-known/assetlinks.json', async ({ response }) => {
   const raw = await readFile(app.makePath('public/.well-known/assetlinks.json'), 'utf-8')
   // Parse + return the object so AdonisJS emits application/json itself.
