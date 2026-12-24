@@ -6,6 +6,8 @@ import {
   parseTheme,
   refreshEventTheme,
   setActiveEventTheme,
+  themeListName,
+  themeToStoredJson,
   type ThemeConfig,
 } from '#services/event_themes'
 import type { HttpContext } from '@adonisjs/core/http'
@@ -66,8 +68,8 @@ export default class ThemesController {
     const existing = await EventTheme.findBy('key', config.key)
     const row = existing ?? new EventTheme()
     row.key = config.key
-    row.name = config.name.en
-    row.config = JSON.stringify(config)
+    row.name = themeListName(config)
+    row.config = themeToStoredJson(config)
     if (!existing) row.active = false
     await row.save()
     await refreshEventTheme()

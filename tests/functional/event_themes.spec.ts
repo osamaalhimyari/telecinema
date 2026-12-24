@@ -9,6 +9,7 @@ import {
   parseTheme,
   refreshEventTheme,
   setActiveEventTheme,
+  themeToStoredJson,
 } from '#services/event_themes'
 
 // The page helpers load only in the web server; the page tests need them.
@@ -161,6 +162,31 @@ test.group('Event themes / what clients get', (group) => {
     await setActiveEventTheme(null)
     assert.equal((await client.get('/api/theme')).body().data.theme, null)
     assert.notInclude((await client.get('/')).text(), 'EVENT_THEME')
+  })
+
+  test('stored as plain ASCII, so emoji survive any database charset', async ({ assert }) => {
+    const config = parseTheme(file({ particles: [{ kind: 'rise', glyphs: ['🦇', '❄'], count: 4 }], name: { en: 'Bats', ar: 'خفافيش' } }))
+    const text = themeToStoredJson(config)
+    assert.match(text, /^[\x00-\x7f]+$/)
+    const back = parseTheme(text)
+    assert.deepEqual(back.particles[0].glyphs, ['🦇', '❄'])
+    assert.equal(back.name.ar, 'خفافيش')
+  })
+
+  test('Admin → Themes needs an admin sign-in', async ({ client, assert }) => {
+    for (const request of [
+      client.get('/admin/themes'),
+      client.post('/admin/themes'),
+      client.post('/admin/themes/off'),
+      client.post('/admin/themes/1/activate'),
+      client.post('/admin/themes/1/delete'),
+      client.get('/admin/themes/1/download'),
+    ]) {
+      const answer = await request.redirects(0)
+      assert.notEqual(answer.status(), 200)
+      assert.notInclude(answer.text(), 'Add a theme')
+    }
+    assert.equal(await EventTheme.query().count('* as n').then((r) => Number(r[0].$extras.n)), 0)
   })
 
   test('only one theme is active at a time', async ({ assert }) => {

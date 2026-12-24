@@ -17,8 +17,8 @@
 
   var FPS = 30
   // What must stay clean: the pictures themselves (a room's video, an embedded
-  // player), not the page around them.
-  var HOLES = 'video, iframe'
+  // player, the room's cameras), not the page around them.
+  var HOLES = 'video, iframe, .cam-tile'
   // Plain symbols (❄ ✦) take the theme's colour; emoji keep their own.
   var SYMBOL_FONT = '"Segoe UI Symbol","Noto Sans Symbols 2","Apple Symbols",sans-serif'
   var EMOJI_FONT = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'

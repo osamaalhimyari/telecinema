@@ -259,6 +259,20 @@ export function parseTheme(text: string): ThemeConfig {
   return config
 }
 
+/**
+ * The theme as text for the database, with every non-ASCII character written
+ * as \uXXXX. An older MySQL default charset (utf8mb3) cannot store emoji, and
+ * this way the table's charset does not matter.
+ */
+export function themeToStoredJson(config: ThemeConfig): string {
+  return JSON.stringify(config).replace(/[\u0080-\uffff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))
+}
+
+/** The theme's name for the list: no emoji (see [themeToStoredJson]). */
+export function themeListName(config: ThemeConfig): string {
+  return config.name.en.replace(/[\ud800-\udfff]/g, '').trim() || config.key
+}
+
 /* ---- The active theme (kept in memory: every page asks for it) ---------- */
 
 export interface ActiveTheme {
