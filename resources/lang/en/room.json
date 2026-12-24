@@ -33,6 +33,8 @@
   "enterNameError": "Please enter a display name.",
   "enterPasswordError": "Please enter the room password.",
   "epIsCurrent": "This episode is playing. Switch to another one first.",
+  "epAdding": "This episode is already being downloaded for this room.",
+  "epExists": "This episode is already in the room.",
   "epLinkUnsupported": "This link can't be used for an episode.",
   "epNotFound": "That episode no longer exists.",
   "epNotSupported": "Episodes can't be added to this kind of room.",

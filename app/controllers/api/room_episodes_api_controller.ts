@@ -102,17 +102,18 @@ export function episodeKey(title: string | null | undefined): string | null {
 }
 
 /**
- * Link downloads now running, by room: one at a time, so two people (or two
- * phones at the end of an episode) cannot add the same video twice.
+ * Link downloads now running, by room, with the episode number each one is
+ * for: two people (or two phones at the end of an episode) cannot download
+ * the same episode twice. Different episodes may download together.
  */
-const adding = new Map<number, string>()
+const adding = new Map<number, { jobId: string; key: string }[]>()
 
-function addRunning(roomId: number): boolean {
-  const jobId = adding.get(roomId)
-  if (!jobId) return false
-  if (getJob(jobId)?.status === 'downloading') return true
-  adding.delete(roomId)
-  return false
+/** True while a download of episode [key] runs in the room. No `await` here. */
+function addRunning(roomId: number, key: string): boolean {
+  const running = (adding.get(roomId) ?? []).filter((j) => getJob(j.jobId)?.status === 'downloading')
+  if (running.length) adding.set(roomId, running)
+  else adding.delete(roomId)
+  return running.some((j) => j.key === key)
 }
 
 /**
@@ -335,7 +336,6 @@ export default class RoomEpisodesApiController {
     // One link download at a time in a room, and never an episode the room
     // already has: at the end of an episode several phones ask for the next
     // one together, and only the first is taken.
-    if (addRunning(room.id)) return fail(ctx, 409, 'episode_adding')
     const wanted = episodeKey(title)
     if (wanted) {
       const rows = await RoomEpisode.query().where('room_id', room.id).select('title')
@@ -344,6 +344,9 @@ export default class RoomEpisodesApiController {
     }
 
     const roomId = room.id
+    // From this check to `adding.set` below nothing is awaited, so two
+    // requests arriving together cannot both pass it.
+    if (wanted && addRunning(roomId, wanted)) return fail(ctx, 409, 'episode_adding')
     try {
       const jobId = startUrlDownload({
         name: title ? `${room.name} — ${title}` : room.name,
@@ -374,7 +377,7 @@ export default class RoomEpisodesApiController {
           }
         },
       })
-      adding.set(roomId, jobId)
+      if (wanted) adding.set(roomId, [...(adding.get(roomId) ?? []), { jobId, key: wanted }])
       return ctx.response.json({ success: true, data: { jobId } })
     } catch (error) {
       return fail(ctx, 422, error instanceof Error ? error.message : 'That link could not be used.')

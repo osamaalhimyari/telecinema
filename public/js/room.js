@@ -6968,6 +6968,8 @@
   function epErrorText(err) {
     var map = {
       episode_is_current: 'room.epIsCurrent',
+      episode_adding: 'room.epAdding',
+      episode_exists: 'room.epExists',
       episodes_not_supported: 'room.epNotSupported',
       episode_link_unsupported: 'room.epLinkUnsupported',
       episode_not_found: 'room.epNotFound',
