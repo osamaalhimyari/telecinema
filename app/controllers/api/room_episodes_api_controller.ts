@@ -9,7 +9,7 @@ import type User from '#models/user'
 import { apiUser, findRoomForUser } from '#services/access'
 import { canDo, type RoomAction } from '#services/room_permissions'
 import { videoExtensions, videoSizeLimit } from '#services/upload_limits'
-import { startUrlDownload } from '#services/video_downloader'
+import { getJob, startUrlDownload } from '#services/video_downloader'
 import { removeVideoFile } from '#services/video_store'
 import { isYoutubeUrl } from '#services/youtube_downloader'
 import { directVideoUrl } from '#services/drive_link'
@@ -18,7 +18,7 @@ import { getSetting } from '#services/app_settings'
 import { releaseRoomSource, removeEpisodeFiles, unlinkSubtitleIfUnused } from '#services/room_remover'
 import { clearEpisodeEvents, flushRoomEvents, setRoomEpisode } from '#services/room_events'
 import { removeHls } from '#services/hls_transcoder'
-import { episodeSwitched, episodesChanged, roomPosition, roomVideoReady } from '#start/socket'
+import { botSay, episodeSwitched, episodesChanged, roomPosition, roomVideoReady } from '#start/socket'
 
 /** Room types whose video is a file on the server — the only ones that can hold episodes. */
 const SERIES_ROOM_TYPES = ['upload', 'download', 'local']
@@ -89,13 +89,63 @@ async function ensureFirstEpisode(room: Room): Promise<void> {
     .catch(() => {})
 }
 
+/**
+ * The episode number in a video's title, as `season:episode` (`S1E2 (Name)`,
+ * `Show — S01E02`, `E3`); null when the title has none.
+ */
+export function episodeKey(title: string | null | undefined): string | null {
+  const t = String(title ?? '')
+  const full = /(?:^|[^a-z0-9])s(\d{1,3})\s*[-. ]?\s*e(\d{1,4})(?!\d)/i.exec(t)
+  if (full) return `${Number(full[1])}:${Number(full[2])}`
+  const short = /^\s*e(\d{1,4})(?!\d)/i.exec(t)
+  return short ? `0:${Number(short[1])}` : null
+}
+
+/**
+ * Link downloads now running, by room: one at a time, so two people (or two
+ * phones at the end of an episode) cannot add the same video twice.
+ */
+const adding = new Map<number, string>()
+
+function addRunning(roomId: number): boolean {
+  const jobId = adding.get(roomId)
+  if (!jobId) return false
+  if (getJob(jobId)?.status === 'downloading') return true
+  adding.delete(roomId)
+  return false
+}
+
+/**
+ * Settings → Uploads & downloads → "Videos kept in a room": after a video was
+ * added, deletes the oldest ones over the limit. Only videos before the one
+ * now playing go (never the current one, never one still ahead), and Moby
+ * says so in the chat. Call inside the room lock.
+ */
+async function trimOldEpisodes(room: Room): Promise<string[]> {
+  const keep = Number(await getSetting<number>('uploads', 'keep_videos'))
+  if (!Number.isFinite(keep) || keep <= 0) return []
+  await room.refresh()
+  const removed: string[] = []
+  for (;;) {
+    const rows = await RoomEpisode.query().where('room_id', room.id).orderBy('position', 'asc').orderBy('id', 'asc')
+    if (rows.length <= keep) break
+    const current = rows.find((e) => e.id === room.currentEpisodeId)
+    const oldest = rows[0]
+    if (!current || oldest.id === current.id || oldest.position >= current.position) break
+    await deleteEpisode(room, oldest)
+    removed.push(oldest.title)
+  }
+  return removed
+}
+
 /** Adds an episode whose file is already in storage/videos. */
 async function addEpisode(room: Room, title: string, videoFilename: string): Promise<RoomEpisode> {
+  let removed: string[] = []
   const episode = await withRoomLock(room.id, async () => {
     await ensureFirstEpisode(room)
     const last = await RoomEpisode.query().where('room_id', room.id).orderBy('position', 'desc').first()
     const position = (last?.position ?? 0) + 1
-    return RoomEpisode.create({
+    const created = await RoomEpisode.create({
       roomId: room.id,
       position,
       title: title || `Episode ${position}`,
@@ -103,8 +153,14 @@ async function addEpisode(room: Room, title: string, videoFilename: string): Pro
       subtitleFilename: null,
       lastPosition: null,
     })
+    removed = await trimOldEpisodes(room).catch(() => [])
+    return created
   })
   episodesChanged(room.slug)
+  if (removed.length) {
+    const names = removed.join(', ')
+    botSay(room.slug, `Removed old videos to save space: ${names} · حذفت الفيديوهات القديمة لتوفير المساحة: ${names}`)
+  }
   return episode
 }
 
@@ -276,6 +332,17 @@ export default class RoomEpisodesApiController {
       }
     }
 
+    // One link download at a time in a room, and never an episode the room
+    // already has: at the end of an episode several phones ask for the next
+    // one together, and only the first is taken.
+    if (addRunning(room.id)) return fail(ctx, 409, 'episode_adding')
+    const wanted = episodeKey(title)
+    if (wanted) {
+      const rows = await RoomEpisode.query().where('room_id', room.id).select('title')
+      const have = rows.length ? rows.map((r) => r.title) : [room.episodeTitle ?? room.name]
+      if (have.some((t) => episodeKey(t) === wanted)) return fail(ctx, 409, 'episode_exists')
+    }
+
     const roomId = room.id
     try {
       const jobId = startUrlDownload({
@@ -307,6 +374,7 @@ export default class RoomEpisodesApiController {
           }
         },
       })
+      adding.set(roomId, jobId)
       return ctx.response.json({ success: true, data: { jobId } })
     } catch (error) {
       return fail(ctx, 422, error instanceof Error ? error.message : 'That link could not be used.')

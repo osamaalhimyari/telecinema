@@ -159,6 +159,15 @@ export const SETTINGS_REGISTRY: SettingSection[] = [
         default: ['mp4', 'm4v', 'webm', 'ogv', 'ogg', 'mov'],
         help: 'For uploads and link downloads. Torrents additionally accept mkv and avi.',
       },
+      {
+        key: 'keep_videos',
+        label: 'Videos kept in a room',
+        type: 'number',
+        default: 5,
+        min: 0,
+        max: 500,
+        help: 'When a video is added and the room then has more than this many, the oldest ones before the video now playing are deleted, with a note from Moby in the chat. 0 keeps everything.',
+      },
       { key: 'max_subtitle_mb', label: 'Max subtitle size (MB)', type: 'number', default: 2, min: 1, max: 50 },
       { key: 'max_voice_mb', label: 'Max voice clip size (MB)', type: 'number', default: 10, min: 1, max: 100 },
       {

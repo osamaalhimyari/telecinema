@@ -305,3 +305,87 @@ test.group('Room episodes / what a member who is not the host may do', () => {
     response.assertBodyContains({ message: 'not_room_manager' })
   })
 })
+
+test.group('Room episodes / no duplicates, old videos removed', () => {
+  test('the episode number is read from a title', async ({ assert }) => {
+    const { episodeKey } = await import('#controllers/api/room_episodes_api_controller')
+    assert.equal(episodeKey('S1E2 (Cat\'s in the Bag...)'), '1:2')
+    assert.equal(episodeKey('Breaking Bad — S01E02'), '1:2')
+    assert.equal(episodeKey('Show S1-E12'), '1:12')
+    assert.equal(episodeKey('E3 (Name)'), '0:3')
+    assert.isNull(episodeKey('Second'))
+    assert.isNull(episodeKey('Movies 2024'))
+    assert.isNull(episodeKey(''))
+  })
+
+  test('a link for an episode the room already has is refused', async ({ client, assert }) => {
+    const owner = await makeOwner()
+    const room = await createUploadRoom(client, owner.token, owner.group.id)
+    await addEpisode(client, owner.token, room.slug, 'S1E2 (Second)')
+    const again = await client
+      .post(`/api/rooms/${room.slug}/episodes`)
+      .bearerToken(owner.token)
+      .json({ title: 'S01E02', videoUrl: 'https://media.example.invalid/s1e2.mp4' })
+    again.assertStatus(409)
+    again.assertBodyContains({ success: false, message: 'episode_exists' })
+    assert.lengthOf((await listEpisodes(client, owner.token, room.slug)).items, 2)
+  })
+
+  test('two phones asking for the next episode together: only the first download starts', async ({ client, assert }) => {
+    const owner = await makeOwner()
+    const room = await createUploadRoom(client, owner.token, owner.group.id)
+    await addEpisode(client, owner.token, room.slug, 'S1E2')
+    const ask = () =>
+      client
+        .post(`/api/rooms/${room.slug}/episodes`)
+        .bearerToken(owner.token)
+        .json({ title: 'S1E3', videoUrl: 'https://media.example.invalid/s1e3.mp4' })
+    const [a, b] = await Promise.all([ask(), ask()])
+    const statuses = [a.status(), b.status()].sort()
+    assert.deepEqual(statuses, [200, 409])
+    const refused = a.status() === 409 ? a : b
+    refused.assertBodyContains({ success: false, message: 'episode_adding' })
+    assert.isString((a.status() === 200 ? a : b).body().data.jobId)
+  })
+
+  test('more than 5 videos: the oldest ones before the playing one are deleted with their files', async ({ client, assert }) => {
+    const owner = await makeOwner()
+    const room = await createUploadRoom(client, owner.token, owner.group.id)
+    const added = []
+    for (const n of [2, 3, 4, 5, 6]) added.push(await addEpisode(client, owner.token, room.slug, `S1E${n}`))
+    // Six videos, but the room still plays the first: nothing is before it, so nothing goes.
+    let list = await listEpisodes(client, owner.token, room.slug)
+    assert.lengthOf(list.items, 6)
+
+    // The room moves on to S1E5, then a seventh video arrives.
+    const fifth = added[3]
+    ;(await client.post(`/api/rooms/${room.slug}/episodes/${fifth.id}/play`).bearerToken(owner.token)).assertStatus(200)
+    const secondFile = (await RoomEpisode.findOrFail(added[0].id)).videoFilename!
+    assert.isTrue(existsSync(videoPath(secondFile)))
+    await addEpisode(client, owner.token, room.slug, 'S1E7')
+
+    list = await listEpisodes(client, owner.token, room.slug)
+    assert.deepEqual(list.items.map((e) => e.title), ['S1E3', 'S1E4', 'S1E5', 'S1E6', 'S1E7'])
+    assert.deepEqual(list.items.map((e) => e.position), [1, 2, 3, 4, 5])
+    assert.equal(list.currentEpisodeId, fifth.id)
+    // The two oldest are gone with their files (the room's first video and S1E2).
+    assert.isFalse(existsSync(videoPath(secondFile)))
+    assert.isNull(await RoomEpisode.find(added[0].id))
+  })
+
+  test('the limit comes from the settings; 0 keeps everything', async ({ client, assert }) => {
+    const { saveSetting } = await import('#services/app_settings')
+    await saveSetting('uploads', 'keep_videos', '0')
+    try {
+      const owner = await makeOwner()
+      const room = await createUploadRoom(client, owner.token, owner.group.id)
+      const added = []
+      for (const n of [2, 3, 4, 5, 6]) added.push(await addEpisode(client, owner.token, room.slug, `S1E${n}`))
+      ;(await client.post(`/api/rooms/${room.slug}/episodes/${added[4].id}/play`).bearerToken(owner.token)).assertStatus(200)
+      await addEpisode(client, owner.token, room.slug, 'S1E7')
+      assert.lengthOf((await listEpisodes(client, owner.token, room.slug)).items, 7)
+    } finally {
+      await saveSetting('uploads', 'keep_videos', null)
+    }
+  })
+})

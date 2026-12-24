@@ -1896,6 +1896,23 @@ export function roomVideoReady(slug: string, roomType: string): void {
   io?.to(slug).emit('room_video_ready', { roomType })
 }
 
+/**
+ * A line in the room's chat from the room assistant (Moby), written by the
+ * server itself (for example when it removed old videos).
+ */
+export function botSay(slug: string, text: string): void {
+  const message: ChatMessage = {
+    id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    name: BOT_NAME,
+    text: text.slice(0, chatMaxLength()),
+    ts: Date.now(),
+    userId: null,
+    bot: true,
+  }
+  pushChatMessage(slug, message)
+  io?.to(slug).emit('chat', message)
+}
+
 /** The room's episode list changed (added / renamed / reordered / deleted). */
 export function episodesChanged(slug: string): void {
   io?.to(slug).emit('episodes_changed', {})
