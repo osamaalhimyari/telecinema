@@ -39,7 +39,7 @@ export default class ThemesController {
         nameAr: config?.name.ar ?? '',
         swatches: [dark.accent, dark.accentAlt, dark.background, dark.surface].filter(Boolean),
         particles: (config?.particles ?? [])
-          .map((p) => `${p.pictures.length ? `${p.count} pictures` : p.glyphs.join(' ')} (${p.kind})`)
+          .map((p) => `${p.pictures.length ? `${p.count} drawn` : p.glyphs.join(' ')} (${p.kind})`)
           .join(', '),
         character: config?.character ? config.character.motion : '',
         sizeKb: Math.max(1, Math.round(Buffer.byteLength(row.config, 'utf8') / 1024)),

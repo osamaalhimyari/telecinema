@@ -71,6 +71,10 @@
     if (!/\sxmlns\s*=/.test(svg)) svg = svg.replace(/^<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"')
     var box = /viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(svg)
     var ratio = box && +box[1] > 0 && +box[2] > 0 ? +box[2] / +box[1] : 1
+    // Some browsers only draw an SVG image that states its own size.
+    if (box && !/^<svg[^>]*\swidth\s*=/i.test(svg)) {
+      svg = svg.replace(/^<svg/i, '<svg width="' + +box[1] + '" height="' + +box[2] + '"')
+    }
     var img = new Image()
     img.onload = function () {
       done({ img: img, ratio: ratio, cache: null, cacheW: 0 })
