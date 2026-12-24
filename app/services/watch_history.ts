@@ -62,3 +62,20 @@ export async function recordWatch(slug: string, userIds: Iterable<number | null 
     /* A log only. */
   }
 }
+
+/**
+ * The titles [userId] watched, most recent first, each title once (at most
+ * [limit]). Only that user's own rows; names only.
+ */
+export async function watchedTitles(userId: number, limit = 20): Promise<string[]> {
+  const rows = await db
+    .from(TABLE)
+    .where('user_id', userId)
+    .select('title_key')
+    .max('last_watched_at as last')
+    .max('title as title')
+    .groupBy('title_key')
+    .orderBy('last', 'desc')
+    .limit(Math.max(1, Math.min(50, limit)))
+  return rows.map((r) => String(r.title ?? '').trim()).filter((t) => t.length > 0)
+}

@@ -131,6 +131,35 @@ test.group('Watch history', (group) => {
     assert.isTrue(String(mine[0].last_watched_at) >= String(mine[0].first_watched_at))
   })
 
+  test('GET /api/auth/watched: my own titles, each once, and nobody else\'s', async ({ client, assert }) => {
+    const owner = await makeOwner()
+    const other = await makeOwner()
+    const show = `${TEST_PREFIX} show ${uniq()}`
+    const room = await createSeriesRoom(client, owner.token, owner.group.id, `${show} — S1E1 (Pilot)`)
+    await join(await socketOf(owner.token), room.slug)
+    await waitRows(owner.user.id, 1)
+    const add = await client
+      .post(`/api/rooms/${room.slug}/episodes`)
+      .bearerToken(owner.token)
+      .field('title', 'S1E2 (Second)')
+      .file('video', await tinyVideo())
+    add.assertStatus(200)
+    const list = await client.get(`/api/rooms/${room.slug}/episodes`).bearerToken(owner.token)
+    const second = list.body().data.items.find((e: any) => e.title === 'S1E2 (Second)')
+    await client.post(`/api/rooms/${room.slug}/episodes/${second.id}/play`).bearerToken(owner.token)
+    await waitRows(owner.user.id, 2)
+
+    const mine = await client.get('/api/auth/watched').bearerToken(owner.token)
+    mine.assertStatus(200)
+    // Two episodes of one show: the show is listed once.
+    assert.deepEqual(mine.body().data.titles, [show])
+
+    const theirs = await client.get('/api/auth/watched').bearerToken(other.token)
+    assert.deepEqual(theirs.body().data.titles, [])
+    const nobody = await client.get('/api/auth/watched')
+    nobody.assertStatus(401)
+  })
+
   test('a movie room is one row with an empty episode', async ({ client, assert }) => {
     const owner = await makeOwner()
     const name = `${TEST_PREFIX} movie ${uniq()}`

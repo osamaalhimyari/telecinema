@@ -15,13 +15,14 @@ import { canManageRoom, isRoomHost } from '#services/access'
 |   edit      — rename / delete episodes, delete the room's video
 |   subtitles — change the room's general subtitle and its settings
 |   delete    — delete the whole room (the group owner always may too)
+|   transfer  — take everyone in the room to another room of the group
 |
 | `all.control` is kept in `rooms.host_only` (inverted) so app versions that
 | only know the host-only switch keep working; the rest is JSON in
 | `rooms.member_permissions`.
 */
 
-export const ROOM_ACTIONS = ['control', 'add', 'edit', 'subtitles', 'delete'] as const
+export const ROOM_ACTIONS = ['control', 'add', 'edit', 'subtitles', 'delete', 'transfer'] as const
 export type RoomAction = (typeof ROOM_ACTIONS)[number]
 export type ActionSet = Record<RoomAction, boolean>
 
@@ -50,7 +51,7 @@ function fill(src: Partial<ActionSet> | undefined, base: ActionSet): ActionSet {
 /** The room's privileges with defaults filled in (members: playback and general subtitle on, add/edit/delete off). */
 export function readPermissions(room: Room): RoomPermissions {
   const stored = parse(room.memberPermissions)
-  const all = fill(stored.all, { control: true, add: false, edit: false, subtitles: true, delete: false })
+  const all = fill(stored.all, { control: true, add: false, edit: false, subtitles: true, delete: false, transfer: false })
   all.control = !room.hostOnly
   const users: Record<string, ActionSet> = {}
   for (const [id, set] of Object.entries(stored.users ?? {})) {

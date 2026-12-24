@@ -202,6 +202,7 @@ router
 router
   .group(() => {
     router.get('/auth/me', [AuthApiController, 'me']).as('api.auth.me')
+    router.get('/auth/watched', [AuthApiController, 'watched']).as('api.auth.watched')
     router.patch('/auth/preferences', [AuthApiController, 'preferences']).as('api.auth.preferences')
     router.post('/auth/logout', [AuthApiController, 'logout']).as('api.auth.logout')
 
@@ -259,6 +260,7 @@ router
     router.patch('/rooms/:slug/settings', [RoomExtrasApiController, 'roomSettings']).as('api.rooms.settings')
     router.get('/rooms/:slug/permissions', [RoomExtrasApiController, 'permissionsShow']).as('api.rooms.permissions')
     router.put('/rooms/:slug/permissions', [RoomExtrasApiController, 'permissionsUpdate']).as('api.rooms.permissions.update')
+    router.post('/rooms/:slug/transfer', [RoomExtrasApiController, 'transfer']).as('api.rooms.transfer')
     router.get('/rooms/:slug/rsvp', [RoomExtrasApiController, 'rsvpIndex']).as('api.rooms.rsvp')
     router.post('/rooms/:slug/rsvp', [RoomExtrasApiController, 'rsvpAnswer']).as('api.rooms.rsvp.answer')
     // Replay: chat / reactions stamped with the movie time.

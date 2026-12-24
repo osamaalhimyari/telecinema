@@ -225,7 +225,7 @@ async function hostInfo(slug: string, fresh = false): Promise<HostInfo> {
   }
   const permissions = room
     ? readPermissions(room)
-    : { all: { control: false, add: false, edit: false, subtitles: false, delete: false }, users: {} }
+    : { all: { control: false, add: false, edit: false, subtitles: false, delete: false, transfer: false }, users: {} }
   const info = { hostOnly: !!room?.hostOnly, hosts, permissions }
   roomHosts.set(slug, info)
   return info
@@ -1894,6 +1894,15 @@ export function roomVideoReady(slug: string, roomType: string): void {
     state.autoPausedForBuffering = false
   }
   io?.to(slug).emit('room_video_ready', { roomType })
+}
+
+/**
+ * Everyone in room [slug] is asked to open room [target] ("take everyone to
+ * another room"). Each client opens it itself; a client that cannot (an older
+ * app version) simply stays.
+ */
+export function transferRoom(slug: string, target: { slug: string; name: string }, by: string): void {
+  io?.to(slug).emit('room_transfer', { slug: target.slug, name: target.name, by })
 }
 
 /**

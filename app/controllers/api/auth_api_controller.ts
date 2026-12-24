@@ -9,6 +9,7 @@ import { googleSignInValidator } from '#validators/group'
 import { verifyGoogleIdToken, GoogleAuthError } from '#services/google_auth'
 import { createGroup } from '#services/access'
 import { getSetting } from '#services/app_settings'
+import { watchedTitles } from '#services/watch_history'
 
 /**
  * Finds or creates the user for a verified Google identity:
@@ -84,6 +85,16 @@ export default class AuthApiController {
     const user = auth.use('api').user
     if (!user) return response.status(401).json({ success: false, message: 'unauthenticated' })
     return response.json({ success: true, data: { user: (user as User).toPublic() } })
+  }
+
+  /**
+   * GET /api/auth/watched — the titles the caller watched, most recent first
+   * (names only, at most 20). The app's assistant uses it to suggest titles.
+   */
+  async watched(ctx: HttpContext) {
+    const user = apiUser(ctx)
+    if (!user) return ctx.response.status(401).json({ success: false, message: 'unauthenticated' })
+    return ctx.response.json({ success: true, data: { titles: await watchedTitles(user.id) } })
   }
 
   /**

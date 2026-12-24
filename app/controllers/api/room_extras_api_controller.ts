@@ -6,10 +6,10 @@ import QuickMessage from '#models/quick_message'
 import { RSVP_ANSWERS } from '#models/room_rsvp'
 import type Room from '#models/room'
 import { apiUser, findRoomForUser, isRoomHost } from '#services/access'
-import { refreshRoomHost } from '#start/socket'
+import { refreshRoomHost, transferRoom } from '#start/socket'
 import { listRoomEvents } from '#services/room_events'
 import { broadcastRsvp, rsvpList, saveRsvp } from '#services/room_rsvp'
-import { ROOM_ACTIONS, readPermissions, setHostOnly, writePermissions } from '#services/room_permissions'
+import { ROOM_ACTIONS, canDo, readPermissions, setHostOnly, writePermissions } from '#services/room_permissions'
 
 const QUICK_MAX_ITEMS = 100
 const QUICK_MAX_LENGTH = 200
@@ -166,6 +166,32 @@ export default class RoomExtrasApiController {
     await room.save()
     await refreshRoomHost(room.slug)
     return ctx.response.json({ success: true, data: await this.permissionsData(room) })
+  }
+
+  /**
+   * POST /api/rooms/:slug/transfer { target: "<slug>" } — takes everyone in
+   * this room to another room. Needs the `transfer` privilege (the creator
+   * always has it). The target must be a room the caller can open, in the
+   * same group (so every member can open it too) and without a password.
+   */
+  async transfer(ctx: HttpContext) {
+    const user = apiUser(ctx)
+    if (!user) return ctx.response.status(401).json({ success: false, message: 'unauthenticated' })
+    const room = await findRoomForUser(String(ctx.params.slug), user)
+    if (!room) return ctx.response.status(404).json({ success: false, message: 'room_not_found' })
+    if (!(await canDo(user, room, 'transfer'))) {
+      return ctx.response.status(403).json({ success: false, message: 'no_permission' })
+    }
+    const wanted = String(ctx.request.input('target') ?? '').trim()
+    const target = wanted && wanted !== room.slug ? await findRoomForUser(wanted, user) : null
+    if (!target || target.groupId === null || target.groupId !== room.groupId) {
+      return ctx.response.status(404).json({ success: false, message: 'transfer_target_not_found' })
+    }
+    if (target.hasPassword) {
+      return ctx.response.status(422).json({ success: false, message: 'transfer_target_locked' })
+    }
+    transferRoom(room.slug, { slug: target.slug, name: target.name }, (user.fullName ?? '').slice(0, 30))
+    return ctx.response.json({ success: true, data: { slug: target.slug, name: target.name } })
   }
 
   /** The room when the caller is its creator; otherwise answers 401/404/403 and returns null. */

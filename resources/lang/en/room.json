@@ -190,6 +190,7 @@
   "permEdit": "Edit & delete videos & episodes",
   "permSubtitles": "General subtitle",
   "permDelete": "Delete the room",
+  "permTransfer": "Take everyone to another room",
   "appliesToMe": "These apply on this device only.",
   "subForMe": "For me only",
   "subForAll": "For everyone",

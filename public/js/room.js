@@ -447,6 +447,14 @@
     window.location.href = '/'
   })
 
+  // Someone with the "take everyone" privilege moved the room's viewers to
+  // another room of the group: follow them.
+  socket.on('room_transfer', function (p) {
+    var target = p && typeof p.slug === 'string' ? p.slug : ''
+    if (!/^[A-Za-z0-9_-]+$/.test(target)) return
+    window.location.href = '/room/' + encodeURIComponent(target)
+  })
+
   // Access changes made elsewhere (removed from the group, room moved to a
   // group you are not in, account blocked): leave with the reason.
   function leaveWith(message) {
@@ -6305,11 +6313,11 @@
      `subtitles` (the room's general subtitle) and `delete` (the whole room). Without `control` the playback
      controls are dimmed; pressing one explains why. */
 
-  var ROOM_ACTIONS = ['control', 'add', 'edit', 'subtitles', 'delete']
+  var ROOM_ACTIONS = ['control', 'add', 'edit', 'subtitles', 'delete', 'transfer']
   var hostOnly = false
   var hostIds = []
   // Until the first `room_host`: the server's defaults (playback for everyone).
-  var myActions = { control: true, add: false, edit: false, subtitles: true, delete: false }
+  var myActions = { control: true, add: false, edit: false, subtitles: true, delete: false, transfer: false }
   var hostLocked = false
   var HOST_TARGETS = '#playPause, #back10, #fwd10, #speedBtn, #sourceBtn, #resyncBtn, .controls-row--seek'
   var deniedAt = 0
@@ -6341,7 +6349,7 @@
   function readMyActions(data) {
     var perms = data && data.permissions
     // An older server without privileges: only the host-only switch.
-    if (!perms || !perms.all) return { control: !hostOnly, add: false, edit: false, subtitles: true, delete: false }
+    if (!perms || !perms.all) return { control: !hostOnly, add: false, edit: false, subtitles: true, delete: false, transfer: false }
     var own = myUserId && perms.users ? perms.users[String(myUserId)] : null
     var set = own || perms.all
     var out = {}
@@ -6518,7 +6526,7 @@
   var privilegesSave = document.getElementById('privilegesSave')
   var permAll = null
   var permMembers = []
-  var PERM_LABELS = { control: 'room.permControl', add: 'room.permAdd', edit: 'room.permEdit', subtitles: 'room.permSubtitles', delete: 'room.permDelete' }
+  var PERM_LABELS = { control: 'room.permControl', add: 'room.permAdd', edit: 'room.permEdit', subtitles: 'room.permSubtitles', delete: 'room.permDelete', transfer: 'room.permTransfer' }
 
   function permCopy(set) {
     var out = {}

@@ -973,6 +973,7 @@
                 <th scope="col">{{ t('room.permEdit') }}</th>
                 <th scope="col">{{ t('room.permSubtitles') }}</th>
                 <th scope="col">{{ t('room.permDelete') }}</th>
+                <th scope="col">{{ t('room.permTransfer') }}</th>
               </tr>
             </thead>
             <tbody id="privilegesBody"></tbody>
@@ -1014,7 +1015,7 @@
       @end
       <script src="/js/room_stream.js?v=1"></script>
     @end
-    <script src="/js/room.js?v=58"></script>
+    <script src="/js/room.js?v=59"></script>
     @if(room.roomType === 'empty')
       <link rel="stylesheet" href="/css/browse.css?v=4" />
       <script src="/js/catalog.js?v=8"></script>

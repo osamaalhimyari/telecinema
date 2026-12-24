@@ -123,6 +123,61 @@ test.group('Room sockets / chat', (group) => {
     assert.include(messages[0], { text: 'first!', userId: owner.user.id })
   })
 
+  test('take everyone to another room: every viewer is told, only with the privilege, only inside the group', async ({ client: http, assert }) => {
+    const owner = await makeOwner()
+    const member = await makeMember(owner.group)
+    const room = await createEmptyRoom(http, owner.token, owner.group.id)
+    const next = await createEmptyRoom(http, owner.token, owner.group.id)
+    const other = await makeOwner()
+    const foreign = await createEmptyRoom(http, other.token, other.group.id)
+
+    const a = await client(owner.token)
+    const b = await client(member.token)
+    await join(a, room.slug)
+    await join(b, room.slug)
+
+    // A member without the privilege is refused, and nobody is moved.
+    const refused = await http
+      .post(`/api/rooms/${room.slug}/transfer`)
+      .bearerToken(member.token)
+      .json({ target: next.slug })
+    refused.assertStatus(403)
+
+    // A room of another group, the room itself and a missing room are refused.
+    for (const target of [foreign.slug, room.slug, 'zztest-no-such-room', '']) {
+      const bad = await http.post(`/api/rooms/${room.slug}/transfer`).bearerToken(owner.token).json({ target })
+      bad.assertStatus(404)
+    }
+
+    // The creator may; both viewers are told where to go.
+    const atA = once(a, 'room_transfer')
+    const atB = once(b, 'room_transfer')
+    const ok = await http.post(`/api/rooms/${room.slug}/transfer`).bearerToken(owner.token).json({ target: next.slug })
+    ok.assertStatus(200)
+    assert.include(await atA, { slug: next.slug })
+    assert.include(await atB, { slug: next.slug })
+
+    // With the privilege a member may too. An app that only knows the five
+    // older privileges saves without it and does not switch it off.
+    const give = await http
+      .put(`/api/rooms/${room.slug}/permissions`)
+      .bearerToken(owner.token)
+      .json({ all: { transfer: true } })
+    give.assertStatus(200)
+    const older = await http
+      .put(`/api/rooms/${room.slug}/permissions`)
+      .bearerToken(owner.token)
+      .json({ all: { control: true, add: false, edit: false, subtitles: true, delete: false } })
+    assert.isTrue(older.body().data.all.transfer)
+    const again = once(a, 'room_transfer')
+    const byMember = await http
+      .post(`/api/rooms/${room.slug}/transfer`)
+      .bearerToken(member.token)
+      .json({ target: next.slug })
+    byMember.assertStatus(200)
+    assert.include(await again, { slug: next.slug })
+  })
+
   test('a connection without a valid token is refused', async ({ assert }) => {
     await assert.rejects(() => client(), 'unauthenticated')
     await assert.rejects(() => client('oat_not-a-real-token'), 'unauthenticated')

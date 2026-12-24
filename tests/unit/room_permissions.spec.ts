@@ -10,7 +10,7 @@ function room(hostOnly = false, memberPermissions: string | null = null): Room {
 test.group('room permissions', () => {
   test('defaults: members may control playback and subtitles, nothing else', ({ assert }) => {
     const perms = readPermissions(room())
-    assert.deepEqual(perms.all, { control: true, add: false, edit: false, subtitles: true, delete: false })
+    assert.deepEqual(perms.all, { control: true, add: false, edit: false, subtitles: true, delete: false, transfer: false })
     assert.deepEqual(perms.users, {})
   })
 
