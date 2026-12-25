@@ -9,6 +9,7 @@ export type ScannedRoutes = {
     'catalog.cinemaSearch': { paramsTuple?: []; params?: {} }
     'catalog.cinemaTitle': { paramsTuple: [ParamValue,ParamValue]; params: {'type': ParamValue,'id': ParamValue} }
     'catalog.cinemaSeason': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'web.themeEffects': { paramsTuple?: []; params?: {} }
     'home': { paramsTuple?: []; params?: {} }
     'web.auth.google': { paramsTuple?: []; params?: {} }
     'web.group': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -43,7 +44,10 @@ export type ScannedRoutes = {
     'api.auth.google': { paramsTuple?: []; params?: {} }
     'api.app.version': { paramsTuple?: []; params?: {} }
     'api.app.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'api.theme.show': { paramsTuple?: []; params?: {} }
+    'api.device': { paramsTuple?: []; params?: {} }
     'api.auth.me': { paramsTuple?: []; params?: {} }
+    'api.auth.watched': { paramsTuple?: []; params?: {} }
     'api.auth.preferences': { paramsTuple?: []; params?: {} }
     'api.auth.logout': { paramsTuple?: []; params?: {} }
     'api.groups.index': { paramsTuple?: []; params?: {} }
@@ -81,6 +85,7 @@ export type ScannedRoutes = {
     'api.rooms.settings': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.permissions': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.permissions.update': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'api.rooms.transfer': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.rsvp': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.rsvp.answer': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.events': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
@@ -152,8 +157,27 @@ export type ScannedRoutes = {
     'admin.emojis.groups.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.emojis.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.memes.index': { paramsTuple?: []; params?: {} }
+    'admin.themes.index': { paramsTuple?: []; params?: {} }
+    'admin.themes.store': { paramsTuple?: []; params?: {} }
+    'admin.themes.off': { paramsTuple?: []; params?: {} }
+    'admin.themes.activate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.themes.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.themes.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.storage.index': { paramsTuple?: []; params?: {} }
     'admin.storage.store': { paramsTuple?: []; params?: {} }
+    'admin.storage.download': { paramsTuple?: []; params?: {} }
+    'admin.media.index': { paramsTuple?: []; params?: {} }
+    'admin.media.store': { paramsTuple?: []; params?: {} }
+    'admin.media.download': { paramsTuple?: []; params?: {} }
+    'admin.media.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.media.check': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.media.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.devices.index': { paramsTuple?: []; params?: {} }
+    'admin.devices.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.devices.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.backup.index': { paramsTuple?: []; params?: {} }
+    'admin.backup.test': { paramsTuple?: []; params?: {} }
+    'admin.backup.run': { paramsTuple?: []; params?: {} }
     'admin.storage.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.storage.check': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.storage.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -182,6 +206,7 @@ export type ScannedRoutes = {
     'catalog.cinemaSearch': { paramsTuple?: []; params?: {} }
     'catalog.cinemaTitle': { paramsTuple: [ParamValue,ParamValue]; params: {'type': ParamValue,'id': ParamValue} }
     'catalog.cinemaSeason': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'web.themeEffects': { paramsTuple?: []; params?: {} }
     'home': { paramsTuple?: []; params?: {} }
     'web.group': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'web.browse': { paramsTuple?: []; params?: {} }
@@ -206,7 +231,10 @@ export type ScannedRoutes = {
     'videos.hls': { paramsTuple: [ParamValue,...ParamValue[]]; params: {'slug': ParamValue,'*': ParamValue[]} }
     'api.app.version': { paramsTuple?: []; params?: {} }
     'api.app.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'api.theme.show': { paramsTuple?: []; params?: {} }
+    'api.device': { paramsTuple?: []; params?: {} }
     'api.auth.me': { paramsTuple?: []; params?: {} }
+    'api.auth.watched': { paramsTuple?: []; params?: {} }
     'api.groups.index': { paramsTuple?: []; params?: {} }
     'api.groups.public': { paramsTuple?: []; params?: {} }
     'api.groups.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -245,7 +273,14 @@ export type ScannedRoutes = {
     'admin.emojis.index': { paramsTuple?: []; params?: {} }
     'admin.emojis.groups': { paramsTuple?: []; params?: {} }
     'admin.memes.index': { paramsTuple?: []; params?: {} }
+    'admin.themes.index': { paramsTuple?: []; params?: {} }
+    'admin.themes.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.storage.index': { paramsTuple?: []; params?: {} }
+    'admin.storage.download': { paramsTuple?: []; params?: {} }
+    'admin.media.index': { paramsTuple?: []; params?: {} }
+    'admin.media.download': { paramsTuple?: []; params?: {} }
+    'admin.devices.index': { paramsTuple?: []; params?: {} }
+    'admin.backup.index': { paramsTuple?: []; params?: {} }
     'admin.sources.index': { paramsTuple?: []; params?: {} }
     'admin.scrapers.index': { paramsTuple?: []; params?: {} }
     'browse.start': { paramsTuple?: []; params?: {} }
@@ -258,6 +293,7 @@ export type ScannedRoutes = {
     'catalog.cinemaSearch': { paramsTuple?: []; params?: {} }
     'catalog.cinemaTitle': { paramsTuple: [ParamValue,ParamValue]; params: {'type': ParamValue,'id': ParamValue} }
     'catalog.cinemaSeason': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'web.themeEffects': { paramsTuple?: []; params?: {} }
     'home': { paramsTuple?: []; params?: {} }
     'web.group': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'web.browse': { paramsTuple?: []; params?: {} }
@@ -282,7 +318,10 @@ export type ScannedRoutes = {
     'videos.hls': { paramsTuple: [ParamValue,...ParamValue[]]; params: {'slug': ParamValue,'*': ParamValue[]} }
     'api.app.version': { paramsTuple?: []; params?: {} }
     'api.app.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'api.theme.show': { paramsTuple?: []; params?: {} }
+    'api.device': { paramsTuple?: []; params?: {} }
     'api.auth.me': { paramsTuple?: []; params?: {} }
+    'api.auth.watched': { paramsTuple?: []; params?: {} }
     'api.groups.index': { paramsTuple?: []; params?: {} }
     'api.groups.public': { paramsTuple?: []; params?: {} }
     'api.groups.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -321,7 +360,14 @@ export type ScannedRoutes = {
     'admin.emojis.index': { paramsTuple?: []; params?: {} }
     'admin.emojis.groups': { paramsTuple?: []; params?: {} }
     'admin.memes.index': { paramsTuple?: []; params?: {} }
+    'admin.themes.index': { paramsTuple?: []; params?: {} }
+    'admin.themes.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.storage.index': { paramsTuple?: []; params?: {} }
+    'admin.storage.download': { paramsTuple?: []; params?: {} }
+    'admin.media.index': { paramsTuple?: []; params?: {} }
+    'admin.media.download': { paramsTuple?: []; params?: {} }
+    'admin.devices.index': { paramsTuple?: []; params?: {} }
+    'admin.backup.index': { paramsTuple?: []; params?: {} }
     'admin.sources.index': { paramsTuple?: []; params?: {} }
     'admin.scrapers.index': { paramsTuple?: []; params?: {} }
     'browse.start': { paramsTuple?: []; params?: {} }
@@ -355,6 +401,7 @@ export type ScannedRoutes = {
     'api.push.register': { paramsTuple?: []; params?: {} }
     'api.push.unregister': { paramsTuple?: []; params?: {} }
     'api.rooms.invite': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'api.rooms.transfer': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.rsvp.answer': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.episodes.store': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.episodes.play': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
@@ -393,7 +440,19 @@ export type ScannedRoutes = {
     'admin.emojis.groups.toggle': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.emojis.groups.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.emojis.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.themes.store': { paramsTuple?: []; params?: {} }
+    'admin.themes.off': { paramsTuple?: []; params?: {} }
+    'admin.themes.activate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.themes.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.storage.store': { paramsTuple?: []; params?: {} }
+    'admin.media.store': { paramsTuple?: []; params?: {} }
+    'admin.media.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.media.check': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.media.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.devices.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.devices.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.backup.test': { paramsTuple?: []; params?: {} }
+    'admin.backup.run': { paramsTuple?: []; params?: {} }
     'admin.storage.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.storage.check': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.storage.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

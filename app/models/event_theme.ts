@@ -24,9 +24,19 @@ export default class EventTheme extends BaseModel {
   @column()
   declare config: string
 
-  /** The theme everyone sees now. At most one row. */
+  /** The theme everyone sees now, switched on by hand. At most one row. */
   @column()
   declare active: boolean
+
+  /**
+   * The days the theme shows by itself (YYYY-MM-DD, UTC, both included), or
+   * null for no schedule. A theme switched on by hand comes first.
+   */
+  @column()
+  declare startsOn: string | null
+
+  @column()
+  declare endsOn: string | null
 
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime

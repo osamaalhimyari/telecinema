@@ -433,6 +433,9 @@ router
     router.post('/admin/themes', [AdminThemesController, 'store']).as('admin.themes.store')
     router.post('/admin/themes/off', [AdminThemesController, 'off']).as('admin.themes.off')
     router
+      .post('/admin/themes/:id/schedule', [AdminThemesController, 'schedule'])
+      .as('admin.themes.schedule')
+    router
       .post('/admin/themes/:id/activate', [AdminThemesController, 'activate'])
       .as('admin.themes.activate')
       .where('id', router.matchers.number())

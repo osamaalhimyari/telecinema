@@ -2,7 +2,9 @@
   <div class="toolbar">
     <p class="muted">
       Event themes for the website and the app: colours, falling effects and a
-      moving character. One theme, or none, is shown to everyone. The website
+      moving character. One theme, or none, is shown to everyone: the one you
+      activate, else the one whose dates include today (UTC days; today is
+      {{ today }}). The website
       shows a change on the next page; the app when it is opened next. Effects
       are never drawn over the video.
     </p>
@@ -32,6 +34,7 @@
             <th>Effects</th>
             <th>Character</th>
             <th>Updated</th>
+            <th>Show from / until</th>
             <th>Status</th>
             <th class="ta-right">Actions</th>
           </tr>
@@ -55,10 +58,25 @@
               <td class="muted">{{ t.character || '—' }}</td>
               <td class="muted">{{ t.updatedAt ? t.updatedAt.toFormat('yyyy-LL-dd HH:mm') : '—' }}</td>
               <td>
+                <form method="POST" action="/admin/themes/{{ t.id }}/schedule" class="actions" style="align-items:center; flex-wrap:wrap">
+                  {{ csrfField() }}
+                  <input class="input input-sm" type="date" name="startsOn" value="{{ t.startsOn }}" aria-label="Show from" />
+                  <input class="input input-sm" type="date" name="endsOn" value="{{ t.endsOn }}" aria-label="Show until" />
+                  <button class="btn btn-sm">Save dates</button>
+                </form>
+                @if(t.datesPast)
+                  <div class="muted">These dates are over.</div>
+                @end
+              </td>
+              <td>
                 @if(!t.readable)
                   <span class="badge badge-danger">Cannot be read</span>
                 @elseif(t.active)
                   <span class="badge badge-ok">Live</span>
+                @elseif(t.liveByDate)
+                  <span class="badge badge-ok">Live by date</span>
+                @elseif(t.startsOn && !t.datesPast)
+                  <span class="badge">Scheduled</span>
                 @else
                   <span class="badge">Off</span>
                 @end

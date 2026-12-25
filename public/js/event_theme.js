@@ -1,5 +1,5 @@
 /*
- * Event theme effects (Admin → Themes): particles and one moving character,
+ * Event theme effects (Admin → Themes): particles and moving characters,
  * drawn on a single layer over every page. The layer never takes clicks and
  * never covers a video: every frame the areas of the players are wiped.
  *
@@ -9,7 +9,8 @@
  * Unknown words are skipped, so a newer theme file cannot break the page.
  *
  * Particles are small SVG pictures (or characters); the character is one or
- * more SVG frames played while it moves. Every picture is loaded as an image
+ * more SVG frames played while it moves; it may let a picture fall ("drops").
+ * Every picture is loaded as an image
  * (never as page markup) and drawn once into a small canvas of its own.
  */
 ;(function () {
@@ -227,60 +228,62 @@
     ctx.shadowColor = 'transparent'
   }
 
-  /* ---- The character ---------------------------------------------------- */
+  /* ---- The characters --------------------------------------------------- */
 
   var MOTIONS = { cross: 1, float: 1, swing: 1, peek: 1 }
-  var hero = theme.character && MOTIONS[theme.character.motion] ? theme.character : null
-  // The character's frames, in order; it shows once every frame has loaded.
-  var heroFrames = []
-  var heroReady = false
-  var heroRatio = 1
-  if (hero) {
-    var sources = hero.frames && hero.frames.length ? hero.frames : hero.svg ? [hero.svg] : []
+  // The theme's character, then its further ones (each keeps its own timing).
+  var heroes = []
+  ;[theme.character].concat(theme.moreCharacters || []).forEach(function (c, order) {
+    if (!c || !MOTIONS[c.motion]) return
+    var sources = c.frames && c.frames.length ? c.frames : c.svg ? [c.svg] : []
+    if (!sources.length) return
+    // It shows once every frame has loaded. [salt]: another gift, at another
+    // moment, on every page.
+    var hero = { c: c, order: order, frames: [], ready: false, ratio: 1, drops: null, salt: Math.random() * 100 }
     var left = sources.length
-    if (!left) hero = null
     sources.forEach(function (svg, i) {
       loadSvg(svg, function (pic) {
-        heroFrames[i] = pic
+        hero.frames[i] = pic
         if (--left === 0) {
-          heroFrames = heroFrames.filter(Boolean)
-          heroReady = heroFrames.length > 0
-          if (heroReady) heroRatio = heroFrames[0].ratio
+          hero.frames = hero.frames.filter(Boolean)
+          hero.ready = hero.frames.length > 0
+          if (hero.ready) hero.ratio = hero.frames[0].ratio
         }
       })
     })
+    var d = c.drops
+    if (d && d.pictures && d.pictures.length && d.from && d.from.length === 2) hero.drops = picturesOf(d)
+    heroes.push(hero)
+  })
+
+  function widthOf(c) {
+    return Math.max(40, Math.min(560, (c.width / 100) * Math.min(W, H)))
   }
 
-  /** First shown 3 seconds in, then for [duration] every [every] seconds. */
-  function drawHero(t) {
-    if (!hero || !heroReady) return
-    var cycle = hero.every + hero.duration
-    var at = t + hero.every - 3
-    var n = Math.floor(at / cycle)
-    var into = at - n * cycle - hero.every
-    if (into < 0) return
-    var p = into / hero.duration
-    var w = Math.max(40, Math.min(560, (hero.width / 100) * Math.min(W, H)))
-    var h = w * heroRatio
+  /** Where [hero] is on visit [n], [p] (0..1) of the way through it. */
+  function place(hero, n, p, t) {
+    var c = hero.c
+    var w = widthOf(c)
+    var h = w * hero.ratio
     var x = 0
     var y = 0
     var angle = 0
     var flip = false
     var pivotTop = false
 
-    if (hero.motion === 'cross') {
+    if (c.motion === 'cross') {
       var leftward = n % 2 === 1
       var travel = -w + p * (W + 2 * w)
       x = leftward ? W - travel - w : travel
       flip = leftward
-      var base = hero.lane === 'bottom' ? H - h - 12 : Math.max(8, H * 0.08)
+      var base = c.lane === 'bottom' ? H - h - 12 : Math.max(8, H * 0.08)
       y = base + Math.sin(p * Math.PI * 6) * h * 0.12
       angle = Math.sin(p * Math.PI * 6 + 1.2) * 0.05
-    } else if (hero.motion === 'float') {
+    } else if (c.motion === 'float') {
       x = (0.1 + 0.8 * seeded(n, 1)) * (W - w) + Math.sin(p * Math.PI * 4) * W * 0.04
       y = H + h * 0.1 - p * (H + h * 1.2)
       angle = Math.sin(p * Math.PI * 4 + 0.6) * 0.1
-    } else if (hero.motion === 'swing') {
+    } else if (c.motion === 'swing') {
       x = (0.12 + 0.76 * seeded(n, 2)) * (W - w)
       var shown = Math.min(ease(p / 0.12), ease((1 - p) / 0.12))
       y = -h + shown * h
@@ -293,14 +296,86 @@
       y = H - up * h * 0.85
       angle = Math.sin(t * 2.2) * 0.06 * up
     }
+    return { x: x, y: y, w: w, h: h, angle: angle, flip: flip, pivotTop: pivotTop }
+  }
 
+  /**
+   * The part (0..1) of visit [n] at which [hero] lets its picture go: a
+   * random moment of the middle half, and for a crossing character one at
+   * which its point "from" is on the screen (a wide character on a narrow
+   * screen is partly outside for most of its way).
+   */
+  function letGoAt(hero, n) {
+    var c = hero.c
+    var lo = 0.25
+    var hi = 0.75
+    if (c.motion === 'cross') {
+      var w = widthOf(c)
+      var edge = Math.max(10, (w * c.drops.size) / 100)
+      var before = w * (1 - c.drops.from[0])
+      lo = (before + edge) / (W + 2 * w)
+      hi = (W + before - edge) / (W + 2 * w)
+      var inner = (hi - lo) * 0.15
+      lo += inner
+      hi -= inner
+    }
+    return lo + (hi - lo) * seeded(n, 5 + hero.salt)
+  }
+
+  /**
+   * What [hero] let fall on visit [n], [since] seconds after that visit began:
+   * one of its pictures, from its point "from". It keeps a little of the
+   * character's speed and falls off the bottom of the screen. Worked out from
+   * the clock alone, like the character.
+   */
+  function drawDrop(hero, n, since) {
+    if (n < 0) return
+    var c = hero.c
+    var s = since - letGoAt(hero, n) * c.duration
+    if (s < 0) return
+    var at = place(hero, n, (since - s) / c.duration, 0)
+    var side = Math.max(10, (at.w * c.drops.size) / 100)
+    var y = at.y + c.drops.from[1] * at.h + 0.35 * H * s * s
+    if (y - side > H) return
+    var slot = hero.drops[Math.floor(seeded(n, 6 + hero.salt) * hero.drops.length) % hero.drops.length]
+    if (!slot.pic) return
+    var speed = c.motion === 'cross' ? ((W + 2 * at.w) / c.duration) * (at.flip ? -1 : 1) * 0.45 : 0
+    var x = at.x + (at.flip ? 1 - c.drops.from[0] : c.drops.from[0]) * at.w + (speed * (1 - Math.exp(-1.6 * s))) / 1.6
+    var tall = side * slot.pic.ratio
     ctx.save()
-    ctx.translate(x + w / 2, pivotTop ? y : y + h / 2)
-    ctx.rotate(angle)
-    if (flip) ctx.scale(-1, 1)
+    ctx.translate(x, y)
+    ctx.rotate((seeded(n, 7 + hero.salt) - 0.5) * 5 * s)
+    ctx.drawImage(raster(slot.pic, side), -side / 2, -tall / 2, side, tall)
+    ctx.restore()
+  }
+
+  /**
+   * First shown 3 seconds in (a further character 6 seconds after the one
+   * before it), then for [duration] every [every] seconds.
+   */
+  function drawHero(hero, t) {
+    if (!hero.ready) return
+    var c = hero.c
+    var cycle = c.every + c.duration
+    var at = t + c.every - 3 - hero.order * 6
+    if (at < 0) return
+    var n = Math.floor(at / cycle)
+    var into = at - n * cycle - c.every
+    if (hero.drops) {
+      // Behind the character, so it comes out from behind it. The one of the
+      // visit before may still be in the air.
+      drawDrop(hero, n - 1, into + cycle)
+      drawDrop(hero, n, into)
+    }
+    if (into < 0) return
+    var now = place(hero, n, into / c.duration, t)
+    ctx.save()
+    ctx.translate(now.x + now.w / 2, now.pivotTop ? now.y : now.y + now.h / 2)
+    ctx.rotate(now.angle)
+    if (now.flip) ctx.scale(-1, 1)
     // The frames play by the clock, so the legs keep their pace at any frame rate.
-    var shownFrame = heroFrames[Math.floor(t * (hero.fps || 8)) % heroFrames.length]
-    ctx.drawImage(raster(shownFrame, w), -w / 2, pivotTop ? 0 : -h / 2, w, h)
+    var shownFrame = hero.frames[Math.floor(t * (c.fps || 8)) % hero.frames.length]
+    ctx.drawImage(raster(shownFrame, now.w), -now.w / 2, now.pivotTop ? 0 : -now.h / 2, now.w, now.h)
     ctx.restore()
   }
 
@@ -337,7 +412,7 @@
     if (document.fullscreenElement || document.webkitFullscreenElement) return
     var light = document.documentElement.getAttribute('data-theme') === 'light'
     drawParticles(clock, dt, light)
-    drawHero(clock)
+    for (var i = 0; i < heroes.length; i++) drawHero(heroes[i], clock)
     wipeVideos(clock)
   }
 

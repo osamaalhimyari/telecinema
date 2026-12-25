@@ -9,7 +9,9 @@ import {
   parseTheme,
   refreshEventTheme,
   setActiveEventTheme,
+  themeDay,
   themeToStoredJson,
+  themeToday,
 } from '#services/event_themes'
 
 // The page helpers load only in the web server; the page tests need them.
@@ -48,7 +50,18 @@ async function clean() {
 test.group('Event themes / the theme file', () => {
   test('a good file is kept, with defaults and only the known keys', ({ assert }) => {
     const theme = parseTheme(file({ extra: 'ignored', css: 'body{display:none}' }))
-    assert.deepEqual(Object.keys(theme).sort(), ['character', 'colors', 'format', 'key', 'name', 'particles'])
+    assert.deepEqual(Object.keys(theme).sort(), [
+      'character',
+      'colors',
+      'format',
+      'key',
+      'moreCharacters',
+      'name',
+      'particles',
+    ])
+    // Nothing falls and no further character unless the file says so.
+    assert.isUndefined(theme.character?.drops)
+    assert.deepEqual(theme.moreCharacters, [])
     assert.equal(theme.colors.dark?.accent, '#ff8800')
     assert.isUndefined(theme.colors.light)
     assert.deepEqual(theme.particles[0].size, [10, 22])
@@ -205,6 +218,36 @@ test.group('Event themes / what clients get', (group) => {
     refused(assert, file({ particles: [{ kind: 'fall', pictures: [filter], count: 3 }] }), /plain picture/)
   })
 
+  test('a character may let a picture fall, and a theme may have further characters', ({ assert }) => {
+    const theme = parseTheme(
+      file({
+        character: { svg: SVG, motion: 'cross', drops: { pictures: [SVG, SVG], from: [0.1, 0.4], size: 7, speed: 9 } },
+        moreCharacters: [{ frames: [SVG, SVG], motion: 'peek', every: 40, drops: { pictures: [SVG] } }],
+      })
+    )
+    assert.deepEqual(theme.character?.drops, { pictures: [SVG, SVG], from: [0.1, 0.4], size: 7 })
+    assert.equal(theme.moreCharacters.length, 1)
+    assert.equal(theme.moreCharacters[0].motion, 'peek')
+    assert.equal(theme.moreCharacters[0].every, 40)
+    // Defaults: from the middle of the character.
+    assert.deepEqual(theme.moreCharacters[0].drops, { pictures: [SVG], from: [0.5, 0.5], size: 8 })
+    // Further characters alone are a theme too.
+    assert.isNull(parseTheme(file({ character: null, moreCharacters: [{ svg: SVG, motion: 'float' }] })).character)
+
+    const bad = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script>alert(1)</script></svg>'
+    const drops = (d: unknown) => file({ character: { svg: SVG, motion: 'cross', drops: d } })
+    refused(assert, drops({ pictures: [SVG, bad] }), /character\.drops\.pictures\[1\].*plain picture/)
+    refused(assert, drops({ pictures: [] }), /character\.drops\.pictures must list 1 to 8/)
+    refused(assert, drops({ pictures: Array(9).fill(SVG) }), /1 to 8/)
+    refused(assert, drops({ pictures: [SVG], from: [0.5, 2] }), /character\.drops\.from\[1\]/)
+    refused(assert, drops({ pictures: [SVG], from: 0.5 }), /character\.drops\.from/)
+    refused(assert, drops({ pictures: [SVG], size: 90 }), /character\.drops\.size/)
+    refused(assert, file({ moreCharacters: Array(3).fill({ svg: SVG, motion: 'peek' }) }), /at most 2/)
+    refused(assert, file({ moreCharacters: [{ svg: SVG, motion: 'dance' }] }), /moreCharacters\[0\]\.motion/)
+    refused(assert, file({ moreCharacters: [{ svg: bad, motion: 'peek' }] }), /moreCharacters\[0\]\.svg.*plain picture/)
+    refused(assert, file({ moreCharacters: [7] }), /moreCharacters\[0\]/)
+  })
+
   test('stored as plain ASCII, so emoji survive any database charset', async ({ assert }) => {
     const config = parseTheme(file({ particles: [{ kind: 'rise', glyphs: ['🦇', '❄'], count: 4 }], name: { en: 'Bats', ar: 'خفافيش' } }))
     const text = themeToStoredJson(config)
@@ -220,6 +263,7 @@ test.group('Event themes / what clients get', (group) => {
       client.post('/admin/themes'),
       client.post('/admin/themes/off'),
       client.post('/admin/themes/1/activate'),
+      client.post('/admin/themes/1/schedule').form({ startsOn: '2026-12-20', endsOn: '2027-01-02' }),
       client.post('/admin/themes/1/delete'),
       client.get('/admin/themes/1/download'),
     ]) {
@@ -238,5 +282,131 @@ test.group('Event themes / what clients get', (group) => {
     const live = await EventTheme.query().where('active', true)
     assert.deepEqual(live.map((r) => r.key), ['zztest-b'])
     assert.equal(activeEventTheme()?.key, 'zztest-b')
+  })
+
+  test('a theme with dates shows by itself on those days, and one switched on by hand comes first', async ({
+    client,
+    assert,
+  }) => {
+    const xmas = await EventTheme.create({
+      key: 'zztest-xmas',
+      name: 'Xmas',
+      config: file({ key: 'zztest-xmas' }),
+      startsOn: '2026-12-20',
+      endsOn: '2027-01-02',
+    })
+    const newYear = await EventTheme.create({
+      key: 'zztest-ny',
+      name: 'New year',
+      config: file({ key: 'zztest-ny' }),
+      startsOn: '2026-12-31',
+      endsOn: '2027-01-01',
+    })
+    const plain = await EventTheme.create({ key: 'zztest-plain', name: 'Plain', config: file({ key: 'zztest-plain' }) })
+    await refreshEventTheme()
+
+    // Before, on the first and last day (both included), and after.
+    assert.isNull(activeEventTheme('2026-12-19'))
+    assert.equal(activeEventTheme('2026-12-20')?.key, 'zztest-xmas')
+    assert.isTrue(activeEventTheme('2026-12-25')?.scheduled)
+    assert.equal(activeEventTheme('2027-01-02')?.key, 'zztest-xmas')
+    assert.isNull(activeEventTheme('2027-01-03'))
+    // Two at once: the one that started last.
+    assert.equal(activeEventTheme('2026-12-31')?.key, 'zztest-ny')
+    assert.equal(activeEventTheme('2027-01-01')?.key, 'zztest-ny')
+
+    // Switched on by hand: it comes first, on any day; off again: the dates decide.
+    await setActiveEventTheme(plain.id)
+    assert.equal(activeEventTheme('2026-12-25')?.key, 'zztest-plain')
+    assert.isFalse(activeEventTheme('2026-12-25')?.scheduled)
+    assert.equal(activeEventTheme('2026-06-01')?.key, 'zztest-plain')
+    await setActiveEventTheme(null)
+    assert.equal(activeEventTheme('2026-12-25')?.key, 'zztest-xmas')
+    assert.isNull(activeEventTheme('2026-06-01'))
+
+    // Dates that include today reach the app and the website with nothing switched on.
+    xmas.startsOn = themeToday()
+    xmas.endsOn = themeToday()
+    await xmas.save()
+    newYear.startsOn = null
+    newYear.endsOn = null
+    await newYear.save()
+    await refreshEventTheme()
+    const data = (await client.get('/api/theme')).body().data
+    assert.equal(data.theme.key, 'zztest-xmas')
+    const check = await client.get('/api/app/version').qs({ versionName: '1.0.0', versionCode: 1 })
+    assert.equal(check.body().data.features.theme, data.revision)
+    assert.include((await client.get('/')).text(), `/theme-effects.js?v=${encodeURIComponent(data.revision)}`)
+    assert.include((await client.get('/theme-effects.js').qs({ v: data.revision })).text(), 'window.EVENT_THEME=')
+
+    // A row with half a schedule, or a date that is not one, never shows.
+    xmas.startsOn = '2026-02-30'
+    await xmas.save()
+    await refreshEventTheme()
+    assert.isNull(activeEventTheme())
+    assert.equal((await client.get('/api/theme')).body().data.theme, null)
+  })
+
+  test('Admin → Themes: dates are saved, checked and removed, and the page shows them', async ({ assert }) => {
+    const { default: ThemesController } = await import('#controllers/admin/themes_controller')
+    const { default: edge } = await import('edge.js')
+    const admin = new ThemesController()
+    const row = await EventTheme.create({ key: 'zztest-dated', name: 'Dated', config: file({ key: 'zztest-dated' }) })
+    // The action, as the admin's form calls it; the answer is the message shown.
+    const save = async (startsOn: string, endsOn: string) => {
+      const said: Record<string, string> = {}
+      await admin.schedule({
+        params: { id: row.id },
+        request: { input: (name: string) => ({ startsOn, endsOn })[name] },
+        response: { redirect: (to: string) => to },
+        session: { flash: (kind: string, text: string) => (said[kind] = text) },
+      } as any)
+      await row.refresh()
+      return said
+    }
+    const page = () =>
+      admin.index({
+        view: edge.createRenderer().share({
+          csrfField: () => '',
+          flashMessages: { has: () => false, get: () => '' },
+        }),
+      } as any) as Promise<string>
+
+    assert.match((await save('2026-12-20', '')).error, /both dates/)
+    assert.match((await save('2026-12-20', '2026-12-32')).error, /both dates/)
+    assert.match((await save('2027-01-02', '2026-12-20')).error, /before the first day/)
+    assert.isNull(row.startsOn)
+
+    const today = themeToday()
+    assert.match((await save(today, '2099-01-01')).success, /will show by itself/)
+    assert.deepEqual([row.startsOn, row.endsOn], [today, '2099-01-01'])
+    assert.equal(activeEventTheme()?.key, 'zztest-dated')
+    let html = await page()
+    assert.include(html, `action="/admin/themes/${row.id}/schedule"`)
+    assert.include(html, `name="startsOn" value="${today}"`)
+    assert.include(html, 'name="endsOn" value="2099-01-01"')
+    assert.include(html, 'Live by date')
+
+    // Not started yet, then over.
+    await save('2098-01-01', '2099-01-01')
+    assert.isNull(activeEventTheme())
+    assert.include(await page(), 'Scheduled')
+    await save('2020-01-01', '2020-01-02')
+    html = await page()
+    assert.include(html, 'These dates are over.')
+    assert.notInclude(html, 'Scheduled')
+
+    assert.match((await save('', '')).success, /no dates/)
+    assert.deepEqual([row.startsOn, row.endsOn], [null, null])
+    assert.notInclude(await page(), 'Live by date')
+  })
+
+  test('a day is YYYY-MM-DD and a real date', ({ assert }) => {
+    assert.equal(themeDay('2026-12-25'), '2026-12-25')
+    assert.equal(themeDay('2028-02-29'), '2028-02-29')
+    for (const bad of ['2026-02-30', '2026-13-01', '25-12-2026', '2026-12-25T00:00', '', null, 20261225]) {
+      assert.isNull(themeDay(bad), String(bad))
+    }
+    assert.match(themeToday(), /^\d{4}-\d{2}-\d{2}$/)
   })
 })

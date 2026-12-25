@@ -17,6 +17,9 @@ import EventTheme from '#models/event_theme'
 | A file that only uses these words works without a new build of the site or
 | the app. A new word needs both engines changed.
 |
+| Which theme shows: the one switched on by hand in Admin → Themes; else the
+| one whose dates ("Show from / until", UTC days) include today; else none.
+|
 | Format 1:
 |
 | {
@@ -29,13 +32,19 @@ import EventTheme from '#models/event_theme'
 |                    "sway": 3, "spin": 0, "opacity": [0.4, 0.9] } ],
 |   "character": { "frames": ["<svg ...>", "<svg ...>"], "fps": 8,
 |                  "width": 30, "motion": "cross", "lane": "top",
-|                  "every": 30, "duration": 12 }
+|                  "every": 30, "duration": 12,
+|                  "drops": { "pictures": ["<svg ...>"], "from": [0.1, 0.4], "size": 7 } },
+|   "moreCharacters": [ { ...another character... } ]
 | }
 |
 | A particle group is drawn from "pictures" (small SVGs) or from "glyphs"
 | (characters, tinted with "colors"). A small particle is also slower and
 | fainter, so the group looks deep. The character is one picture ("svg") or
-| several ("frames") played at "fps" while it moves.
+| several ("frames") played at "fps" while it moves. With "drops" it lets one
+| of the pictures fall, at a random moment of each visit, from the point
+| "from" (a part of its own picture: [0, 0] top left, [1, 1] bottom right,
+| drawn facing right); "size" is the picture's width in % of the character's.
+| "moreCharacters" are up to 2 further characters, each with its own timing.
 |
 | Units: size in px; speed in % of the screen height per second; sway in % of
 | the screen width; spin in degrees per second; width in % of the screen's
@@ -48,6 +57,7 @@ export const MAX_SVG_CHARS = 80_000
 /** One small particle picture. */
 export const MAX_PICTURE_CHARS = 8_000
 export const MAX_FRAMES = 12
+export const MAX_MORE_CHARACTERS = 2
 
 export const COLOR_KEYS = [
   'accent',
@@ -80,6 +90,12 @@ export interface ThemeParticles {
   opacity: [number, number]
 }
 
+export interface ThemeDrops {
+  pictures: string[]
+  from: [number, number]
+  size: number
+}
+
 export interface ThemeCharacter {
   frames: string[]
   fps: number
@@ -88,6 +104,7 @@ export interface ThemeCharacter {
   lane: (typeof CHARACTER_LANES)[number]
   every: number
   duration: number
+  drops?: ThemeDrops
 }
 
 export interface ThemeConfig {
@@ -97,6 +114,7 @@ export interface ThemeConfig {
   colors: { dark?: Palette; light?: Palette }
   particles: ThemeParticles[]
   character: ThemeCharacter | null
+  moreCharacters: ThemeCharacter[]
 }
 
 /** A theme file the admin must fix; the message names the field. */
@@ -232,31 +250,66 @@ function svgPicture(v: unknown, field: string, maxChars: number): string {
   return svg
 }
 
-function character(v: unknown): ThemeCharacter | null {
+/** What a character lets fall: one of the pictures, from a point of its own. */
+function drops(v: unknown, f: string): ThemeDrops | undefined {
+  if (v === undefined || v === null) return undefined
+  if (!isObject(v)) throw new ThemeError(`${f} must be an object.`)
+  if (!Array.isArray(v.pictures) || v.pictures.length < 1 || v.pictures.length > 8) {
+    throw new ThemeError(`${f}.pictures must list 1 to 8 small SVG pictures.`)
+  }
+  const from = v.from
+  if (from !== undefined && from !== null && (!Array.isArray(from) || from.length !== 2)) {
+    throw new ThemeError(`${f}.from must be two numbers from 0 to 1, like [0.1, 0.4].`)
+  }
+  return {
+    pictures: v.pictures.map((p, i) => svgPicture(p, `${f}.pictures[${i}]`, MAX_PICTURE_CHARS)),
+    from: Array.isArray(from)
+      ? [num(from[0], `${f}.from[0]`, 0, 1), num(from[1], `${f}.from[1]`, 0, 1)]
+      : [0.5, 0.5],
+    size: num(v.size, `${f}.size`, 2, 50, 8),
+  }
+}
+
+function character(v: unknown, f = 'character'): ThemeCharacter | null {
   if (v === undefined || v === null) return null
-  if (!isObject(v)) throw new ThemeError('character must be an object.')
+  if (!isObject(v)) throw new ThemeError(`${f} must be an object.`)
   let frames: string[]
   if (v.frames !== undefined && v.frames !== null) {
     if (!Array.isArray(v.frames) || v.frames.length < 1 || v.frames.length > MAX_FRAMES) {
-      throw new ThemeError(`character.frames must list 1 to ${MAX_FRAMES} SVG pictures.`)
+      throw new ThemeError(`${f}.frames must list 1 to ${MAX_FRAMES} SVG pictures.`)
     }
-    frames = v.frames.map((frame, i) => svgPicture(frame, `character.frames[${i}]`, MAX_SVG_CHARS))
+    frames = v.frames.map((frame, i) => svgPicture(frame, `${f}.frames[${i}]`, MAX_SVG_CHARS))
     const box = (svg: string) => /viewBox\s*=\s*["']([^"']+)["']/i.exec(svg)?.[1].trim().split(/[\s,]+/).join(' ')
     if (frames.some((frame) => box(frame) !== box(frames[0]))) {
-      throw new ThemeError('character.frames must all have the same viewBox.')
+      throw new ThemeError(`${f}.frames must all have the same viewBox.`)
     }
   } else {
-    frames = [svgPicture(v.svg, 'character.svg', MAX_SVG_CHARS)]
+    frames = [svgPicture(v.svg, `${f}.svg`, MAX_SVG_CHARS)]
   }
-  return {
+  const out: ThemeCharacter = {
     frames,
-    fps: num(v.fps, 'character.fps', 1, 20, 8),
-    width: num(v.width, 'character.width', 8, 100, 28),
-    motion: oneOf(v.motion, 'character.motion', CHARACTER_MOTIONS),
-    lane: oneOf(v.lane, 'character.lane', CHARACTER_LANES, 'top'),
-    every: num(v.every, 'character.every', 5, 600, 30),
-    duration: num(v.duration, 'character.duration', 3, 60, 12),
+    fps: num(v.fps, `${f}.fps`, 1, 20, 8),
+    width: num(v.width, `${f}.width`, 8, 100, 28),
+    motion: oneOf(v.motion, `${f}.motion`, CHARACTER_MOTIONS),
+    lane: oneOf(v.lane, `${f}.lane`, CHARACTER_LANES, 'top'),
+    every: num(v.every, `${f}.every`, 5, 600, 30),
+    duration: num(v.duration, `${f}.duration`, 3, 60, 12),
   }
+  const falling = drops(v.drops, `${f}.drops`)
+  if (falling) out.drops = falling
+  return out
+}
+
+function moreCharacters(v: unknown): ThemeCharacter[] {
+  if (v === undefined || v === null) return []
+  if (!Array.isArray(v) || v.length > MAX_MORE_CHARACTERS) {
+    throw new ThemeError(`moreCharacters must be a list of at most ${MAX_MORE_CHARACTERS} characters.`)
+  }
+  return v.map((c, i) => {
+    const made = character(c, `moreCharacters[${i}]`)
+    if (!made) throw new ThemeError(`moreCharacters[${i}] must be an object.`)
+    return made
+  })
 }
 
 /** Checks an uploaded theme file and returns only what the engines know. */
@@ -289,12 +342,13 @@ export function parseTheme(text: string): ThemeConfig {
     colors: {},
     particles: particles(raw.particles),
     character: character(raw.character),
+    moreCharacters: moreCharacters(raw.moreCharacters),
   }
   const dark = palette(isObject(colors) ? colors.dark : undefined, 'colors.dark')
   const light = palette(isObject(colors) ? colors.light : undefined, 'colors.light')
   if (dark) config.colors.dark = dark
   if (light) config.colors.light = light
-  if (!dark && !light && !config.particles.length && !config.character) {
+  if (!dark && !light && !config.particles.length && !config.character && !config.moreCharacters.length) {
     throw new ThemeError('The theme is empty: add colors, particles or a character.')
   }
   return config
@@ -320,28 +374,77 @@ export interface ActiveTheme {
   key: string
   revision: string
   config: ThemeConfig
+  /** True when it shows because of its dates, not switched on by hand. */
+  scheduled: boolean
 }
 
-let active: ActiveTheme | null = null
+/** The theme switched on by hand, if any. */
+let manual: ActiveTheme | null = null
+/** The themes with dates, the latest start first. */
+let planned: { from: string; to: string; theme: ActiveTheme }[] = []
 
-/** Re-reads the active theme. Called at boot and after every admin change. */
-export async function refreshEventTheme(): Promise<void> {
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+/** [v] as a real day (YYYY-MM-DD), or null. */
+export function themeDay(v: unknown): string | null {
+  if (typeof v !== 'string' || !DAY.test(v)) return null
+  const date = new Date(`${v}T00:00:00Z`)
+  return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== v ? null : v
+}
+
+/** Today in UTC, as YYYY-MM-DD: the days of a schedule are UTC days. */
+export function themeToday(): string {
+  return new Date().toISOString().slice(0, 10)
+}
+
+function loaded(row: EventTheme, scheduled: boolean): ActiveTheme | null {
   try {
-    const row = await EventTheme.query().where('active', true).orderBy('id', 'desc').first()
-    if (!row) {
-      active = null
-      return
-    }
     const config = parseTheme(row.config)
-    active = { key: row.key, revision: `${row.key}.${row.updatedAt?.toMillis() ?? 0}`, config }
+    return { key: row.key, revision: `${row.key}.${row.updatedAt?.toMillis() ?? 0}`, config, scheduled }
   } catch {
-    // Table not migrated yet, or a row from a newer format: no theme.
-    active = null
+    // A row from a newer format: not shown.
+    return null
   }
 }
 
-export function activeEventTheme(): ActiveTheme | null {
-  return active
+/** Re-reads the themes that can show. Called at boot and after every admin change. */
+export async function refreshEventTheme(): Promise<void> {
+  try {
+    const row = await EventTheme.query().where('active', true).orderBy('id', 'desc').first()
+    manual = row ? loaded(row, false) : null
+  } catch {
+    // Table not migrated yet: no theme.
+    manual = null
+  }
+  try {
+    const rows = await EventTheme.query()
+      .whereNotNull('starts_on')
+      .whereNotNull('ends_on')
+      .orderBy('starts_on', 'desc')
+      .orderBy('id', 'desc')
+    planned = []
+    for (const scheduledRow of rows) {
+      const from = themeDay(scheduledRow.startsOn)
+      const to = themeDay(scheduledRow.endsOn)
+      const theme = from && to ? loaded(scheduledRow, true) : null
+      if (from && to && theme) planned.push({ from, to, theme })
+    }
+  } catch {
+    // The schedule columns are not migrated yet: no schedule.
+    planned = []
+  }
+}
+
+/**
+ * The theme everyone sees on [today]: the one switched on by hand, else the
+ * one whose dates include today (of several, the one that started last).
+ */
+export function activeEventTheme(today: string = themeToday()): ActiveTheme | null {
+  if (manual) return manual
+  for (const plan of planned) {
+    if (plan.from <= today && today <= plan.to) return plan.theme
+  }
+  return null
 }
 
 /** Makes [id] the theme everyone sees, or none when null. */
@@ -375,7 +478,7 @@ function cssFor(mode: 'dark' | 'light', colors: Palette | undefined): string {
   return lines.length ? `html[data-theme='${mode}']{${lines.join(';')}}` : ''
 }
 
-export const EVENT_THEME_JS_VERSION = 2
+export const EVENT_THEME_JS_VERSION = 3
 
 /**
  * The effects of theme [revision] as a small script (window.EVENT_THEME=...),
@@ -383,10 +486,10 @@ export const EVENT_THEME_JS_VERSION = 2
  * browser downloads the pictures once per theme, not with every page.
  */
 export function eventThemeScript(revision: string): string | null {
-  const theme = active
+  const theme = activeEventTheme()
   if (!theme || theme.revision !== revision) return null
-  const { particles: p, character: c, key } = theme.config
-  const json = JSON.stringify({ key, particles: p, character: c })
+  const { particles: p, character: c, moreCharacters: more, key } = theme.config
+  const json = JSON.stringify({ key, particles: p, character: c, moreCharacters: more })
     .replace(/</g, '\\u003c')
     .replace(/\u2028/g, '\\u2028')
     .replace(/\u2029/g, '\\u2029')
@@ -399,13 +502,13 @@ export function eventThemeScript(revision: string): string | null {
  * checked by [parseTheme].
  */
 export function eventThemeHead(): string {
-  const theme = active
+  const theme = activeEventTheme()
   if (!theme) return ''
   const css = cssFor('dark', theme.config.colors.dark) + cssFor('light', theme.config.colors.light)
-  const { particles: p, character: c } = theme.config
+  const { particles: p, character: c, moreCharacters: more } = theme.config
   const parts: string[] = []
   if (css) parts.push(`<style id="event-theme-colors">${css}</style>`)
-  if (p.length || c) {
+  if (p.length || c || more.length) {
     parts.push(`<script src="/theme-effects.js?v=${encodeURIComponent(theme.revision)}" defer></script>`)
     parts.push(`<script src="/js/event_theme.js?v=${EVENT_THEME_JS_VERSION}" defer></script>`)
   }

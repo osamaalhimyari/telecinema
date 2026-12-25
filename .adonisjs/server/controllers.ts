@@ -20,6 +20,7 @@ export const controllers = {
     Settings: () => import('#controllers/admin/settings_controller'),
     Sources: () => import('#controllers/admin/sources_controller'),
     StorageHelpers: () => import('#controllers/admin/storage_helpers_controller'),
+    Themes: () => import('#controllers/admin/themes_controller'),
     Users: () => import('#controllers/admin/users_controller'),
   },
   api: {
@@ -38,6 +39,7 @@ export const controllers = {
     RoomShareApi: () => import('#controllers/api/room_share_api_controller'),
     RoomsApi: () => import('#controllers/api/rooms_api_controller'),
     SourcesApi: () => import('#controllers/api/sources_api_controller'),
+    ThemeApi: () => import('#controllers/api/theme_api_controller'),
     TopcinemaApi: () => import('#controllers/api/topcinema_api_controller'),
   },
   Browse: () => import('#controllers/browse_controller'),
