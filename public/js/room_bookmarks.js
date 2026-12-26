@@ -3,17 +3,26 @@
    (like the app's bookmark sheet). Add the current position with an optional
    name, tap one to seek everyone there, rename, delete. Each bookmark is also
    drawn as a tick on the seek bar.
-   Stored as localStorage `wp_bookmarks_<slug>` = [{id, positionMs, name?}],
-   newest first — the same shape the app uses.
+   Stored as localStorage `wp_bookmarks_<slug>` = [{id, positionMs, name?,
+   episodeId?}], newest first — the same shape the app uses. In a room with
+   several videos each video has its own bookmarks (`episodeId`); a deleted
+   video's bookmarks go with it.
    ========================================================================== */
 ;(function () {
   'use strict'
 
   var Room = window.Room
   var btn = document.getElementById('bookmarksBtn')
-  if (!Room || !btn || !Room.video) return
-
+  if (!Room) return
   var KEY = 'wp_bookmarks_' + Room.slug
+  // No video in the room: bookmarks of the deleted one are stops of nothing.
+  if (Room.type === 'empty') {
+    try {
+      localStorage.removeItem(KEY)
+    } catch (e) {}
+  }
+  if (!btn || !Room.video) return
+
   var ticks = document.getElementById('seekTicks')
   var video = Room.video
 
@@ -38,6 +47,14 @@
     if (sheet && sheet.open) renderList()
   }
 
+  /** The bookmarks of the video now playing (ones without a video id show on all). */
+  function current() {
+    var ep = Room.episodeId || null
+    return load().filter(function (b) {
+      return !b.episodeId || b.episodeId === ep
+    })
+  }
+
   /** "1h 2m 3s" / "2m 3s", like the app's bookmark list. */
   function fmt(ms) {
     var total = Math.max(0, Math.floor(ms / 1000))
@@ -54,7 +71,7 @@
     var dur = Room.duration()
     ticks.innerHTML = ''
     if (!dur) return
-    load().forEach(function (b) {
+    current().forEach(function (b) {
       var pct = Math.min(100, Math.max(0, (b.positionMs / 1000 / dur) * 100))
       var t = document.createElement('span')
       t.className = 'bm-tick'
@@ -69,6 +86,33 @@
     if (e.key === KEY) store(load())
   })
   renderTicks()
+
+  // Another video plays: show its bookmarks. When the room first gets several
+  // videos, the bookmarks saved so far belong to the one that was playing.
+  Room.on('episode', function (e) {
+    if (e && e.became && e.id) {
+      var list = load()
+      var changed = false
+      list.forEach(function (b) {
+        if (!b.episodeId) {
+          b.episodeId = e.id
+          changed = true
+        }
+      })
+      if (changed) return store(list)
+    }
+    store(load())
+  })
+  // A video was deleted: its bookmarks go with it.
+  Room.on('episodes', function (d) {
+    var ids = (d && d.ids) || []
+    if (!ids.length) return
+    var list = load()
+    var kept = list.filter(function (b) {
+      return !b.episodeId || ids.indexOf(b.episodeId) !== -1
+    })
+    if (kept.length !== list.length) store(kept)
+  })
 
   /* ---- The sheet ---------------------------------------------------------- */
 
@@ -96,7 +140,7 @@
   }
 
   function renderList() {
-    var list = load()
+    var list = current()
     var host = sheet.querySelector('[data-list]')
     if (!list.length) {
       host.innerHTML = '<p class="empty bm-empty">' + esc(T('app.noBookmarks')) + '</p>'
@@ -172,6 +216,7 @@
         id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
         positionMs: Math.round(Room.currentTime() * 1000),
       })
+      if (Room.episodeId) list[0].episodeId = Room.episodeId
       if (name) list[0].name = name.slice(0, 60)
       nameInput.value = ''
       store(list)

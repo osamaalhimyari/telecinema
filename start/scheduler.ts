@@ -15,11 +15,18 @@
 |
 | Every minute: the database backup, when it is switched on and its period
 | has passed (`#services/db_backup` → runDueBackup).
+|
+| Every 10 minutes (first run 5 minutes after start): the source health check,
+| when its period has passed (`#services/source_health` → runDueSourceCheck).
+|
+| Every minute: one reading for Admin → Usage (`#services/usage` → sampleUsage).
 */
 import logger from '@adonisjs/core/services/logger'
 import { sendDueReminders } from '#services/push'
 import { checkReleases } from '#services/release_alerts'
 import { runDueBackup } from '#services/db_backup'
+import { runDueSourceCheck } from '#services/source_health'
+import { sampleUsage } from '#services/usage'
 
 const EVERY_MS = 60_000
 
@@ -36,4 +43,13 @@ setInterval(runReleases, RELEASES_EVERY_MS).unref()
 
 setInterval(() => {
   runDueBackup().catch((error) => logger.warn({ err: error }, '[scheduler] database backup failed'))
+}, EVERY_MS).unref()
+
+const runSourceCheck = () =>
+  runDueSourceCheck().catch((error) => logger.warn({ err: error }, '[scheduler] source health check failed'))
+setTimeout(runSourceCheck, 5 * 60_000).unref()
+setInterval(runSourceCheck, 10 * 60_000).unref()
+
+setInterval(() => {
+  sampleUsage().catch((error) => logger.warn({ err: error }, '[scheduler] usage reading failed'))
 }, EVERY_MS).unref()

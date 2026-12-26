@@ -85,9 +85,28 @@ interface ChatMessage {
   userId?: number | null
   /** True for an answer from the room assistant (Moby). */
   bot?: boolean
+  /** The message this one answers, as it was when the answer was sent. */
+  replyTo?: ChatQuote
+  /** People in the room this message calls with `@name`. */
+  mentions?: { userId: number; name: string }[]
+}
+
+/** A short copy of the message a reply answers, made by the server. */
+interface ChatQuote {
+  id: string
+  name: string
+  /** Its text, shortened; empty for a voice message. */
+  text: string
+  userId?: number | null
+  voice?: boolean
+  bot?: boolean
 }
 
 const CHAT_HISTORY_LIMIT = 80
+/** Longest quoted text kept in a reply. */
+const CHAT_QUOTE_LENGTH = 140
+/** Most people one message may mention. */
+const CHAT_MENTIONS_MAX = 10
 /** The room assistant's name in chat (people call it with `@moby`). */
 const BOT_NAME = 'Moby'
 /** Chat limits are edited from the admin panel (Settings → Room chat). */
@@ -123,6 +142,10 @@ interface ChatPayload {
   clientId?: unknown
   /** `'moby'`: the text is the assistant's answer to this sender's question. */
   bot?: unknown
+  /** Id of the message in this room that this one answers. */
+  replyTo?: unknown
+  /** Account ids of the people in the room this message mentions. */
+  mentions?: unknown
 }
 
 interface BufferStatePayload {
@@ -184,6 +207,18 @@ const memeRateState = new Map<string, number[]>()
 const handRateState = new Map<string, number[]>()
 /** Caps how many reactions per socket are *stored* for replay (the relay is not limited). */
 const reactionRecordRate = new Map<string, number[]>()
+
+/**
+ * Jump-scare cam: the open "snap" of each room. Only its id, its time and who
+ * has already answered are kept; the photos themselves are relayed and never
+ * stored (not in memory after the relay, not on disk, not in the database).
+ */
+const roomScare = new Map<string, { id: string; at: number; sent: Set<string> }>()
+const scareSnapRate = new Map<string, number[]>()
+/** How long viewers have to answer a snap with their photo. */
+const SCARE_WINDOW_MS = 15_000
+/** A photo is a small JPEG data URL; anything bigger is dropped. */
+export const SCARE_PHOTO_MAX = 160_000
 
 /**
  * Raised hands per room: socket id → who raised it and when. In memory only;
@@ -405,6 +440,43 @@ function getChatHistory(slug: string): ChatMessage[] {
 }
 
 /**
+ * The quote of a reply: looked up in the room's own messages by id, so a
+ * client can only quote something that was really said here. Null when the
+ * message is no longer kept (the reply is then sent as a plain message).
+ */
+function chatQuote(slug: string, id: unknown): ChatQuote | null {
+  if (typeof id !== 'string' || id.length === 0 || id.length > 64) return null
+  const found = roomChats.get(slug)?.find((m) => m.id === id)
+  if (!found) return null
+  return {
+    id: found.id,
+    name: found.name,
+    text: found.text.slice(0, CHAT_QUOTE_LENGTH),
+    userId: found.userId ?? null,
+    ...(found.audioUrl ? { voice: true } : {}),
+    ...(found.bot ? { bot: true } : {}),
+  }
+}
+
+/**
+ * The people a message mentions: only accounts that are in the room now, with
+ * the name the room shows for them (never a name the sender typed).
+ */
+function chatMentions(slug: string, raw: unknown): { userId: number; name: string }[] {
+  if (!Array.isArray(raw)) return []
+  const present = new Map<number, string>()
+  for (const u of getRoomUsers(slug)) if (typeof u.userId === 'number') present.set(u.userId, u.name)
+  const out: { userId: number; name: string }[] = []
+  for (const v of raw) {
+    const id = Number(v)
+    if (!Number.isInteger(id) || !present.has(id) || out.some((m) => m.userId === id)) continue
+    out.push({ userId: id, name: present.get(id)! })
+    if (out.length >= CHAT_MENTIONS_MAX) break
+  }
+  return out
+}
+
+/**
  * Broadcasts a recorded voice clip to a room as a chat message — appended to the
  * room's history and emitted to every participant (the sender included, which
  * reconciles its optimistic bubble by `clientId`). Called from the HTTP
@@ -579,6 +651,7 @@ export function dropRoom(slug: string): void {
   const ready = roomReady.get(slug)
   if (ready) clearTimeout(ready.timer)
   roomReady.delete(slug)
+  roomScare.delete(slug)
   forgetRoomEvents(slug)
   io?.to(slug).emit('room_deleted')
 }
@@ -1145,6 +1218,8 @@ function registerHandlers(server: Server, socket: Socket) {
         ? socket.data.displayName
         : 'Anonymous'
 
+    const quote = chatQuote(slug, payload?.replyTo)
+    const mentions = asBot ? [] : chatMentions(slug, payload?.mentions)
     const message: ChatMessage = {
       id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
       name,
@@ -1153,6 +1228,8 @@ function registerHandlers(server: Server, socket: Socket) {
       clientId,
       userId: senderId,
       ...(asBot ? { bot: true } : {}),
+      ...(quote ? { replyTo: quote } : {}),
+      ...(mentions.length ? { mentions } : {}),
     }
     pushChatMessage(slug, message)
     server.to(slug).emit('chat', message)
@@ -1502,6 +1579,41 @@ function registerHandlers(server: Server, socket: Socket) {
    * (starter only) drops it. Everyone gets `ready_check` updates and a final
    * `ready_done {started}`.
    */
+  /**
+   * Jump-scare cam. Whoever may control the room presses the button at the
+   * scary moment: every viewer who turned the scare cam on takes one photo of
+   * their own face and sends it back, and the server passes it on to the room.
+   * Nothing is saved: a photo lives only in the viewers' apps, until they leave.
+   */
+  socket.on('scare_snap', () => {
+    const slug = socket.data.roomSlug
+    if (typeof slug !== 'string' || slug.length === 0) return
+    if (!mayControl(socket, slug)) {
+      socket.emit('control_denied', { reason: 'host_only' })
+      return
+    }
+    // One snap every 10 s per room is plenty.
+    if (!withinRate(scareSnapRate, slug, 10_000, 1)) return
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+    roomScare.set(slug, { id, at: Date.now(), sent: new Set() })
+    const by = typeof socket.data.displayName === 'string' ? socket.data.displayName : 'Anonymous'
+    server.to(slug).emit('scare_snap', { id, by, videoTime: effectiveTime(getRoomState(slug)) })
+  })
+
+  socket.on('scare_photo', (payload: { id?: unknown; image?: unknown }) => {
+    const slug = socket.data.roomSlug
+    if (typeof slug !== 'string' || slug.length === 0) return
+    const snap = roomScare.get(slug)
+    if (!snap || payload?.id !== snap.id || Date.now() - snap.at > SCARE_WINDOW_MS) return
+    const image = typeof payload?.image === 'string' ? payload.image : ''
+    if (!image.startsWith('data:image/jpeg;base64,') || image.length > SCARE_PHOTO_MAX) return
+    // One photo per viewer per snap.
+    if (snap.sent.has(socket.id)) return
+    snap.sent.add(socket.id)
+    const name = typeof socket.data.displayName === 'string' ? socket.data.displayName : 'Anonymous'
+    server.to(slug).emit('scare_photo', { id: snap.id, from: socket.id, name, image })
+  })
+
   socket.on('ready_start', () => {
     const slug = socket.data.roomSlug
     if (typeof slug !== 'string' || slug.length === 0 || roomReady.has(slug)) return
@@ -1909,6 +2021,27 @@ export function transferRoom(slug: string, target: { slug: string; name: string 
  * A line in the room's chat from the room assistant (Moby), written by the
  * server itself (for example when it removed old videos).
  */
+/** Rooms with someone inside and viewers connected, right now (Admin → Usage). */
+export function liveTotals(): { rooms: number; viewers: number } {
+  let rooms = 0
+  let viewers = 0
+  for (const users of roomUsers.values()) {
+    if (users.size === 0) continue
+    rooms++
+    viewers += users.size
+  }
+  return { rooms, viewers }
+}
+
+/** One message the room still keeps, and the lines said last (for Moby). */
+export function roomChatMessage(slug: string, id: string): ChatMessage | null {
+  return roomChats.get(slug)?.find((m) => m.id === id) ?? null
+}
+
+export function roomChatTail(slug: string, count: number): ChatMessage[] {
+  return (roomChats.get(slug) ?? []).slice(-count)
+}
+
 export function botSay(slug: string, text: string): void {
   const message: ChatMessage = {
     id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,

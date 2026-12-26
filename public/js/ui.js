@@ -26,7 +26,7 @@
   }
 
   /** Keep in step with ICONS_VERSION in start/view.ts. */
-  var ICONS_VERSION = 6
+  var ICONS_VERSION = 8
   window.icon = function (name, cls) {
     return (
       '<svg class="icon' + (cls ? ' ' + cls : '') + '" aria-hidden="true" focusable="false">' +

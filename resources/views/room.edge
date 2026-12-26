@@ -4,7 +4,7 @@
   <head>
     @include('partials/page_head')
     <title>{{ room.name }} — TeleCinema</title>
-    <link rel="stylesheet" href="/css/room.css?v=15" />
+    <link rel="stylesheet" href="/css/room.css?v=20" />
     <link rel="stylesheet" href="/css/room_memes.css?v=2" />
     <link rel="stylesheet" href="/css/room_downloads.css?v=3" />
     <link rel="stylesheet" href="/css/room_extras.css?v=2" />
@@ -54,6 +54,11 @@
           <span class="topbar-action-icon">{{ icon('share') }}</span>
           <span class="topbar-action-label">{{ t('app.share') }}</span>
         </button>
+        @if(user)
+          <button class="room-share-btn" id="reportRoomBtn" type="button" title="{{ t('app.reportRoom') }}" aria-label="{{ t('app.reportRoom') }}">
+            <span class="topbar-action-icon">{{ icon('alert') }}</span>
+          </button>
+        @end
         @if(user && room.groupId)
           <button class="room-share-btn" id="inviteBtn" type="button" title="{{ t('push.inviteTitle') }}">
             <span class="topbar-action-icon">{{ icon('bell') }}</span>
@@ -332,6 +337,15 @@
               </div>
               <div class="controls-side controls-side--right" id="extraButtons">
                 @if(room.roomType !== 'external' && room.roomType !== 'tv')
+                  <span class="blur-wrap">
+                    <button class="ctrl-btn" id="blurBtn" type="button" aria-label="{{ t('app.blurTitle') }}" title="{{ t('app.blurTitle') }}">{{ icon('contrast') }}</button>
+                    <span class="blur-menu" id="blurMenu" hidden>
+                      <button type="button" id="blurAdd">{{ t('app.blurAdd') }}</button>
+                      <button type="button" id="blurToggle" hidden>{{ t('app.blurHide') }}</button>
+                      <button type="button" id="blurClear" hidden>{{ t('app.blurClear') }}</button>
+                    </span>
+                  </span>
+                  <button class="ctrl-btn" id="scareBtn" type="button" aria-label="{{ t('app.scareTitle') }}" title="{{ t('app.scareTitle') }}">{{ icon('camera') }}</button>
                   <button class="ctrl-btn" id="bookmarksBtn" type="button" aria-label="{{ t('app.bookmarks') }}" title="{{ t('app.bookmarks') }}">{{ icon('bookmark') }}</button>
                 @end
                 @if(room.roomType !== 'tv')
@@ -523,6 +537,9 @@
             <div class="qm-pop" id="quickPop" hidden></div>
             <form class="chat-form" id="chatForm" autocomplete="off">
               <input class="chat-input" id="chatInput" type="text" maxlength="500" placeholder="{{ t('app.chatHint') }}" aria-label="{{ t('app.messages') }}" />
+              @if(mobyOn)
+                <button class="chat-quick" id="chatMoby" type="button" aria-label="{{ t('app.mobyCall') }}" title="{{ t('app.mobyCall') }}">{{ icon('sparkle') }}</button>
+              @end
               <button class="chat-quick" id="chatQuick" type="button" aria-expanded="false" aria-label="{{ t('web.quickMessages') }}" title="{{ t('web.quickMessages') }}">{{ icon('zap') }}</button>
               <button class="chat-rec" id="chatRec" type="button" aria-label="{{ t('app.voiceHoldToRecord') }}" title="{{ t('app.voiceHoldToRecord') }}">{{ icon('mic') }}</button>
               <button class="chat-send" id="chatSend" type="submit" aria-label="{{ t('room.send') }}" title="{{ t('room.send') }}">{{ icon('send') }}</button>
@@ -782,6 +799,52 @@
     </div>
 
     {{-- Share room: QR code + copy link / native share. --}}
+    <dialog class="sheet room-sheet" id="scareSheet">
+      <div class="sheet-head"><h2>{{ t('app.scareTitle') }}</h2></div>
+      <div class="sheet-body">
+        <p class="scare-text">{{ t('app.scareText') }}</p>
+        <label class="scare-join"><input type="checkbox" id="scareJoin" /> <span>{{ t('app.scareJoin') }}</span></label>
+        <div class="scare-photos" id="scarePhotos"></div>
+        <p class="scare-text muted" id="scareEmpty">{{ t('app.scareEmpty') }}</p>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn" type="button" id="scareClose">{{ t('app.close') }}</button>
+        <button class="btn btn--primary" type="button" id="scareSnap">{{ t('app.scareSnap') }}</button>
+      </div>
+    </dialog>
+
+    <dialog class="sheet room-sheet" id="mobyKeySheet">
+      <form method="dialog" id="mobyKeyForm">
+        <div class="sheet-head"><h2>{{ t('app.mobyKeyTitle') }}</h2></div>
+        <div class="sheet-body">
+          <p class="moby-key-text">{{ t('app.mobyKeyText') }}</p>
+          <p><a class="btn" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">{{ t('app.mobyKeyGet') }}</a></p>
+          <input class="input" id="mobyKeyInput" type="password" autocomplete="off" spellcheck="false" maxlength="200" placeholder="{{ t('app.mobyKeyHint') }}" />
+          <p class="signin-error" id="mobyKeyError" hidden></p>
+          <p class="moby-key-text muted" id="mobyKeySaved" hidden>{{ t('app.mobyKeySaved') }}</p>
+        </div>
+        <div class="sheet-foot">
+          <button class="btn" type="button" id="mobyKeyRemove" hidden>{{ t('app.mobyKeyRemove') }}</button>
+          <button class="btn" type="button" id="mobyKeyCancel">{{ t('app.cancel') }}</button>
+          <button class="btn btn--primary" type="submit" id="mobyKeySave">{{ t('app.mobyKeySave') }}</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="sheet room-sheet" id="reportSheet">
+      <form method="dialog" id="reportForm">
+        <div class="sheet-head"><h2 id="reportTitle"></h2></div>
+        <div class="sheet-body">
+          <p class="report-quote" id="reportQuote" dir="auto" hidden></p>
+          <textarea class="input" id="reportReason" rows="3" maxlength="300" placeholder="{{ t('app.reportReasonHint') }}"></textarea>
+        </div>
+        <div class="sheet-foot">
+          <button class="btn" type="button" id="reportCancel">{{ t('app.cancel') }}</button>
+          <button class="btn btn--primary" type="submit" id="reportSend">{{ t('app.reportSend') }}</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog class="sheet room-sheet" id="shareSheet">
       <div class="sheet-head">
         <h2>{{ t('app.shareRoom') }}</h2>
@@ -993,6 +1056,8 @@
     <script src="/socket.io/socket.io.js"></script>
     <script>
       window.ROOM_SLUG = "{{ room.slug }}"
+      window.ROOM_MOBY = {{ mobyOn ? 'true' : 'false' }}
+      window.ROOM_MOBY_MODEL = "{{ mobyModel }}"
       window.ROOM_TYPE = "{{ room.roomType }}"
       window.ROOM_VIDEO_MODE = "{{ room.videoMode || '' }}"
       window.ROOM_SUBTITLE = "{{ room.subtitleFilename || '' }}"
@@ -1015,7 +1080,7 @@
       @end
       <script src="/js/room_stream.js?v=1"></script>
     @end
-    <script src="/js/room.js?v=59"></script>
+    <script src="/js/room.js?v=66"></script>
     @if(room.roomType === 'empty')
       <link rel="stylesheet" href="/css/browse.css?v=5" />
       <script src="/js/catalog.js?v=8"></script>
@@ -1025,8 +1090,10 @@
       <script src="/js/room_video_delete.js?v=3"></script>
     @end
     <script src="/js/room_reactions.js?v=4"></script>
-    <script src="/js/room_bookmarks.js?v=3"></script>
+    <script src="/js/room_bookmarks.js?v=4"></script>
     <script src="/js/room_memes.js?v=3"></script>
+    <script src="/js/room_scare.js?v=1"></script>
+    <script src="/js/room_blur.js?v=1"></script>
     <script src="/js/room_downloads.js?v=5"></script>
     <script src="/js/room_pip.js?v=3"></script>
     <script src="/js/quick_messages.js?v=2"></script>

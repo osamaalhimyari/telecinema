@@ -103,6 +103,8 @@ export interface HelperStatus {
   freeBytes: number
   files: number
   running: number
+  /** Bytes sent to viewers each second, right now (helper v1.3.0+). */
+  bytesPerSec?: number
   traffic?: {
     month: string
     servedMonth: number
@@ -134,6 +136,9 @@ export async function refreshHelper(
       servedTotalBytes: t?.servedTotal ?? null,
       downloadedTotalBytes: t?.downloadedTotal ?? null,
       trafficDays: Array.isArray(status.days) ? JSON.stringify(status.days.slice(-90)) : null,
+      // Helpers before v1.3.0 do not say how fast they send: null, shown as "—".
+      bytesPerSec: typeof status.bytesPerSec === 'number' ? Math.max(0, Math.round(status.bytesPerSec)) : null,
+      runningCount: typeof status.running === 'number' ? Math.max(0, Math.round(status.running)) : null,
       lastError: null,
       lastSeenAt: DateTime.now(),
     })

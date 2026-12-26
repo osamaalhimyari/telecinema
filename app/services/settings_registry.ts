@@ -38,6 +38,63 @@ export interface SettingSection {
 
 export const SETTINGS_REGISTRY: SettingSection[] = [
   {
+    key: 'source_health',
+    title: 'Source health check',
+    description:
+      'Every few hours each switched-on source is asked to find one well-known title. The result shows on the Sources page; a source that worked before and fails now sends one notification.',
+    toggle: 'enabled',
+    fields: [
+      { key: 'enabled', label: 'Enabled', type: 'bool', default: true },
+      { key: 'every_hours', label: 'Check every (hours)', type: 'number', default: 12, min: 1, max: 168 },
+      { key: 'movie_title', label: 'Test movie: title', type: 'text', default: 'Inception' },
+      { key: 'movie_year', label: 'Test movie: year', type: 'text', default: '2010' },
+      { key: 'movie_imdb', label: 'Test movie: IMDb id', type: 'text', default: 'tt1375666' },
+      { key: 'series_title', label: 'Test series: title', type: 'text', default: 'Breaking Bad', help: 'Used for sources that only have series (season 1, episode 1).' },
+      { key: 'series_imdb', label: 'Test series: IMDb id', type: 'text', default: 'tt0903747' },
+      {
+        key: 'alert_emails',
+        label: 'Notify these accounts',
+        type: 'list',
+        default: [],
+        help: 'One account email per line. Their phones get the notification when a source breaks. Empty = no notification, the Sources page still shows it.',
+      },
+    ],
+  },
+  {
+    key: 'moby',
+    title: 'Moby (Gemini API)',
+    description:
+      'The room assistant on the website and in the app, through the official Gemini API: text, the picture on screen and voice messages. Without a key the website has no Moby and the app keeps using its own Firebase setup.',
+    toggle: 'enabled',
+    fields: [
+      { key: 'enabled', label: 'Enabled', type: 'bool', default: true },
+      {
+        key: 'api_key',
+        label: 'Gemini API key',
+        type: 'secret',
+        default: '',
+        env: 'GEMINI_API_KEY',
+        help: 'Create one at aistudio.google.com/apikey and paste it here. It stays on the server and is never sent to the website or the app.',
+      },
+      {
+        key: 'model',
+        label: 'Model',
+        type: 'text',
+        default: 'gemini-3.8-flash',
+        help: 'A model that takes text, images and audio on generateContent.',
+      },
+      {
+        key: 'daily_limit',
+        label: 'Questions per user a day',
+        type: 'number',
+        default: 60,
+        min: 1,
+        max: 1000,
+        help: 'All users share the key\'s free quota; this keeps one user from using it up.',
+      },
+    ],
+  },
+  {
     key: 'google',
     title: 'Google sign-in',
     description: 'OAuth client IDs whose ID tokens the server accepts.',

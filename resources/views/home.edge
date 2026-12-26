@@ -4,17 +4,24 @@
     @include('partials/page_head')
     <title>TeleCinema — {{ t('app.groupsTitle') }}</title>
     <link rel="stylesheet" href="/css/groups.css?v=4" />
+    @if(signInRequired)
+      <link rel="stylesheet" href="/css/showcase.css?v=2" />
+    @end
   </head>
-  <body class="page-groups">
+  <body class="page-groups {{ signInRequired ? 'page-signin' : '' }}">
     @include('partials/flash')
     @let(active = 'groups')
     @include('partials/topnav')
 
     <main class="page">
       @if(signInRequired)
-        <div class="empty-state signin-panel">
-          <h2>{{ t('app.continueWithGoogle') }}</h2>
-          <p>{{ t('app.groupPrivateHint') }}</p>
+        {{-- The most popular movies and series, drifting behind the sign-in
+             card. Decoration only: nothing in it can be clicked or focused. --}}
+        <div class="showcase" id="showcase" aria-hidden="true" inert></div>
+        <div class="signin-card">
+          <img class="signin-logo" src="/icon.png" alt="" width="64" height="64" />
+          <h1 class="signin-title">TeleCinema</h1>
+          <p class="signin-sub">{{ t('app.signInSubtitle') }}</p>
           @if(googleClientId)
             <div id="g_id_onload"
               data-client_id="{{ googleClientId }}"
@@ -23,7 +30,11 @@
               data-auto_select="true"
               data-itp_support="true"
               data-use_fedcm_for_prompt="true"></div>
-            <div class="g_id_signin" data-type="standard" data-theme="filled_black" data-text="signin_with" data-shape="pill" data-locale="{{ lang }}"></div>
+            <div class="signin-btn">
+              <div class="g_id_signin" data-type="standard" data-size="large" data-width="260"
+                data-theme="{{ theme === 'light' ? 'outline' : 'filled_black' }}"
+                data-text="continue_with" data-shape="pill" data-logo_alignment="left" data-locale="{{ lang }}"></div>
+            </div>
             <p class="signin-error" id="signinError" hidden></p>
           @else
             <p class="signin-error">{{ t('app.googleNotConfigured') }}</p>
@@ -59,6 +70,9 @@
       </form>
     </dialog>
 
+    @if(signInRequired)
+      <script src="/js/showcase.js?v=3"></script>
+    @end
     @if(signInRequired && googleClientId)
       <script>
         function onGoogleCredential(res) {

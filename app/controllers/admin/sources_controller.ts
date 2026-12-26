@@ -6,6 +6,7 @@ import { invalidateSources, sourceInfo } from '#services/sources/registry'
 import { hasBundled, loadScript, pruneVersions, storedVersions, storeUpload } from '#services/sources/loader'
 import { queryFrom, runSource } from '#services/sources/runner'
 import { SourceError } from '#services/sources/errors'
+import { checkSources, lastSourceCheckAt } from '#services/source_health'
 
 /**
  * Admin → Sources. A source is a row + a script: drop a `.js` file to add a
@@ -40,7 +41,12 @@ export default class SourcesController {
       })
     }
     const deleted = rows.filter((r) => r.deletedAt)
-    return view.render('admin/sources/index', { cards, deleted })
+    const checkedAt = lastSourceCheckAt()
+    return view.render('admin/sources/index', {
+      cards,
+      deleted,
+      lastCheck: checkedAt ? DateTime.fromMillis(checkedAt).toFormat('dd LLL HH:mm') : null,
+    })
   }
 
   /** Drop one or more `.js` files: a new source, or a new version of an existing one. */
@@ -166,6 +172,16 @@ export default class SourcesController {
     await row.save()
     invalidateSources(row.key)
     session.flash('success', `Restored ${row.nameEn} (off — turn it on when ready).`)
+    return response.redirect('/admin/sources')
+  }
+
+  /** Runs the health check on every switched-on source now. */
+  async checkAll({ response, session }: HttpContext) {
+    const results = await checkSources()
+    const failed = results.filter((r) => !r.ok)
+    if (!results.length) session.flash('error', 'No source is switched on.')
+    else if (failed.length) session.flash('error', `${failed.length} of ${results.length} failed: ${failed.map((f) => f.name).join(', ')}.`)
+    else session.flash('success', `All ${results.length} sources answered.`)
     return response.redirect('/admin/sources')
   }
 

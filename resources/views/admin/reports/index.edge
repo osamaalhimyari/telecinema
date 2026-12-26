@@ -1,0 +1,92 @@
+@admin.shell({ title: 'Reports', active: 'reports' })
+  <div class="toolbar">
+    <p class="muted">
+      Messages and rooms that users reported from a room (website and app). The chat is not stored on the server,
+      so each report keeps its own copy of the message. To stop someone, block the account in
+      <a href="/admin/users">Users</a>; to remove a room, use <a href="/admin/rooms">Rooms</a>.
+    </p>
+  </div>
+
+  <div class="admin-card">
+    <form method="GET" action="/admin/reports" class="form-actions" style="margin-bottom:12px">
+      <select class="input" name="show" style="max-width:220px" onchange="this.form.submit()">
+        <option value="open" {{ filter === 'open' ? 'selected' : '' }}>Open ({{ counts.open }})</option>
+        <option value="reviewed" {{ filter === 'reviewed' ? 'selected' : '' }}>Reviewed ({{ counts.reviewed }})</option>
+        <option value="dismissed" {{ filter === 'dismissed' ? 'selected' : '' }}>Dismissed ({{ counts.dismissed }})</option>
+        <option value="all" {{ filter === 'all' ? 'selected' : '' }}>All ({{ counts.all }})</option>
+      </select>
+    </form>
+
+    @if(reports.length === 0)
+      <div class="empty">No reports here.</div>
+    @else
+      <table class="table">
+        <thead>
+          <tr>
+            <th>When</th>
+            <th>What</th>
+            <th>Reported</th>
+            <th>Reason</th>
+            <th>By</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @each(r in reports)
+            <tr>
+              <td>{{ r.createdAt.toFormat('dd LLL HH:mm') }}</td>
+              <td>
+                {{ r.kind === 'room' ? 'Room' : 'Message' }}
+                <br /><a href="/room/{{ r.roomSlug }}" target="_blank" rel="noopener">{{ r.roomName }}</a>
+              </td>
+              <td>
+                @if(r.kind === 'message')
+                  <strong>{{ r.targetName }}</strong>
+                  @if(r.targetUserId)
+                    <span class="muted">(user #{{ r.targetUserId }})</span>
+                  @end
+                  <br />
+                  @if(r.messageVoice)
+                    <span class="muted">Voice message (not kept)</span>
+                  @else
+                    <span dir="auto">{{ r.messageText }}</span>
+                  @end
+                @else
+                  <span class="muted">The room itself</span>
+                @end
+              </td>
+              <td><span dir="auto">{{ r.reason || '—' }}</span></td>
+              <td>
+                {{ r.reporterName }}
+                @if(r.reporterId)
+                  <span class="muted">(user #{{ r.reporterId }})</span>
+                @end
+              </td>
+              <td>
+                @if(r.status === 'open')
+                  <span class="badge badge-danger">Open</span>
+                @elseif(r.status === 'reviewed')
+                  <span class="badge badge-ok">Reviewed</span>
+                @else
+                  <span class="badge">Dismissed</span>
+                @end
+              </td>
+              <td>
+                <form method="POST" action="/admin/reports/{{ r.id }}/status" class="form-actions">
+                  {{ csrfField() }}
+                  @if(r.status === 'open')
+                    <button class="btn btn-sm" name="status" value="reviewed">Reviewed</button>
+                    <button class="btn btn-sm" name="status" value="dismissed">Dismiss</button>
+                  @else
+                    <button class="btn btn-sm" name="status" value="open">Open again</button>
+                  @end
+                </form>
+              </td>
+            </tr>
+          @end
+        </tbody>
+      </table>
+    @end
+  </div>
+@end

@@ -14,7 +14,7 @@ import {
   refreshHelper,
 } from '#services/storage_helpers'
 import { helperVersion, helperZip } from '#services/helper_zip'
-import { buildTrafficChart, chartRange, daysFromJson } from '#services/traffic_chart'
+import { buildTrafficChart, chartRange, daysFromJson, shortBytes } from '#services/traffic_chart'
 
 const MIN_KEY_LENGTH = 32
 
@@ -44,11 +44,15 @@ export default class StorageHelpersController {
       usedPct: h.maxBytes ? Math.min(100, Math.round(((h.usedBytes ?? 0) / h.maxBytes) * 100)) : 0,
       files: h.filesCount ?? 0,
       roomVideos: rooms.get(h.id) ?? 0,
-      servedMonth: size(h.servedMonthBytes),
-      downloadedMonth: size(h.downloadedMonthBytes),
-      servedTotal: size(h.servedTotalBytes),
-      downloadedTotal: size(h.downloadedTotalBytes),
+      // Traffic is written like on the media servers page: KB, MB or GB.
+      servedMonth: shortBytes(h.servedMonthBytes ?? 0),
+      downloadedMonth: shortBytes(h.downloadedMonthBytes ?? 0),
+      servedTotal: shortBytes(h.servedTotalBytes ?? 0),
+      downloadedTotal: shortBytes(h.downloadedTotalBytes ?? 0),
       month: h.trafficMonth,
+      // What it does now; a helper before v1.3.0 does not report it.
+      now: h.bytesPerSec === null ? null : `${shortBytes(h.bytesPerSec)}/s`,
+      running: h.runningCount,
       lastSeen: h.lastSeenAt ? h.lastSeenAt.toFormat('yyyy-LL-dd HH:mm') : null,
     }))
 
@@ -66,10 +70,10 @@ export default class StorageHelpersController {
       free: size(sum((h) => h.freeBytes, on)),
       files: sum((h) => h.filesCount),
       roomVideos: [...rooms.values()].reduce((t, n) => t + n, 0),
-      servedMonth: size(sum((h) => h.servedMonthBytes)),
-      downloadedMonth: size(sum((h) => h.downloadedMonthBytes)),
-      servedTotal: size(sum((h) => h.servedTotalBytes)),
-      downloadedTotal: size(sum((h) => h.downloadedTotalBytes)),
+      servedMonth: shortBytes(sum((h) => h.servedMonthBytes)),
+      downloadedMonth: shortBytes(sum((h) => h.downloadedMonthBytes)),
+      servedTotal: shortBytes(sum((h) => h.servedTotalBytes)),
+      downloadedTotal: shortBytes(sum((h) => h.downloadedTotalBytes)),
     }
 
     const local = await localStorage()

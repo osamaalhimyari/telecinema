@@ -1,0 +1,118 @@
+/* Sign-in page: popular posters drifting behind the sign-in card. */
+
+.page-signin .page {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: calc(100vh - 64px);
+  max-width: none;
+  padding: 24px 16px;
+  overflow: hidden;
+}
+
+.showcase {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  /* The rows always run left to right, in Arabic too: only the drift changes. */
+  direction: ltr;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  opacity: 0;
+  transition: opacity 0.8s ease;
+}
+
+.showcase.is-ready { opacity: 1; }
+
+/* Posters fade into the page colour at the edges and behind the card. */
+.showcase::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 460px 340px at center, var(--bg) 0%, transparent 100%),
+    linear-gradient(to right, var(--bg) 0%, transparent 10%, transparent 90%, var(--bg) 100%);
+}
+
+.showcase-row {
+  display: flex;
+  gap: 14px;
+  width: max-content;
+  animation: showcase-drift var(--showcase-time, 90s) linear infinite;
+  will-change: transform;
+}
+
+.showcase-row--back { animation-direction: reverse; }
+
+.showcase-poster {
+  flex: none;
+  width: 132px;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  opacity: 0.55;
+}
+
+/* Each row holds its list twice: moving by half its width loops without a jump. */
+@keyframes showcase-drift {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(-50% - 7px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .showcase-row { animation: none; }
+}
+
+.signin-card {
+  position: relative;
+  z-index: 1;
+  width: min(380px, 100%);
+  padding: 32px 28px 28px;
+  text-align: center;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.signin-logo { border-radius: 16px; }
+
+.signin-title {
+  margin: 14px 0 6px;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.signin-sub {
+  margin: 0 0 22px;
+  color: var(--text-dim);
+  line-height: 1.6;
+}
+
+/* Google draws the button itself; this keeps it centred with a steady height
+   so the card does not jump while it loads. */
+.signin-btn {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+  color-scheme: light;
+}
+
+.signin-card .signin-error { margin: 14px 0 0; }
+
+@media (max-width: 600px) {
+  .showcase-poster { width: 96px; }
+  .showcase, .showcase-row { gap: 10px; }
+  @keyframes showcase-drift {
+    from { transform: translateX(0); }
+    to { transform: translateX(calc(-50% - 5px)); }
+  }
+}

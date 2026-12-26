@@ -13,7 +13,7 @@ edge.global('formatDate', formatDate)
  * Page scripts use the twin helper in public/js/ui.js. Bump ICONS_VERSION in
  * both when the set changes.
  */
-const ICONS_VERSION = 6
+const ICONS_VERSION = 8
 /**
  * Android package of the app, for the website's "Open in the app?" question
  * on shared links (admin Settings → Android app; the shipped id otherwise).

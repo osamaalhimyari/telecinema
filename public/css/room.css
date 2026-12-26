@@ -1015,3 +1015,206 @@ dialog.perm-sheet {
 .sub-setting .chips {
   margin-top: 8px;
 }
+
+/* ---- Chat: reply, copy, mentions -------------------------------------- */
+.chat-msg {
+  position: relative;
+}
+.chat-msg-actions {
+  position: absolute;
+  top: 2px;
+  inset-inline-end: 4px;
+  display: none;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.chat-msg:hover .chat-msg-actions,
+.chat-msg:focus-within .chat-msg-actions {
+  display: inline-flex;
+}
+@media (hover: none) {
+  .chat-msg-actions {
+    display: inline-flex;
+    position: static;
+    align-self: center;
+    border: 0;
+    background: transparent;
+  }
+}
+.chat-msg-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.chat-msg-actions button:hover {
+  color: var(--text);
+  background: var(--surface-2, rgba(127, 127, 127, 0.15));
+}
+.chat-msg-actions .icon {
+  width: 15px;
+  height: 15px;
+}
+.chat-msg--sending .chat-msg-actions [data-reply] {
+  display: none;
+}
+.chat-msg-quote {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  margin: 2px 0 3px;
+  padding: 4px 8px;
+  border: 0;
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 6px;
+  background: rgba(127, 127, 127, 0.14);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 0.8rem;
+  text-align: start;
+  cursor: pointer;
+}
+.chat-msg-quote strong {
+  color: var(--accent);
+  font-weight: 600;
+}
+.chat-msg-quote span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-msg-quote .icon {
+  width: 13px;
+  height: 13px;
+  vertical-align: -2px;
+}
+.chat-mention {
+  color: var(--accent);
+  font-weight: 600;
+}
+.chat-msg--mentioned {
+  background: rgba(127, 127, 127, 0.14);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+[dir='rtl'] .chat-msg--mentioned {
+  box-shadow: inset -3px 0 0 var(--accent);
+}
+.chat-msg--flash {
+  animation: chat-msg-flash 1.2s ease-out;
+}
+@keyframes chat-msg-flash {
+  from {
+    background: rgba(127, 127, 127, 0.4);
+  }
+  to {
+    background: transparent;
+  }
+}
+.chat-reply-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--border);
+  border-inline-start: 3px solid var(--accent);
+  font-size: 0.8rem;
+  color: var(--text-dim);
+}
+.chat-reply-bar[hidden],
+.chat-mention-pop[hidden] {
+  display: none;
+}
+.chat-reply-bar-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.chat-reply-bar-text strong {
+  color: var(--accent);
+  font-weight: 600;
+}
+.chat-reply-bar-text span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-reply-bar button {
+  display: inline-flex;
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.chat-mention-pop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--border);
+}
+.chat-mention-pop button {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.chat-mention-pop button.is-first {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Report window: the message being reported, above the reason. */
+.report-quote {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-inline-start: 3px solid var(--border);
+  background: var(--surface-2);
+  border-radius: 6px;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+#reportReason { width: 100%; resize: vertical; }
+
+/* Moby: the window for the user's own Gemini key. */
+.moby-key-text { margin: 0 0 12px; line-height: 1.6; }
+#mobyKeyInput { width: 100%; margin-top: 12px; direction: ltr; }
+
+/* Jump-scare cam: the photos of one watch, kept only in this page. */
+.scare-text { margin: 0 0 12px; line-height: 1.6; }
+.scare-join { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; cursor: pointer; }
+.scare-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+.scare-photo { margin: 0; border-radius: 10px; overflow: hidden; background: rgba(127, 127, 127, 0.12); }
+.scare-photo img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.scare-photo figcaption { padding: 4px 8px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#scareBtn.has-photos { color: var(--brand, currentColor); }
+
+/* Blur squares over the video (this viewer's own). */
+.blur-layer { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.blur-box { position: absolute; border-radius: 6px; pointer-events: auto; cursor: move; touch-action: none;
+  background: rgba(0, 0, 0, 0.12); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+.blur-box.is-selected { outline: 1.5px solid rgba(255, 255, 255, 0.7); }
+.blur-corner { position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; cursor: nwse-resize; touch-action: none;
+  border-right: 2px solid rgba(255, 255, 255, 0.7); border-bottom: 2px solid rgba(255, 255, 255, 0.7); border-bottom-right-radius: 6px; }
+.blur-remove { position: absolute; top: 4px; inset-inline-end: 4px; width: 26px; height: 26px; border: 0; border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 18px; line-height: 1; cursor: pointer; }
+.blur-wrap { position: relative; display: inline-flex; }
+.blur-menu { position: absolute; bottom: calc(100% + 8px); inset-inline-end: 0; z-index: 30; display: flex; flex-direction: column;
+  min-width: 200px; padding: 6px; border-radius: 10px; background: rgba(20, 22, 28, 0.96); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
+.blur-menu[hidden] { display: none; }
+.blur-menu button { padding: 9px 12px; border: 0; border-radius: 6px; background: none; color: #fff; font: inherit; text-align: start; cursor: pointer; white-space: nowrap; }
+.blur-menu button:hover { background: rgba(255, 255, 255, 0.1); }

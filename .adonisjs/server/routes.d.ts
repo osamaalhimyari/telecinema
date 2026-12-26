@@ -42,6 +42,7 @@ export type ScannedRoutes = {
     'videos.streamExt': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'videos.hls': { paramsTuple: [ParamValue,...ParamValue[]]; params: {'slug': ParamValue,'*': ParamValue[]} }
     'api.auth.google': { paramsTuple?: []; params?: {} }
+    'api.showcase': { paramsTuple?: []; params?: {} }
     'api.app.version': { paramsTuple?: []; params?: {} }
     'api.app.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'api.theme.show': { paramsTuple?: []; params?: {} }
@@ -78,6 +79,8 @@ export type ScannedRoutes = {
     'api.rooms.video.destroy': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.subtitle': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.voice': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'api.rooms.moby': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'api.rooms.report': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.push.config': { paramsTuple?: []; params?: {} }
     'api.push.register': { paramsTuple?: []; params?: {} }
     'api.push.unregister': { paramsTuple?: []; params?: {} }
@@ -160,6 +163,7 @@ export type ScannedRoutes = {
     'admin.themes.index': { paramsTuple?: []; params?: {} }
     'admin.themes.store': { paramsTuple?: []; params?: {} }
     'admin.themes.off': { paramsTuple?: []; params?: {} }
+    'admin.themes.schedule': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.themes.activate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.themes.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.themes.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -173,6 +177,9 @@ export type ScannedRoutes = {
     'admin.media.check': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.media.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.devices.index': { paramsTuple?: []; params?: {} }
+    'admin.usage.index': { paramsTuple?: []; params?: {} }
+    'admin.reports.index': { paramsTuple?: []; params?: {} }
+    'admin.reports.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.devices.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.devices.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.backup.index': { paramsTuple?: []; params?: {} }
@@ -185,6 +192,7 @@ export type ScannedRoutes = {
     'admin.memes.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.sources.index': { paramsTuple?: []; params?: {} }
     'admin.sources.upload': { paramsTuple?: []; params?: {} }
+    'admin.sources.check': { paramsTuple?: []; params?: {} }
     'admin.sources.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.sources.toggle': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.sources.version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -229,6 +237,7 @@ export type ScannedRoutes = {
     'videos.streamYoutube': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'videos.streamExt': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'videos.hls': { paramsTuple: [ParamValue,...ParamValue[]]; params: {'slug': ParamValue,'*': ParamValue[]} }
+    'api.showcase': { paramsTuple?: []; params?: {} }
     'api.app.version': { paramsTuple?: []; params?: {} }
     'api.app.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'api.theme.show': { paramsTuple?: []; params?: {} }
@@ -280,6 +289,8 @@ export type ScannedRoutes = {
     'admin.media.index': { paramsTuple?: []; params?: {} }
     'admin.media.download': { paramsTuple?: []; params?: {} }
     'admin.devices.index': { paramsTuple?: []; params?: {} }
+    'admin.usage.index': { paramsTuple?: []; params?: {} }
+    'admin.reports.index': { paramsTuple?: []; params?: {} }
     'admin.backup.index': { paramsTuple?: []; params?: {} }
     'admin.sources.index': { paramsTuple?: []; params?: {} }
     'admin.scrapers.index': { paramsTuple?: []; params?: {} }
@@ -316,6 +327,7 @@ export type ScannedRoutes = {
     'videos.streamYoutube': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'videos.streamExt': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'videos.hls': { paramsTuple: [ParamValue,...ParamValue[]]; params: {'slug': ParamValue,'*': ParamValue[]} }
+    'api.showcase': { paramsTuple?: []; params?: {} }
     'api.app.version': { paramsTuple?: []; params?: {} }
     'api.app.download': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'api.theme.show': { paramsTuple?: []; params?: {} }
@@ -367,6 +379,8 @@ export type ScannedRoutes = {
     'admin.media.index': { paramsTuple?: []; params?: {} }
     'admin.media.download': { paramsTuple?: []; params?: {} }
     'admin.devices.index': { paramsTuple?: []; params?: {} }
+    'admin.usage.index': { paramsTuple?: []; params?: {} }
+    'admin.reports.index': { paramsTuple?: []; params?: {} }
     'admin.backup.index': { paramsTuple?: []; params?: {} }
     'admin.sources.index': { paramsTuple?: []; params?: {} }
     'admin.scrapers.index': { paramsTuple?: []; params?: {} }
@@ -398,6 +412,8 @@ export type ScannedRoutes = {
     'api.rooms.streamRefresh': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.subtitle': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.rooms.voice': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'api.rooms.moby': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'api.rooms.report': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'api.push.register': { paramsTuple?: []; params?: {} }
     'api.push.unregister': { paramsTuple?: []; params?: {} }
     'api.rooms.invite': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
@@ -442,6 +458,7 @@ export type ScannedRoutes = {
     'admin.emojis.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.themes.store': { paramsTuple?: []; params?: {} }
     'admin.themes.off': { paramsTuple?: []; params?: {} }
+    'admin.themes.schedule': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.themes.activate': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.themes.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.storage.store': { paramsTuple?: []; params?: {} }
@@ -449,6 +466,7 @@ export type ScannedRoutes = {
     'admin.media.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.media.check': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.media.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.reports.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.devices.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.devices.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.backup.test': { paramsTuple?: []; params?: {} }
@@ -459,6 +477,7 @@ export type ScannedRoutes = {
     'admin.memes.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.memes.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.sources.upload': { paramsTuple?: []; params?: {} }
+    'admin.sources.check': { paramsTuple?: []; params?: {} }
     'admin.sources.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.sources.toggle': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.sources.version': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

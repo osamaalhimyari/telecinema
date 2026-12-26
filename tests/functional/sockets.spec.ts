@@ -50,6 +50,47 @@ test.group('Room sockets / chat', (group) => {
     await disconnectSockets(joined.splice(0))
   })
 
+  test('jump-scare cam: the host snaps, a viewer photo is passed on once, and nothing is kept', async ({ client: http, assert }) => {
+    const owner = await makeOwner()
+    const member = await makeMember(owner.group)
+    const room = await createEmptyRoom(http, owner.token, owner.group.id)
+    const a = await client(owner.token)
+    const b = await client(member.token)
+    await join(a, room.slug)
+    await join(b, room.slug)
+
+    const snapAtB = once<{ id: string; by: string }>(b, 'scare_snap')
+    a.emit('scare_snap')
+    const snap = await snapAtB
+    assert.isString(snap.id)
+
+    const photo = 'data:image/jpeg;base64,' + 'A'.repeat(400)
+    const seen: any[] = []
+    a.on('scare_photo', (p) => seen.push(p))
+    const atA = once<{ id: string; name: string; image: string }>(a, 'scare_photo')
+    b.emit('scare_photo', { id: snap.id, image: 'data:text/html;base64,AAAA' }) // not a photo: dropped
+    b.emit('scare_photo', { id: 'wrong', image: photo }) // not this snap: dropped
+    b.emit('scare_photo', { id: snap.id, image: photo })
+    b.emit('scare_photo', { id: snap.id, image: photo }) // a second one: dropped
+    const got = await atA
+    assert.equal(got.image, photo)
+    assert.equal(got.id, snap.id)
+    await new Promise((r) => setTimeout(r, 300))
+    assert.lengthOf(seen, 1)
+
+    // Not kept: someone who joins afterwards is sent no photo, and it is not a chat message.
+    const c = await client(member.token)
+    const late: any[] = []
+    c.on('scare_photo', (p) => late.push(p))
+    const history = once<any>(c, 'chat_history').catch(() => null)
+    await join(c, room.slug)
+    await Promise.race([history, new Promise((r) => setTimeout(r, 400))])
+    await new Promise((r) => setTimeout(r, 300))
+    assert.lengthOf(late, 0)
+    const { roomChatTail } = await import('#start/socket')
+    assert.notInclude(JSON.stringify(roomChatTail(room.slug, 50)), 'data:image/jpeg')
+  })
+
   test("two members in a room exchange a chat message that carries the sender's user id", async ({ client: http, assert }) => {
     const owner = await makeOwner()
     const member = await makeMember(owner.group)
@@ -102,6 +143,65 @@ test.group('Room sockets / chat', (group) => {
     const normal = await plain
     assert.equal(normal.userId, owner.user.id)
     assert.notProperty(normal, 'bot')
+  })
+
+  test('a reply carries a quote made by the server, and mentions only name people in the room', async ({ client: http, assert }) => {
+    const owner = await makeOwner()
+    const member = await makeMember(owner.group)
+    const outsider = await makeMember(owner.group)
+    const room = await createEmptyRoom(http, owner.token, owner.group.id)
+    const a = await client(owner.token)
+    const b = await client(member.token)
+    await join(a, room.slug)
+    await join(b, room.slug)
+
+    const first = once(b, 'chat')
+    a.emit('chat', { text: 'who is the actor in the red coat? '.repeat(8) })
+    const question = await first
+
+    // The quote is the stored message: the client's own "name"/"text" are ignored.
+    const second = once(a, 'chat')
+    const secondEcho = once(b, 'chat')
+    b.emit('chat', {
+      text: 'no idea',
+      replyTo: question.id,
+      mentions: [owner.user.id, owner.user.id, outsider.user.id, 'x', 999999],
+    })
+    const answer = await second
+    await secondEcho
+    assert.deepEqual(answer.replyTo, {
+      id: question.id,
+      name: question.name,
+      text: question.text.slice(0, 140),
+      userId: owner.user.id,
+    })
+    assert.lengthOf(answer.replyTo.text, 140)
+    // Only the owner is in the room: once, with the name the room shows.
+    assert.deepEqual(answer.mentions, [{ userId: owner.user.id, name: question.name }])
+
+    // A reply to a message the room does not have is an ordinary message.
+    const third = once(a, 'chat')
+    const thirdEcho = once(b, 'chat')
+    b.emit('chat', { text: 'plain', replyTo: 'not-a-message', mentions: [] })
+    const plain = await third
+    await thirdEcho
+    assert.notProperty(plain, 'replyTo')
+    assert.notProperty(plain, 'mentions')
+
+    // Moby's answer can quote the question it answers; it mentions nobody.
+    const fourth = once(b, 'chat')
+    a.emit('chat', { text: 'That is Tom Hardy.', bot: 'moby', replyTo: question.id, mentions: [member.user.id] })
+    const bot = await fourth
+    assert.equal(bot.replyTo.id, question.id)
+    assert.notProperty(bot, 'mentions')
+
+    // Someone who joins later sees the quote in the history too.
+    const c = await client(outsider.token)
+    const history = once<{ messages: any[] }>(c, 'chat_history')
+    joined.push(room.slug)
+    c.emit('join_room', { roomSlug: room.slug })
+    const { messages } = await history
+    assert.equal(messages.find((m) => m.id === answer.id).replyTo.id, question.id)
   })
 
   test('someone who joins later gets the earlier messages, with user ids', async ({ client: http, assert }) => {

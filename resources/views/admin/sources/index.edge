@@ -7,6 +7,14 @@
       Scripts run on the server — upload only code you trust.
       How to write one: <code>instructions/04-writing-a-source-script.md</code>.
     </p>
+    <form method="POST" action="/admin/sources/check">
+      {{ csrfField() }}
+      <button type="submit" class="btn">Check all now</button>
+      <span class="muted">
+        Health check: each switched-on source is asked for the test title from Settings.
+        {{ lastCheck ? 'Last run ' + lastCheck + '.' : 'Not run since the server started.' }}
+      </span>
+    </form>
   </div>
 
   <form method="POST" action="/admin/sources/upload" enctype="multipart/form-data" class="admin-card src-drop" id="srcDrop">

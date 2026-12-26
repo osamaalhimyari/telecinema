@@ -59,6 +59,14 @@ export default class StorageHelper extends BaseModel {
   @column({ serializeAs: null })
   declare trafficDays: string | null
 
+  /** Bytes sent to viewers each second, right now (helper v1.3.0+). */
+  @column({ consume: (v) => (v === null ? null : Number(v)) })
+  declare bytesPerSec: number | null
+
+  /** Downloads from links running on the helper now (helper v1.3.0+). */
+  @column()
+  declare runningCount: number | null
+
   @column()
   declare lastError: string | null
 

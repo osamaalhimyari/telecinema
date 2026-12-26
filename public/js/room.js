@@ -5730,6 +5730,18 @@
         body.appendChild(head)
       }
 
+      // The message this one answers: press it to go to that message.
+      if (msg.replyTo && msg.replyTo.id) {
+        var quote = document.createElement('button')
+        quote.type = 'button'
+        quote.className = 'chat-msg-quote'
+        quote.setAttribute('data-goto', msg.replyTo.id)
+        quote.innerHTML =
+          '<strong>' + escapeHtml(msg.replyTo.name || '') + '</strong>' +
+          '<span>' + (msg.replyTo.voice ? icon('mic') + ' ' + esc(T('app.voiceMessage')) : escapeHtml(msg.replyTo.text || '')) + '</span>'
+        body.appendChild(quote)
+      }
+
       var text = document.createElement('div')
       text.className = 'chat-msg-text'
       if (msg.audioUrl) {
@@ -5740,9 +5752,41 @@
         var safe = escapeHtml(msg.text).replace(urlRe, function (u) {
           return '<a class="chat-msg-link" href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>'
         })
+        // The people this message calls: their "@name" stands out.
+        ;(msg.mentions || []).forEach(function (m) {
+          var tag = escapeHtml('@' + m.name)
+          safe = safe.split(tag).join('<span class="chat-mention">' + tag + '</span>')
+        })
         text.innerHTML = safe
       }
       body.appendChild(text)
+
+      var myId = Number(Room.userId) || 0
+      if (
+        !isOwn &&
+        myId &&
+        (msg.mentions || []).some(function (m) {
+          return m.userId === myId
+        })
+      ) {
+        row.classList.add('chat-msg--mentioned')
+      }
+
+      // Reply and copy, shown on hover / focus (always on a touch screen).
+      row._msg = msg
+      if (msg.id) row.setAttribute('data-id', msg.id)
+      var actions = document.createElement('span')
+      actions.className = 'chat-msg-actions'
+      actions.innerHTML =
+        '<button type="button" data-reply title="' + esc(T('app.chatReply')) + '" aria-label="' + esc(T('app.chatReply')) + '">' + icon('reply') + '</button>' +
+        (msg.audioUrl
+          ? ''
+          : '<button type="button" data-copy title="' + esc(T('app.chatCopy')) + '" aria-label="' + esc(T('app.chatCopy')) + '">' + icon('copy') + '</button>') +
+        // Someone else's message can be reported to the admin.
+        (isOwn || msg.bot
+          ? ''
+          : '<button type="button" data-report title="' + esc(T('app.reportMessage')) + '" aria-label="' + esc(T('app.reportMessage')) + '">' + icon('alert') + '</button>')
+      row.appendChild(actions)
 
       if (isOwn && !msg.audioUrl) {
         var mark = document.createElement('span')
@@ -5790,7 +5834,14 @@
     function dispatchChat(entry) {
       entry.msg.status = 'sending'
       setStatusMark(entry.row, 'sending')
-      socket.emit('chat', { text: entry.msg.text, clientId: entry.msg.clientId })
+      var out = { text: entry.msg.text, clientId: entry.msg.clientId }
+      if (entry.msg.replyTo) out.replyTo = entry.msg.replyTo.id
+      if (entry.msg.mentions && entry.msg.mentions.length) {
+        out.mentions = entry.msg.mentions.map(function (m) {
+          return m.userId
+        })
+      }
+      socket.emit('chat', out)
       clearTimeout(entry.timer)
       entry.timer = setTimeout(function () {
         entry.msg.status = 'failed'
@@ -5801,6 +5852,8 @@
     function sendChat(text) {
       text = String(text || '').trim()
       if (!text) return
+      // "@moby key" opens the window for the user's own key; it is not a chat message.
+      if (window.ROOM_MOBY && /^@moby\s+(key|مفتاح)$/i.test(text)) return openMobyKey()
       var clientId = 'w' + Date.now().toString(36) + '-' + chatSeq++
       var msg = {
         id: clientId,
@@ -5811,19 +5864,444 @@
         mine: true,
         status: 'sending',
       }
+      if (replyingTo) {
+        msg.replyTo = {
+          id: replyingTo.id,
+          name: replyingTo.name,
+          text: String(replyingTo.text || '').slice(0, 140),
+          voice: !!replyingTo.audioUrl,
+        }
+      }
+      var called = mentionsIn(text)
+      if (called.length) msg.mentions = called
+      var answered = replyingTo
+      // What was said last, read before this message joins the list.
+      var before = answered ? null : lastSaid()
+      setReply(null)
       var entry = { msg: msg, row: null, timer: null }
       outbox[clientId] = entry
       entry.row = renderMessage(msg)
       Room.emit('chat', msg)
       dispatchChat(entry)
       stopTyping()
+      if (window.ROOM_MOBY && MOBY_CALL.test(text)) askMoby(text, entry, answered || before)
     }
+
+    /* ---- @moby: the room assistant ------------------------------------- */
+
+    var MOBY_CALL = /(^|\s)@moby(?![\w-])/i
+    var MOBY_STRIP = /(^|\s)@moby(?![\w-])[\s,:،؟?!.-]*/gi
+    // A question about what is on screen: only then the frame is sent too.
+    var MOBY_VISUAL = new RegExp(
+      "\\b(who('s| is) (this|that|he|she)|actor|actress|on (the )?screen|this scene|wearing|what is (this|that))\\b" +
+        '|مين (ده|دي|دا|هذا|هذه|هاد)|من هذا|من هذه|الممثل|الممثلة|المشهد|على الشاشة|لابس',
+      'i'
+    )
+
+    /** The last message someone said (not Moby, not a bare call to Moby). */
+    function lastSaid() {
+      var rows = chatMessages.querySelectorAll('.chat-msg[data-id]')
+      for (var i = rows.length - 1; i >= 0; i--) {
+        var m = rows[i]._msg
+        if (!m || m.bot || !m.id) continue
+        if (!m.audioUrl && !String(m.text || '').replace(MOBY_STRIP, ' ').trim()) continue
+        return m
+      }
+      return null
+    }
+
+    /** The picture on screen as a small JPEG (base64), or '' when it cannot be read. */
+    function mobyFrame() {
+      try {
+        if (!video || !video.videoWidth) return ''
+        var w = Math.min(768, video.videoWidth)
+        var c = document.createElement('canvas')
+        c.width = w
+        c.height = Math.round((w * video.videoHeight) / video.videoWidth)
+        c.getContext('2d').drawImage(video, 0, 0, c.width, c.height)
+        return c.toDataURL('image/jpeg', 0.8).split(',')[1] || ''
+      } catch (e) {
+        // A video from another site cannot be read by the page.
+        return ''
+      }
+    }
+
+    /**
+     * Asks Moby what [text] asks. With only "@moby", the question is the
+     * message it was called on ([about]: the one replied to, else the last one
+     * said) — its recording, when that is a voice message.
+     */
+    function askMoby(text, entry, about) {
+      var question = text.replace(MOBY_STRIP, ' ').replace(/\s+/g, ' ').trim()
+      if (!question && !about) return
+      var body = { question: question, aboutId: about && about.id ? about.id : '' }
+      if (video && Room.duration() > 0) {
+        var t = Room.currentTime()
+        body.position = t
+        body.duration = Room.duration()
+        var at = t - subtitleOffset
+        body.subtitles = subtitleCues
+          .filter(function (c) { return c.start <= at && c.end >= at - 120 })
+          .slice(-24)
+          .map(function (c) { return String(c.text).replace(/<[^>]*>|\{[^}]*\}/g, ' ') })
+        if (MOBY_VISUAL.test(question || (about && about.text) || '')) body.image = mobyFrame()
+      }
+      var own = mobyKey()
+      if (own) body.prepare = true
+      fetch('/api/rooms/' + encodeURIComponent(slug) + '/moby', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'X-WP-Web': '1', 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(body),
+      })
+        .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b } }) })
+        .then(function (r) {
+          if (!r.ok || !r.body || !r.body.data) throw new Error((r.body && r.body.message) || 'moby_failed')
+          // With the user's own key, the server only put the request together:
+          // this browser sends it to Google, so the key never reaches the server.
+          return own ? askGemini(own, r.body.data.model, r.body.data.body) : r.body.data.answer
+        })
+        .then(function (answer) {
+          var out = { text: answer, bot: 'moby' }
+          // The answer quotes the question, once the server knows it.
+          if (entry.msg.status === 'sent') out.replyTo = entry.msg.id
+          socket.emit('chat', out)
+        })
+        .catch(function (e) {
+          var key = {
+            moby_busy: 'app.mobyBusy',
+            moby_limit: 'app.mobyLimit',
+            moby_off: 'app.mobyOff',
+            own_busy: 'app.mobyOwnBusy',
+            own_key: 'app.mobyKeyBad',
+          }[e.message] || 'app.mobyFailed'
+          if (typeof showToast === 'function') showToast(T(key), 'error')
+          // The shared key is used up (or off): offer the user's own free key.
+          if (!own && (e.message === 'moby_limit' || e.message === 'moby_busy' || e.message === 'moby_off')) openMobyKey()
+          if (e.message === 'own_key') openMobyKey()
+        })
+    }
+
+    /* ---- Moby with the user's own free Gemini key ----------------------- */
+
+    var MOBY_KEY = 'tc_moby_key'
+
+    /** The key this browser keeps (never sent to the TeleCinema server), or ''. */
+    function mobyKey() {
+      try { return localStorage.getItem(MOBY_KEY) || '' } catch (e) { return '' }
+    }
+
+    /** One request to the Gemini API from this browser. Resolves with Moby's words. */
+    function askGemini(key, model, request) {
+      return fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
+        method: 'POST',
+        // The key goes in a header, never in the address.
+        headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+      }).then(function (r) {
+        if (r.status === 429) throw new Error('own_busy')
+        if (r.status === 401 || r.status === 403) throw new Error('own_key')
+        // Google answers a wrong key with 400 "API_KEY_INVALID"; any other 400
+        // is a request it could not take, not a bad key.
+        if (r.status === 400) {
+          return r.text().then(function (b) {
+            throw new Error(/API_KEY_INVALID|API key not valid/.test(b) ? 'own_key' : 'moby_failed')
+          })
+        }
+        if (!r.ok) throw new Error('moby_failed')
+        return r.json().then(function (j) {
+          var parts = (j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || []
+          var text = parts.map(function (p) { return typeof p.text === 'string' ? p.text : '' }).join('')
+          text = text.replace(/<\/?(request|about|chat|subtitles)>/g, '').replace(/@/g, '').replace(/\s+/g, ' ').trim()
+          if (!text) throw new Error('moby_failed')
+          return text.length > 600 ? text.slice(0, 599) + '…' : text
+        })
+      })
+    }
+
+    var mobyKeySheet = document.getElementById('mobyKeySheet')
+
+    function openMobyKey() {
+      if (!mobyKeySheet || mobyKeySheet.open) return
+      var has = !!mobyKey()
+      document.getElementById('mobyKeyInput').value = ''
+      document.getElementById('mobyKeyError').hidden = true
+      document.getElementById('mobyKeySaved').hidden = !has
+      document.getElementById('mobyKeyRemove').hidden = !has
+      mobyKeySheet.showModal()
+    }
+
+    if (mobyKeySheet) {
+      document.getElementById('mobyKeyCancel').addEventListener('click', function () { mobyKeySheet.close() })
+      document.getElementById('mobyKeyRemove').addEventListener('click', function () {
+        try { localStorage.removeItem(MOBY_KEY) } catch (e) {}
+        mobyKeySheet.close()
+        if (typeof showToast === 'function') showToast(T('app.mobyKeyRemoved'))
+      })
+      document.getElementById('mobyKeyForm').addEventListener('submit', function (e) {
+        e.preventDefault()
+        var key = document.getElementById('mobyKeyInput').value.trim()
+        var error = document.getElementById('mobyKeyError')
+        var save = document.getElementById('mobyKeySave')
+        if (!key) return
+        save.disabled = true
+        error.hidden = true
+        // One small call proves the key works before it is kept.
+        askGemini(key, window.ROOM_MOBY_MODEL || 'gemini-3.8-flash', { contents: [{ role: 'user', parts: [{ text: 'Answer with the single word: OK' }] }] })
+          .then(function () {
+            try { localStorage.setItem(MOBY_KEY, key) } catch (err) {}
+            mobyKeySheet.close()
+            if (typeof showToast === 'function') showToast(T('app.mobyKeyWorks'))
+          })
+          .catch(function (err) {
+            error.textContent = T(err.message === 'own_busy' ? 'app.mobyOwnBusy' : err.message === 'own_key' ? 'app.mobyKeyBad' : 'app.mobyFailed')
+            error.hidden = false
+          })
+          .then(function () { save.disabled = false })
+      })
+    }
+
+    // The Moby button writes "@moby " in the box; "@moby key" opens the key window.
+    var chatMoby = document.getElementById('chatMoby')
+    if (chatMoby) {
+      chatMoby.addEventListener('click', function () {
+        if (!MOBY_CALL.test(chatInput.value)) chatInput.value = '@moby ' + chatInput.value
+        chatInput.focus()
+        if (typeof refreshSendState === 'function') refreshSendState()
+      })
+    }
+
     Room.sendChat = sendChat
     /** Shows a chat card over the video (`replay` = from an earlier watch). */
     Room.spawnFlyover = spawnFlyover
 
+    /* ---- Reply, copy, mentions ---------------------------------------------
+       Reply: the bar above the box names the message being answered; the
+       server makes the quote from its own copy of that message.
+       Mention: "@" + a name of someone in the room. Typing "@" lists them. */
+
+    var replyingTo = null
+    var replyBar = document.createElement('div')
+    replyBar.className = 'chat-reply-bar'
+    replyBar.hidden = true
+    chatForm.parentNode.insertBefore(replyBar, chatForm)
+    var mentionPop = document.createElement('div')
+    mentionPop.className = 'chat-mention-pop'
+    mentionPop.hidden = true
+    chatForm.parentNode.insertBefore(mentionPop, chatForm)
+
+    function setReply(msg) {
+      replyingTo = msg
+      replyBar.hidden = !msg
+      if (!msg) return
+      replyBar.innerHTML =
+        '<span class="chat-reply-bar-text"><strong>' + esc(T('app.chatReplyingTo', { name: msg.name })) + '</strong>' +
+        '<span>' + (msg.audioUrl ? esc(T('app.voiceMessage')) : escapeHtml(msg.text || '')) + '</span></span>' +
+        '<button type="button" data-cancel-reply title="' + esc(T('app.chatCancelReply')) + '" aria-label="' + esc(T('app.chatCancelReply')) + '">' + icon('x') + '</button>'
+      chatInput.focus()
+    }
+    replyBar.addEventListener('click', function (e) {
+      if (e.target.closest('[data-cancel-reply]')) setReply(null)
+    })
+
+    /** The signed-in people in the room, except me, by longest name first. */
+    function mentionable() {
+      var myId = Number(Room.userId) || 0
+      var seen = {}
+      return (currentUsers || [])
+        .filter(function (u) {
+          if (typeof u.userId !== 'number' || u.userId === myId || !u.name || seen[u.userId]) return false
+          seen[u.userId] = true
+          return true
+        })
+        .sort(function (a, b) {
+          return b.name.length - a.name.length
+        })
+    }
+
+    /** The people [text] calls with "@name". */
+    function mentionsIn(text) {
+      var rest = text
+      return mentionable()
+        .filter(function (u) {
+          var tag = '@' + u.name
+          if (rest.indexOf(tag) === -1) return false
+          // A longer name was matched first: "@Sam Lee" is not also "@Sam".
+          rest = rest.split(tag).join(' ')
+          return true
+        })
+        .map(function (u) {
+          return { userId: u.userId, name: u.name }
+        })
+    }
+
+    /** The "@word" being typed just before the caret, or null. */
+    function mentionQuery() {
+      var upTo = chatInput.value.slice(0, chatInput.selectionStart || 0)
+      var m = /(^|\s)@([^\s@]*)$/.exec(upTo)
+      return m ? { word: m[2], start: upTo.length - m[2].length - 1 } : null
+    }
+
+    function refreshMentionPop() {
+      var q = mentionQuery()
+      var people = q
+        ? mentionable().filter(function (u) {
+            return u.name.toLowerCase().indexOf(q.word.toLowerCase()) === 0
+          })
+        : []
+      mentionPop.hidden = people.length === 0
+      if (!people.length) return
+      mentionPop.innerHTML = people
+        .slice(0, 6)
+        .map(function (u, i) {
+          return '<button type="button" class="' + (i === 0 ? 'is-first' : '') + '" data-mention="' + esc(u.name) + '">@' + escapeHtml(u.name) + '</button>'
+        })
+        .join('')
+    }
+
+    function pickMention(name) {
+      var q = mentionQuery()
+      if (!q) return
+      var caret = chatInput.selectionStart || 0
+      var before = chatInput.value.slice(0, q.start)
+      var after = chatInput.value.slice(caret)
+      chatInput.value = before + '@' + name + ' ' + after
+      var at = (before + '@' + name + ' ').length
+      chatInput.setSelectionRange(at, at)
+      mentionPop.hidden = true
+      chatInput.focus()
+      chatInput.dispatchEvent(new Event('input'))
+    }
+    mentionPop.addEventListener('mousedown', function (e) {
+      // mousedown, not click: the box must keep its caret.
+      var b = e.target.closest('[data-mention]')
+      if (!b) return
+      e.preventDefault()
+      pickMention(b.getAttribute('data-mention'))
+    })
+    chatInput.addEventListener('input', refreshMentionPop)
+    chatInput.addEventListener('click', refreshMentionPop)
+    chatInput.addEventListener('blur', function () {
+      setTimeout(function () {
+        mentionPop.hidden = true
+      }, 150)
+    })
+    chatInput.addEventListener('keydown', function (e) {
+      // Tab (or Enter while the list is open) takes the first name.
+      if (mentionPop.hidden || (e.key !== 'Tab' && e.key !== 'Enter')) {
+        if (e.key === 'Escape' && replyingTo) {
+          e.stopPropagation()
+          setReply(null)
+        }
+        return
+      }
+      var first = mentionPop.querySelector('[data-mention]')
+      if (!first) return
+      e.preventDefault()
+      pickMention(first.getAttribute('data-mention'))
+    })
+
+    function copyText(text) {
+      var done = function () {
+        if (typeof showToast === 'function') showToast(T('app.chatCopied'))
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () {})
+        return
+      }
+      // Older browsers, and pages that are not https.
+      var ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      try {
+        if (document.execCommand('copy')) done()
+      } catch (err) {}
+      document.body.removeChild(ta)
+    }
+
+    /* ---- report a message or the room to the admin ---------------------- */
+
+    var reportSheet = document.getElementById('reportSheet')
+    var reportAbout = null
+
+    /** Opens the report window for [msg], or for the room itself without one. */
+    function openReport(msg) {
+      if (!reportSheet) return
+      reportAbout = msg || null
+      document.getElementById('reportTitle').textContent = T(msg ? 'app.reportMessage' : 'app.reportRoom')
+      var quote = document.getElementById('reportQuote')
+      quote.hidden = !msg
+      quote.textContent = msg ? msg.name + ': ' + (msg.audioUrl ? T('app.voiceMessage') : msg.text) : ''
+      document.getElementById('reportReason').value = ''
+      reportSheet.showModal()
+    }
+
+    if (reportSheet) {
+      document.getElementById('reportCancel').addEventListener('click', function () { reportSheet.close() })
+      document.getElementById('reportForm').addEventListener('submit', function (e) {
+        e.preventDefault()
+        var send = document.getElementById('reportSend')
+        send.disabled = true
+        fetch('/api/rooms/' + encodeURIComponent(slug) + '/report', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'X-WP-Web': '1', 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            messageId: reportAbout ? reportAbout.id : '',
+            reason: document.getElementById('reportReason').value,
+          }),
+        })
+          .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b } }) })
+          .then(function (r) {
+            if (!r.ok) throw new Error((r.body && r.body.message) || '')
+            reportSheet.close()
+            if (typeof showToast === 'function') showToast(T('app.reportSent'))
+          })
+          .catch(function (err) {
+            var key = err.message === 'report_limit' ? 'app.reportLimit' : 'app.reportFailed'
+            if (typeof showToast === 'function') showToast(T(key), 'error')
+          })
+          .then(function () { send.disabled = false })
+      })
+      var reportRoomBtn = document.getElementById('reportRoomBtn')
+      if (reportRoomBtn) reportRoomBtn.addEventListener('click', function () { openReport(null) })
+    }
+
+    chatMessages.addEventListener('click', function (e) {
+      var t
+      if ((t = e.target.closest('[data-reply]'))) {
+        var row = t.closest('.chat-msg')
+        // Only a message the server has: an unsent one has no id to answer.
+        if (row && row._msg && row.getAttribute('data-id') && !row.classList.contains('chat-msg--sending')) setReply(row._msg)
+      } else if ((t = e.target.closest('[data-copy]'))) {
+        var r = t.closest('.chat-msg')
+        if (r && r._msg) copyText(r._msg.text || '')
+      } else if ((t = e.target.closest('[data-report]'))) {
+        var rr = t.closest('.chat-msg')
+        if (rr && rr._msg && rr.getAttribute('data-id')) openReport(rr._msg)
+      } else if ((t = e.target.closest('[data-goto]'))) {
+        var id = t.getAttribute('data-goto')
+        var rows = chatMessages.querySelectorAll('.chat-msg')
+        for (var i = 0; i < rows.length; i++) {
+          if (rows[i].getAttribute('data-id') !== id) continue
+          rows[i].scrollIntoView({ block: 'center', behavior: 'smooth' })
+          rows[i].classList.add('chat-msg--flash')
+          ;(function (el) {
+            setTimeout(function () {
+              el.classList.remove('chat-msg--flash')
+            }, 1200)
+          })(rows[i])
+          break
+        }
+      }
+    })
+
     /** Tap a failed bubble to send it again. */
     chatMessages.addEventListener('click', function (e) {
+      if (e.target.closest('.chat-msg-actions, .chat-msg-quote')) return
       var row = e.target.closest('.chat-msg--failed')
       if (!row) return
       for (var id in outbox) {
@@ -5851,6 +6329,8 @@
         entry.msg.id = m.id
         seenIds[m.id] = true
         setStatusMark(entry.row, 'sent')
+        // Now it can be answered: it has the server's id.
+        if (entry.row) entry.row.setAttribute('data-id', m.id)
         return
       }
       if (m.id && seenIds[m.id]) return
@@ -7119,9 +7599,16 @@
     // Switches themselves arrive as `source_changed` / `episode_changed`.
     var cid = d && d.currentEpisodeId ? d.currentEpisodeId : null
     if (d && 'currentEpisodeId' in d && (!cid || !Room.episodeId) && cid !== Room.episodeId) {
+      var became = !!cid && !Room.episodeId
       Room.episodeId = cid
-      Room.emit('episode', { id: cid })
+      Room.emit('episode', { id: cid, became: became })
     }
+    // The videos the room has now (room_bookmarks.js drops the others' bookmarks).
+    Room.emit('episodes', {
+      ids: episodes.map(function (e) {
+        return e.id
+      }),
+    })
     renderEpisodeControls()
     if (episodesSheet && episodesSheet.open) renderEpisodeList()
   }

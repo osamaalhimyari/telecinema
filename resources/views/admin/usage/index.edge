@@ -1,0 +1,55 @@
+@admin.shell({ title: 'Usage', active: 'usage' })
+  <div class="toolbar">
+    <p class="muted">
+      What the server measured, one row a day (days in UTC). Rooms and viewers are read every minute and the day keeps
+      the highest reading; storage is read every half hour. A day the server did not run has no row, and there are no
+      rows from before this page was added.
+    </p>
+  </div>
+
+  <div class="admin-card">
+    <h2>Now</h2>
+    <table class="table">
+      <tbody>
+        <tr><td><strong>Rooms with someone inside</strong></td><td>{{ now.rooms }}</td></tr>
+        <tr><td><strong>Viewers connected</strong></td><td>{{ now.viewers }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="admin-card" style="margin-top:16px">
+    <h2>Per day, last {{ range }} days</h2>
+    @if(days.length === 0)
+      <div class="empty">No readings yet.</div>
+    @else
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Day</th>
+            <th>Most rooms at once</th>
+            <th>Most viewers at once</th>
+            <th>Storage in use</th>
+            <th>Traffic: storage servers</th>
+            <th>Traffic: media servers</th>
+          </tr>
+        </thead>
+        <tbody>
+          @each(d in days)
+            <tr>
+              <td>{{ d.day }}</td>
+              <td>{{ d.peakRooms }}</td>
+              <td>{{ d.peakViewers }}</td>
+              <td>{{ d.storage }}</td>
+              <td>{{ d.storageTraffic }}</td>
+              <td>{{ d.mediaTraffic }}</td>
+            </tr>
+          @end
+        </tbody>
+      </table>
+    @end
+  </div>
+
+  <div style="margin-top:16px">
+    @include('partials/traffic_chart')
+  </div>
+@end

@@ -83,6 +83,7 @@
             <th>State</th>
             <th>Disk</th>
             <th>Files</th>
+            <th>Now</th>
             <th>Traffic this month</th>
             <th>Traffic in total</th>
             <th class="ta-right">Actions</th>
@@ -107,6 +108,13 @@
               </td>
               <td>{{ h.used }} used, {{ h.free }} free<br /><span class="muted">of {{ h.max }} ({{ h.usedPct }}% full)</span></td>
               <td>{{ h.files }}<br /><span class="muted">{{ h.roomVideos }} used by rooms</span></td>
+              <td>
+                @if(h.now === null)
+                  <span class="muted" title="Shown by helper v1.3.0 and later. Download the helper here and update that server.">— (update the helper)</span>
+                @else
+                  {{ h.now }} to viewers<br /><span class="muted">{{ h.running }} download(s) running</span>
+                @end
+              </td>
               <td>{{ h.servedMonth }} to viewers<br /><span class="muted">{{ h.downloadedMonth }} downloaded{{ h.month ? ' · ' + h.month : '' }}</span></td>
               <td>{{ h.servedTotal }} to viewers<br /><span class="muted">{{ h.downloadedTotal }} downloaded</span></td>
               <td class="ta-right">
@@ -124,7 +132,7 @@
               </td>
             </tr>
             <tr>
-              <td colspan="7">
+              <td colspan="8">
                 <details>
                   <summary class="muted">Edit</summary>
                   <form method="POST" action="/admin/storage/{{ h.id }}" class="stack" style="margin-top:8px">

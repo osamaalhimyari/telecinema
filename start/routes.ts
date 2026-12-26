@@ -23,6 +23,11 @@ const TopcinemaApiController = () => import('#controllers/api/topcinema_api_cont
 const SourcesApiController = () => import('#controllers/api/sources_api_controller')
 const IwaatchApiController = () => import('#controllers/api/iwaatch_api_controller')
 const AppVersionsApiController = () => import('#controllers/api/app_versions_api_controller')
+const ShowcaseApiController = () => import('#controllers/api/showcase_api_controller')
+const MobyApiController = () => import('#controllers/api/moby_api_controller')
+const ReportsApiController = () => import('#controllers/api/reports_api_controller')
+const AdminReportsController = () => import('#controllers/admin/reports_controller')
+const AdminUsageController = () => import('#controllers/admin/usage_controller')
 const EmojisApiController = () => import('#controllers/api/emojis_api_controller')
 const MemesApiController = () => import('#controllers/api/memes_api_controller')
 const AdminSessionController = () => import('#controllers/admin/admin_session_controller')
@@ -193,6 +198,9 @@ router
   .group(() => {
     router.post('/auth/google', [AuthApiController, 'google']).as('api.auth.google')
 
+    // The moving posters on the sign-in screens (shown before signing in).
+    router.get('/showcase', [ShowcaseApiController, 'index']).as('api.showcase')
+
     // In-app updates — the client asks if a newer build exists, then downloads
     // the APK (range-supported) from these two routes.
     router.get('/app/version', [AppVersionsApiController, 'check']).as('api.app.version')
@@ -259,6 +267,10 @@ router
       .as('api.rooms.subtitle')
     // Recorded chat voice clip → stored under public/voice/ + broadcast to the room.
     router.post('/rooms/:slug/voice', [RoomsApiController, 'voice']).as('api.rooms.voice')
+    // A question to Moby from this room: text, the frame on screen, a voice message.
+    router.post('/rooms/:slug/moby', [MobyApiController, 'ask']).as('api.rooms.moby')
+    // A user reports a message of this room, or the room itself.
+    router.post('/rooms/:slug/report', [ReportsApiController, 'store']).as('api.rooms.report')
 
     // Push notifications: device registration, and inviting the group to a room.
     router.get('/push/config', [PushApiController, 'config']).as('api.push.config')
@@ -472,6 +484,12 @@ router
 
     /* Devices: approve or block the phones and browsers that use the site. */
     router.get('/admin/devices', [AdminDevicesController, 'index']).as('admin.devices.index')
+    router.get('/admin/usage', [AdminUsageController, 'index']).as('admin.usage.index')
+    router.get('/admin/reports', [AdminReportsController, 'index']).as('admin.reports.index')
+    router
+      .post('/admin/reports/:id/status', [AdminReportsController, 'update'])
+      .as('admin.reports.update')
+      .where('id', router.matchers.number())
     router
       .post('/admin/devices/:id/status', [AdminDevicesController, 'update'])
       .as('admin.devices.update')
@@ -513,6 +531,7 @@ router
      */
     router.get('/admin/sources', [AdminSourcesController, 'index']).as('admin.sources.index')
     router.post('/admin/sources/upload', [AdminSourcesController, 'upload']).as('admin.sources.upload')
+    router.post('/admin/sources/check', [AdminSourcesController, 'checkAll']).as('admin.sources.check')
     router.post('/admin/sources/:id', [AdminSourcesController, 'update']).as('admin.sources.update').where('id', router.matchers.number())
     router.post('/admin/sources/:id/toggle', [AdminSourcesController, 'toggle']).as('admin.sources.toggle').where('id', router.matchers.number())
     router.post('/admin/sources/:id/version', [AdminSourcesController, 'useVersion']).as('admin.sources.version').where('id', router.matchers.number())

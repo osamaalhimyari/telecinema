@@ -74,6 +74,46 @@ new Ignitor(APP_ROOT, { importer: IMPORTER })
         )
         console.log('[e2e] admin: admin@test.local')
       }
+      // Optional website sign-in for browser tests: E2E_WEB_LOGIN=1 makes the
+      // Google check of THIS test process accept the credential
+      // "e2e-web-login-<name>" as the test identity <name>@test.local, and puts
+      // that account in the test group. Never part of the real server.
+      if (process.env.E2E_WEB_LOGIN) {
+        const { OAuth2Client } = await import('google-auth-library')
+        ;(OAuth2Client.prototype as any).verifyIdToken = async function (options: { idToken: string }) {
+          const m = /^e2e-web-login-([a-z0-9]{2,20})$/.exec(String(options.idToken))
+          if (!m) throw new Error('e2e: credential not recognised')
+          const payload = {
+            iss: 'https://accounts.google.com',
+            sub: `e2e-web-${m[1]}`,
+            email: `${m[1]}@test.local`,
+            email_verified: true,
+            name: `Web ${m[1]}`,
+            picture: null,
+          }
+          return { getPayload: () => payload }
+        }
+        console.log('[e2e] website sign-in: POST /auth/google { credential: "e2e-web-login-<name>" }')
+      }
+      // Optional stand-in for Gemini: E2E_FAKE_GEMINI=1 gives THIS test process
+      // a made-up key and answers Moby's requests itself, saying what it was
+      // sent, so nothing leaves the machine. Never part of the real server.
+      if (process.env.E2E_FAKE_GEMINI) {
+        const { saveSetting } = await import('#services/app_settings')
+        await saveSetting('moby', 'api_key', 'e2e-not-a-real-key')
+        const realFetch = globalThis.fetch
+        globalThis.fetch = (async (input: any, init?: any) => {
+          const url = String(input?.url ?? input)
+          if (!url.startsWith('https://generativelanguage.googleapis.com/')) return realFetch(input, init)
+          const parts = JSON.parse(String(init?.body)).contents[0].parts
+          const asked = /<request>([\s\S]*)<\/request>/.exec(parts[0].text)?.[1] ?? ''
+          const files = parts.slice(1).map((p: any) => p.inline_data.mime_type).join(', ')
+          const time = /Playing now at (\S+)/.exec(parts[0].text)?.[1] ?? 'no time'
+          const text = `[test answer] asked: ${asked} | time: ${time} | files: ${files || 'none'}`
+          return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), { status: 200 })
+        }) as typeof fetch
+        console.log('[e2e] Gemini is faked in this process')
+      }
       const token = await User.accessTokens.create(user, ['*'], { expiresIn: '30 days' })
       console.log(`[e2e] database: ${file}`)
       console.log(`[e2e] account: ${email} (id ${user.id})`)

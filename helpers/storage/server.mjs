@@ -24,7 +24,7 @@ import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 
-const VERSION = '1.2.0'
+const VERSION = '1.3.0'
 const HERE = dirname(fileURLToPath(import.meta.url))
 
 // ---------------------------------------------------------------- config --
@@ -237,11 +237,30 @@ function rollMonth() {
   }
 }
 
+/** Bytes sent to viewers in the last seconds, to show how busy this helper is now. */
+const RATE_WINDOW_SEC = 10
+const rate = new Array(RATE_WINDOW_SEC).fill(0)
+let rateSecond = Math.floor(Date.now() / 1000)
+
+function rateSlot() {
+  const now = Math.floor(Date.now() / 1000)
+  for (let s = rateSecond + 1; s <= now && s - rateSecond <= RATE_WINDOW_SEC; s++) rate[s % RATE_WINDOW_SEC] = 0
+  if (now - rateSecond > RATE_WINDOW_SEC) rate.fill(0)
+  rateSecond = now
+  return now % RATE_WINDOW_SEC
+}
+
+function bytesPerSec() {
+  rateSlot()
+  return Math.round(rate.reduce((a, b) => a + b, 0) / RATE_WINDOW_SEC)
+}
+
 function countServed(n) {
   rollMonth()
   stats.servedMonth += n
   stats.servedTotal += n
   today().served += n
+  rate[rateSlot()] += n
   statsDirty = true
 }
 
@@ -558,6 +577,7 @@ async function handle(req, res) {
       diskFreeBytes: space.disk,
       files: files.length,
       running,
+      bytesPerSec: bytesPerSec(),
       traffic: { ...stats, days: undefined },
       days: Object.entries(stats.days)
         .sort(([a], [b]) => (a < b ? -1 : 1))

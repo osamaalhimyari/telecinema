@@ -1,3 +1,4 @@
+import { mobyEnabled, mobyModel } from '#services/moby_ai'
 import { saveScriptSubtitle, streamFieldsFor } from '#services/stream_rooms'
 import { SourceError } from '#services/sources/errors'
 import { normalizeLang, translator } from '#services/i18n'
@@ -149,7 +150,14 @@ export default class RoomsController {
     // Empty rooms: only the host sees "Add video".
     // The host adds the video to an empty room, or deletes the room's video.
     const isHost = user ? await isRoomHost(user, room) : false
-    return view.render('room', { room, roomUnlocked, isHost, wsToken: await webSocketToken(user, session) })
+    return view.render('room', {
+      room,
+      roomUnlocked,
+      isHost,
+      mobyOn: await mobyEnabled(),
+      mobyModel: await mobyModel(),
+      wsToken: await webSocketToken(user, session),
+    })
   }
 
   /**
